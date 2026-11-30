@@ -6,6 +6,7 @@ import org.akira.laptopstore.auth.dto.AuthResponse;
 import org.akira.laptopstore.auth.dto.LoginRequest;
 import org.akira.laptopstore.auth.dto.RefreshTokenResponse;
 import org.akira.laptopstore.auth.dto.RegisterRequest;
+import org.akira.laptopstore.auth.event.UserRegisteredEvent;
 import org.akira.laptopstore.auth.service.AuthService;
 import org.akira.laptopstore.auth.service.RefreshTokenService;
 import org.akira.laptopstore.exception.BusinessException;
@@ -13,12 +14,14 @@ import org.akira.laptopstore.security.jwt.JwtTokenProvider;
 import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.akira.laptopstore.user.dto.UserCredentialDto;
 import org.akira.laptopstore.user.service.UserCredentialService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,6 +35,7 @@ public class AuthServiceImpl implements AuthService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -57,6 +61,13 @@ public class AuthServiceImpl implements AuthService {
                 .fullName(request.getFullName())
                 .roles(credential.getRoles())
                 .build();
+
+        eventPublisher.publishEvent(new UserRegisteredEvent(
+                credential.getId(),
+                credential.getEmail(),
+                request.getFullName(),
+                Instant.now()
+        ));
 
         return new AuthResult(authResponse, rawRefreshToken);
     }
