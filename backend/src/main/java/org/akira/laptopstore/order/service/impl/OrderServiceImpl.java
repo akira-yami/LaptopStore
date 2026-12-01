@@ -72,7 +72,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private static final int EXPIRATION_BATCH_SIZE = 50;
     private static final Set<OrderStatus> COD_CANCELLATION_STATUSES = Set.of(
-            OrderStatus.WAITING_CONFIRMATION, OrderStatus.CONFIRMED, OrderStatus.PACKING);
+            OrderStatus.CONFIRMED, OrderStatus.PACKING);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -595,16 +595,19 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                     orderId, userId);
             return toDetailResponse(order);
         }
-        if (order.getPaymentMethod() == CheckoutPaymentMethod.COD) {
+        if (order.getPaymentMethod() == CheckoutPaymentMethod.COD && currentStatus != OrderStatus.WAITING_CONFIRMATION) {
             if (!COD_CANCELLATION_STATUSES.contains(currentStatus)) {
-                throw new ValidationException("Đơn COD chỉ được yêu cầu hủy khi chờ xác nhận, đã xác nhận hoặc đang chuẩn bị");
+                throw new ValidationException("Không thể hủy đơn hàng khi đơn đang giao hoặc đã giao");
+            }
+            String requestReason = checkoutSupport.normalize(reason);
+            if (requestReason == null) {
+                throw new ValidationException("Vui lòng nhập lý do hủy đơn hàng khi đơn đã xác nhận hoặc đang chuẩn bị");
+            }
+            if (requestReason.length() > 500) {
+                throw new ValidationException("Lý do hủy đơn không được vượt quá 500 ký tự");
             }
             if (order.getCancellationRequestReason() == null) {
-                String requestReason = checkoutSupport.normalize(reason);
-                if (requestReason != null && requestReason.length() > 500) {
-                    throw new ValidationException("Lý do hủy đơn không được vượt quá 500 ký tự");
-                }
-                order.setCancellationRequestReason(requestReason != null ? requestReason : "Khách hàng yêu cầu hủy");
+                order.setCancellationRequestReason(requestReason);
                 orderRepository.save(order);
             }
             return toDetailResponse(order);

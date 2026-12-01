@@ -35,18 +35,25 @@ class OrderStateMachineTest {
     }
 
     @Test
-    @DisplayName("Khách hàng có thể hủy trực tiếp đơn online đang chờ thanh toán")
+    @DisplayName("Khách hàng có thể hủy trực tiếp đơn đang chờ thanh toán online hoặc chờ xác nhận")
     void userCanCancelWhileWaitingForOnlinePayment() {
         assertDoesNotThrow(() -> stateMachine.validateTransition(OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, false, 0));
+        assertDoesNotThrow(() -> stateMachine.validateTransition(OrderStatus.WAITING_CONFIRMATION, OrderStatus.CANCELLED, false, 0));
         assertThrows(ValidationException.class, () ->
-                stateMachine.validateTransition(OrderStatus.WAITING_CONFIRMATION, OrderStatus.CANCELLED, false, 0));
+                stateMachine.validateTransition(OrderStatus.CONFIRMED, OrderStatus.CANCELLED, false, 0));
     }
 
     @Test
-    @DisplayName("Khách hàng không thể tự hủy đơn khi đơn đã PACKING")
+    @DisplayName("Khách hàng không thể tự hủy đơn khi đơn đã PACKING, SHIPPING hoặc DELIVERED")
     void userCannotCancelWhenPacked() {
         assertThrows(ValidationException.class, () ->
                 stateMachine.validateTransition(OrderStatus.PACKING, OrderStatus.CANCELLED, false, 0)
+        );
+        assertThrows(ValidationException.class, () ->
+                stateMachine.validateTransition(OrderStatus.SHIPPING, OrderStatus.CANCELLED, false, 0)
+        );
+        assertThrows(ValidationException.class, () ->
+                stateMachine.validateTransition(OrderStatus.DELIVERED, OrderStatus.CANCELLED, false, 0)
         );
     }
 

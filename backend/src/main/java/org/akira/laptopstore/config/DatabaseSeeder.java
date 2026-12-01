@@ -87,44 +87,9 @@ public class DatabaseSeeder implements CommandLineRunner {
         }
 
 
-        if (userRepository.findByEmailIgnoreCase(adminEmail).isEmpty()) {
-            // 1. Tìm Role ADMIN trong DB, nếu chưa có thì tự động tạo mới
-            Role adminRole = roleRepository.findByName("ROLE_ADMIN")
-                    .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_ADMIN").build()));
-
-            // 2. Khởi tạo tài khoản với Set<Role> và trường passwordHash chuẩn xác
-            User admin = User.builder()
-                    .username(newAdminUsername(adminEmail))
-                    .email(adminEmail)
-                    .passwordHash(passwordEncoder.encode("password123")) // Đã đổi thành passwordHash
-                    .fullName("Huỳnh Thái Kiệt")
-                    .phone("0123456789")
-                    .status("ACTIVE")
-                    .roles(Set.of(adminRole)) // Truyền chính xác Set<Role>
-                    .build();
-
-            userRepository.save(admin);
-            log.info("Da khoi tao thanh cong tai khoan ADMIN mac dinh: {}", admin.getUsername());
-        }
-
-        String staffEmail = "staffdemo@laptopstore.vn";
-        if (userRepository.findByEmailIgnoreCase(staffEmail).isEmpty()) {
-            Role staffRole = roleRepository.findByName("ROLE_STAFF")
-                    .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_STAFF").build()));
-
-            User staff = User.builder()
-                    .username(newAdminUsername(staffEmail))
-                    .email(staffEmail)
-                    .passwordHash(passwordEncoder.encode("StaffDemo@2026"))
-                    .fullName("Staff Demo")
-                    .phone("0900000001")
-                    .status("ACTIVE")
-                    .roles(Set.of(staffRole))
-                    .build();
-
-            userRepository.save(staff);
-            log.info("Da khoi tao thanh cong tai khoan STAFF mac dinh: {}", staff.getUsername());
-        }
+        seedDemoUserIfMissing(adminEmail, "password123", "Huỳnh Thái Kiệt", "0123456789", "ROLE_ADMIN");
+        seedDemoUserIfMissing("admindemo123@laptopstore.vn", "admin123", "Admin Demo", "0900000000", "ROLE_ADMIN");
+        seedDemoUserIfMissing("staffdemo123@laptopstore.vn", "staff123", "Staff Demo", "0900000001", "ROLE_STAFF");
         // 1. Khởi tạo Nhà cung cấp (Supplier)
         if (supplierRepository.count() == 0) {
             supplierRepository.save(Supplier.builder()
@@ -173,6 +138,31 @@ public class DatabaseSeeder implements CommandLineRunner {
         else {
             log.info("Tai khoan ADMIN da ton tai, bo qua buoc khoi tao.");
         }
+    }
+
+    private void seedDemoUserIfMissing(
+            String email,
+            String rawPassword,
+            String fullName,
+            String phone,
+            String roleName
+    ) {
+        if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
+            return;
+        }
+        Role role = roleRepository.findByName(roleName)
+                .orElseGet(() -> roleRepository.save(Role.builder().name(roleName).build()));
+        User user = User.builder()
+                .username(newAdminUsername(email))
+                .email(email)
+                .passwordHash(passwordEncoder.encode(rawPassword))
+                .fullName(fullName)
+                .phone(phone)
+                .status("ACTIVE")
+                .roles(Set.of(role))
+                .build();
+        userRepository.save(user);
+        log.info("Da khoi tao thanh cong tai khoan {} mac dinh: {}", roleName, user.getUsername());
     }
 
     private void bootstrapConfiguredAdmin() {

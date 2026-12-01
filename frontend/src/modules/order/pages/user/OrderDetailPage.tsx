@@ -23,7 +23,7 @@ import { orderApi } from '../../api/orderApi';
 import { OrderDetail } from '../../types';
 
 const STAGES = ['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED'];
-const COD_CANCELLATION_STATUSES = ['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING'];
+const COD_CANCELLATION_STATUSES = ['CONFIRMED', 'PACKING'];
 const stageOf = (status: string) => {
   if (['CREATED', 'PENDING_PAYMENT'].includes(status)) return 0;
   return STAGES.indexOf(status);
@@ -91,6 +91,7 @@ export const OrderDetailPage = () => {
 
   const handleCancelOrder = async () => {
     if (!order) return;
+    if (requiresCancelReason && !cancelReason.trim()) return;
     try {
       setCancelling(true);
       const updated = await orderApi.cancelOrder(order.id, cancelReason.trim() || undefined);
@@ -123,8 +124,9 @@ export const OrderDetailPage = () => {
   const current = stageOf(order.status);
   const interrupted = current < 0;
   const canRequestCodCancellation = order.paymentMethod === 'COD' && COD_CANCELLATION_STATUSES.includes(order.status);
-  const canCancelOnline = order.paymentMethod !== 'COD' && order.status === 'PENDING_PAYMENT';
-  const canCancel = !order.cancellationRequestReason && (canRequestCodCancellation || canCancelOnline);
+  const canCancelDirect = order.status === 'PENDING_PAYMENT' || order.status === 'WAITING_CONFIRMATION';
+  const canCancel = !order.cancellationRequestReason && (canRequestCodCancellation || canCancelDirect);
+  const requiresCancelReason = canRequestCodCancellation;
   const canPayVnpay = order.status === 'PENDING_PAYMENT';
   const canReview = order.status === 'DELIVERED';
   const paymentBadge = payment ? PAYMENT_STATUS_LABEL[payment.status] : null;
@@ -283,7 +285,7 @@ export const OrderDetailPage = () => {
         actions={(
           <>
             <button type="button" className="btn" onClick={() => setCancelModalOpen(false)}>Đóng</button>
-            <button type="button" className="btn danger" disabled={cancelling} onClick={() => void handleCancelOrder()}>
+            <button type="button" className="btn danger" disabled={cancelling || (requiresCancelReason && !cancelReason.trim())} onClick={() => void handleCancelOrder()}>
               {canRequestCodCancellation
                 ? (cancelling ? 'Đang gửi...' : 'Gửi yêu cầu hủy')
                 : (cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn')}
@@ -297,7 +299,7 @@ export const OrderDetailPage = () => {
             : 'Tồn kho và mã giảm giá (nếu có) sẽ được hoàn lại sau khi hủy đơn thành công.'}
         </p>
         <label className="field">
-          <span>Lý do hủy (tùy chọn)</span>
+          <span>{requiresCancelReason ? 'Lý do hủy (bắt buộc)' : 'Lý do hủy (tùy chọn)'}</span>
           <textarea
             rows={3}
             maxLength={300}

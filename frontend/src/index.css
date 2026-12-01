@@ -416,6 +416,14 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .payment-option:has(input:checked), .address-option:has(input:checked) { border-color: #da956c; background: #fffaf6; }
 .payment-option input, .address-option input { accent-color: var(--orange); margin-top: 5px; }
 .payment-option small { display: block; color: var(--muted); margin-top: 4px; }
+.vnpay-test-card { margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.vnpay-test-card :is(h4, p) { margin: 0; }
+.vnpay-test-card p { margin-top: 4px; }
+.vnpay-test-card ul { margin: 8px 0 0; padding: 0; list-style: none; }
+.vnpay-test-card-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 6px 0; }
+.vnpay-test-card-row + .vnpay-test-card-row { border-top: 1px solid var(--line); }
+.vnpay-test-card-row strong { overflow-wrap: anywhere; }
+.vnpay-test-card-row .btn { min-height: 44px; }
 .step-title { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
 .step-title span { width: 30px; height: 30px; border-radius: 9px; background: var(--soft); color: var(--orange); display: grid; place-items: center; font-size: 12px; font-weight: 700; }
 .order-line { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid #f0f1f3; }

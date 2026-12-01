@@ -123,7 +123,27 @@ describe('OrderDetailPage', () => {
     expect(refundApi.getEvidence).toHaveBeenCalledWith(9, 5, 'me');
   });
 
-  it.each(['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING'] as const)('cho phép khách gửi yêu cầu hủy đơn COD ở %s', async (status) => {
+  it('cho phép khách hủy trực tiếp đơn COD đang WAITING_CONFIRMATION mà không cần lý do', async () => {
+    const user = userEvent.setup();
+    const order: OrderDetail = { ...sampleOrder('WAITING_CONFIRMATION'), paymentMethod: 'COD' };
+    vi.mocked(orderApi.getMineById).mockResolvedValue(order);
+    vi.mocked(orderApi.cancelOrder).mockResolvedValue({ ...order, status: 'CANCELLED' });
+
+    renderDetail();
+
+    const cancelBtn = await screen.findByRole('button', { name: 'Hủy đơn hàng' });
+    await user.click(cancelBtn);
+    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận hủy đơn' });
+    expect(confirmBtn).toBeEnabled();
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(orderApi.cancelOrder).toHaveBeenCalledWith(10, undefined);
+      expect(screen.getAllByText('Đã hủy').length).toBeGreaterThan(0);
+    });
+  });
+
+  it.each(['CONFIRMED', 'PACKING'] as const)('bắt buộc nhập lý do khi yêu cầu hủy đơn COD ở %s', async (status) => {
     const user = userEvent.setup();
     const order: OrderDetail = { ...sampleOrder(status), paymentMethod: 'COD' };
     vi.mocked(orderApi.getMineById).mockResolvedValue(order);
@@ -133,8 +153,13 @@ describe('OrderDetailPage', () => {
 
     const cancelBtn = await screen.findByRole('button', { name: 'Yêu cầu hủy đơn hàng' });
     await user.click(cancelBtn);
+    expect(screen.getByText('Lý do hủy (bắt buộc)')).toBeInTheDocument();
+    const submitBtn = screen.getByRole('button', { name: 'Gửi yêu cầu hủy' });
+    expect(submitBtn).toBeDisabled();
+
     await user.type(screen.getByPlaceholderText(/Đổi cấu hình/i), 'Đổi ý');
-    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu hủy' }));
+    expect(submitBtn).toBeEnabled();
+    await user.click(submitBtn);
 
     expect(await screen.findByText('Yêu cầu hủy đơn hàng đang chờ duyệt')).toBeInTheDocument();
     expect(orderApi.cancelOrder).toHaveBeenCalledWith(10, 'Đổi ý');
@@ -143,6 +168,8 @@ describe('OrderDetailPage', () => {
 
   it.each([
     ['SHIPPING', 'COD'],
+    ['DELIVERED', 'COD'],
+    ['SHIPPING', 'VNPAY'],
     ['PACKING', 'VNPAY'],
   ] as const)('ẩn nút yêu cầu hủy ở %s với %s', async (status, paymentMethod) => {
     vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod });

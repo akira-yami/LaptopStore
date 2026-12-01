@@ -12,6 +12,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import { CheckoutPaymentMethod, CheckoutPreviewResponse } from '../../types';
 
+const vnPayTestCard = [
+  { label: 'Ngân hàng', value: 'NCB' },
+  { label: 'Số thẻ', value: '9704198526191432198' },
+  { label: 'Tên chủ thẻ', value: 'NGUYEN VAN A' },
+  { label: 'Ngày phát hành', value: '07/15' },
+  { label: 'Mật khẩu OTP', value: '123456' },
+];
+
 const formatSavedAddress = (address: Address) =>
   [address.street, address.ward, address.district, address.city, address.postalCode]
     .filter((part): part is string => Boolean(part && part.trim()))
@@ -25,6 +33,15 @@ export const CheckoutPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const { refresh: refreshCart } = useCart();
+
+  const copyTestCardField = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast(`Đã sao chép ${label.toLowerCase()}.`);
+    } catch {
+      toast('Không thể sao chép tự động. Bạn có thể bôi đen và sao chép giá trị.', { tone: 'error' });
+    }
+  };
 
   const selectedCartItemIds = useMemo(() => {
     const raw = searchParams.get('items');
@@ -374,6 +391,26 @@ export const CheckoutPage: React.FC = () => {
                 </span>
               </label>
             </div>
+            {paymentMethod === 'VNPAY' && (
+              <div className="vnpay-test-card">
+                <h4>Thẻ test VNPay</h4>
+                <p className="small muted">Chỉ dùng trên cổng thanh toán VNPay Sandbox.</p>
+                <ul>
+                  {vnPayTestCard.map(({ label, value }) => (
+                    <li className="vnpay-test-card-row" key={label}>
+                      <div>
+                        <div className="small muted">{label}</div>
+                        <strong>{value}</strong>
+                      </div>
+                      <button type="button" className="btn sm" aria-label={`Sao chép ${label.toLowerCase()}`}
+                        onClick={() => void copyTestCardField(label, value)}>
+                        Sao chép
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           <section className="panel">

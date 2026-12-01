@@ -79,6 +79,7 @@ export const Header: React.FC = () => {
             <NavLink to="/products" className={({ isActive }) => (isActive ? 'active' : '')}>Laptop</NavLink>
             <NavLink to="/smartfit" className={({ isActive }) => (isActive ? 'active' : '')}>So sánh &amp; SmartFit</NavLink>
             <NavLink to="/ai-assistant" className={({ isActive }) => (isActive ? 'active' : '')}>Tư vấn AI</NavLink>
+            <NavLink to="/orders" className={({ isActive }) => (isActive ? 'active' : '')}>Đơn hàng</NavLink>
         </>
     );
 

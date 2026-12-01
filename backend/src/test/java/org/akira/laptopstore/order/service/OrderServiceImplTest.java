@@ -17,6 +17,7 @@ import org.akira.laptopstore.order.dto.request.UpdateOrderStatusRequest;
 import org.akira.laptopstore.order.entity.Order;
 import org.akira.laptopstore.order.entity.OrderItem;
 import org.akira.laptopstore.order.entity.OrderStatusHistory;
+import org.akira.laptopstore.order.entity.enums.CheckoutPaymentMethod;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.event.OrderCancelledEvent;
 import org.akira.laptopstore.order.event.OrderCreatedEvent;
@@ -340,6 +341,69 @@ class OrderServiceImplTest {
         verify(eventPublisher).publishEvent(statusEventCaptor.capture());
         assertEquals(OrderStatus.PENDING_PAYMENT, statusEventCaptor.getValue().fromStatus());
         assertEquals(OrderStatus.CANCELLED, statusEventCaptor.getValue().toStatus());
+    }
+
+    @Test
+    void userCanCancelWaitingConfirmationCodOrderDirectlyWithoutReason() {
+        Order order = order(11L, 42L);
+        order.setStatus(OrderStatus.WAITING_CONFIRMATION);
+        order.setPaymentMethod(CheckoutPaymentMethod.COD);
+        when(orders.findByIdForUpdate(11L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderId(11L)).thenReturn(List.of(OrderItem.builder()
+                .id(21L).productId(1L).variantId(5L).quantity(1).unitPrice(BigDecimal.TEN).build()));
+        when(histories.findByOrderIdOrderByChangedAtDesc(11L)).thenReturn(List.of());
+
+        var response = service.cancelOrder(42L, 11L, "   ");
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        assertEquals(OrderStatus.CANCELLED, response.getStatus());
+        assertNull(order.getCancellationRequestReason());
+        verify(inventoryService).restoreForOrder(eq(11L), eq(42L), any());
+        verify(eventPublisher).publishEvent(new OrderCancelledEvent(11L, false));
+    }
+
+    @Test
+    void userCannotRequestCancelCodInConfirmedOrPackingWithoutReason() {
+        Order order = order(12L, 42L);
+        order.setStatus(OrderStatus.CONFIRMED);
+        order.setPaymentMethod(CheckoutPaymentMethod.COD);
+        when(orders.findByIdForUpdate(12L)).thenReturn(Optional.of(order));
+
+        assertThrows(ValidationException.class, () -> service.cancelOrder(42L, 12L, "   "));
+        verify(orders, never()).save(any());
+    }
+
+    @Test
+    void userCanRequestCancelCodInPackingWithReason() {
+        Order order = order(13L, 42L);
+        order.setStatus(OrderStatus.PACKING);
+        order.setPaymentMethod(CheckoutPaymentMethod.COD);
+        when(orders.findByIdForUpdate(13L)).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderId(13L)).thenReturn(List.of());
+        when(histories.findByOrderIdOrderByChangedAtDesc(13L)).thenReturn(List.of());
+
+        var response = service.cancelOrder(42L, 13L, "Đổi cấu hình khác");
+
+        assertEquals(OrderStatus.PACKING, order.getStatus());
+        assertEquals("Đổi cấu hình khác", response.getCancellationRequestReason());
+        verify(orders).save(order);
+    }
+
+    @Test
+    void userCannotCancelShippingOrDeliveredOrder() {
+        Order shipping = order(14L, 42L);
+        shipping.setStatus(OrderStatus.SHIPPING);
+        shipping.setPaymentMethod(CheckoutPaymentMethod.COD);
+        when(orders.findByIdForUpdate(14L)).thenReturn(Optional.of(shipping));
+
+        assertThrows(ValidationException.class, () -> service.cancelOrder(42L, 14L, "Đổi ý"));
+
+        Order delivered = order(15L, 42L);
+        delivered.setStatus(OrderStatus.DELIVERED);
+        delivered.setPaymentMethod(CheckoutPaymentMethod.COD);
+        when(orders.findByIdForUpdate(15L)).thenReturn(Optional.of(delivered));
+
+        assertThrows(ValidationException.class, () -> service.cancelOrder(42L, 15L, "Đổi ý"));
     }
 
     @Test

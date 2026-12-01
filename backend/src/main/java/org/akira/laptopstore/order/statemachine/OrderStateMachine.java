@@ -22,18 +22,18 @@ public class OrderStateMachine {
             OrderStatus.DELIVERY_FAILED, Set.of(OrderStatus.SHIPPING, OrderStatus.CANCELLED),
             OrderStatus.DELIVERED, Set.of(OrderStatus.RETURNED),
             OrderStatus.CANCELLED, Collections.emptySet(),
-            OrderStatus.RETURNED, Collections.emptySet()
-    );
+            OrderStatus.RETURNED, Collections.emptySet());
 
     /**
      * Kiểm tra tính hợp lệ khi chuyển trạng thái.
      *
-     * @param fromStatus        Trạng thái hiện tại
-     * @param toStatus          Trạng thái mong muốn chuyển đến
-     * @param isStaff           Người thực hiện có quyền STAFF/ADMIN hay không
-     * @param deliveryAttempts  Số lần đã thử giao hàng (tính đến thời điểm hiện tại)
+     * @param fromStatus       Trạng thái hiện tại
+     * @param toStatus         Trạng thái mong muốn chuyển đến
+     * @param isStaff          Người thực hiện có quyền STAFF/ADMIN hay không
+     * @param deliveryAttempts Số lần đã thử giao hàng (tính đến thời điểm hiện tại)
      */
-    public static void validateTransition(OrderStatus fromStatus, OrderStatus toStatus, boolean isStaff, int deliveryAttempts) {
+    public static void validateTransition(OrderStatus fromStatus, OrderStatus toStatus, boolean isStaff,
+            int deliveryAttempts) {
         if (fromStatus == null || toStatus == null) {
             throw new ValidationException("Trạng thái nguồn và trạng thái đích không được null");
         }
@@ -45,16 +45,17 @@ public class OrderStateMachine {
         Set<OrderStatus> allowedNextStates = VALID_TRANSITIONS.getOrDefault(fromStatus, Collections.emptySet());
         if (!allowedNextStates.contains(toStatus)) {
             throw new ValidationException(String.format(
-                    "Không thể chuyển trạng thái đơn hàng từ [%s] sang [%s]", fromStatus, toStatus
-            ));
+                    "Không thể chuyển trạng thái đơn hàng từ [%s] sang [%s]", fromStatus, toStatus));
         }
 
         // Kiểm tra quyền của khách hàng (USER thông thường)
         if (!isStaff) {
-            // Khách chỉ được hủy trực tiếp đơn đang chờ thanh toán online.
+            // Khách chỉ được hủy trực tiếp đơn đang chờ thanh toán online hoặc chờ xác
+            // nhận.
             if (toStatus == OrderStatus.CANCELLED) {
-                if (fromStatus != OrderStatus.PENDING_PAYMENT) {
-                    throw new ValidationException("Khách hàng chỉ có thể hủy trực tiếp đơn đang chờ thanh toán online");
+                if (fromStatus != OrderStatus.PENDING_PAYMENT && fromStatus != OrderStatus.WAITING_CONFIRMATION) {
+                    throw new ValidationException(
+                            "Khách hàng chỉ có thể hủy trực tiếp đơn đang chờ thanh toán online hoặc chờ xác nhận");
                 }
             } else {
                 throw new ValidationException("Khách hàng không có quyền chuyển sang trạng thái: " + toStatus);

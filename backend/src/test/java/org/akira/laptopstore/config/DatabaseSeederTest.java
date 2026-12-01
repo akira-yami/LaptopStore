@@ -194,7 +194,8 @@ class DatabaseSeederTest {
         Role adminRole = Role.builder().id(1L).name("ROLE_ADMIN").build();
         Role staffRole = Role.builder().id(3L).name("ROLE_STAFF").build();
         when(userRepository.findByEmailIgnoreCase("kietadmin@gmail.com")).thenReturn(Optional.empty());
-        when(userRepository.findByEmailIgnoreCase("staffdemo@laptopstore.vn")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("admindemo123@laptopstore.vn")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("staffdemo123@laptopstore.vn")).thenReturn(Optional.empty());
         when(roleRepository.findByName("ROLE_ADMIN")).thenReturn(Optional.of(adminRole));
         when(roleRepository.findByName("ROLE_STAFF")).thenReturn(Optional.of(staffRole));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -206,7 +207,7 @@ class DatabaseSeederTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository, atLeastOnce()).save(captor.capture());
         assertThat(captor.getAllValues())
-                .extracting(User::getEmail)
-                .contains("kietadmin@gmail.com", "staffdemo@laptopstore.vn");
+                .extracting(User::getUsername)
+                .contains("kietadmin", "admindemo123", "staffdemo123");
     }
 }

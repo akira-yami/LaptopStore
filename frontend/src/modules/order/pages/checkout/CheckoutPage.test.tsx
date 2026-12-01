@@ -178,6 +178,39 @@ describe('CheckoutPage', () => {
     });
   });
 
+  it('sao chép riêng từng trường thẻ test khi chọn VNPay', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <CheckoutPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    const vnpayRadio = await screen.findByDisplayValue('VNPAY');
+    const heading = { name: 'Thẻ test VNPay' };
+    expect(screen.queryByRole('heading', heading)).not.toBeInTheDocument();
+    await user.click(vnpayRadio);
+    expect(screen.getByRole('heading', heading)).toBeInTheDocument();
+
+    for (const [label, value] of [
+      ['ngân hàng', 'NCB'],
+      ['số thẻ', '9704198526191432198'],
+      ['tên chủ thẻ', 'NGUYEN VAN A'],
+      ['ngày phát hành', '07/15'],
+      ['mật khẩu otp', '123456'],
+    ]) {
+      await user.click(screen.getByRole('button', { name: `Sao chép ${label}` }));
+      expect(await navigator.clipboard.readText()).toBe(value);
+    }
+
+    expect(orderApi.createOrder).not.toHaveBeenCalled();
+    await user.click(screen.getByDisplayValue('COD'));
+    expect(screen.queryByRole('heading', heading)).not.toBeInTheDocument();
+  });
+
   it('mở phiên thanh toán VNPay và chuyển hướng sang URL cổng VNPay khi chọn VNPAY', async () => {
     const user = userEvent.setup();
     const assignSpy = vi.fn();
