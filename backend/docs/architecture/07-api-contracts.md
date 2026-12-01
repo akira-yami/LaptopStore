@@ -22,23 +22,23 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | GET/POST `/me/addresses` | user | Đã xác thực; ownership |
 | PATCH/DELETE `/me/addresses/{id}` | user | Đã xác thực; ownership |
 | GET `/products`, `/products/{id}`, `/brands`, `/categories` | catalog | Public; chỉ dữ liệu đang bán |
-| POST/PATCH `/admin/products` hoặc `/admin/products/{id}` | catalog | ADMIN; không chỉnh stock trong DTO |
+| POST/PATCH `/admin/products` hoặc `/admin/products/{id}`; PATCH `/admin/products/{id}/status` | catalog | STAFF/ADMIN (theo ADR-005); `UpdateProductRequest` bỏ `price`/`isActive`, `id` tùy chọn (phải khớp path); `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_PRODUCT_STATUS`); chặn tắt/xóa Brand/Category còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS`/`CATEGORY_HAS_ACTIVE_PRODUCTS`) |
 | GET `/me/cart`; POST `/me/cart/items`; PATCH/DELETE `/me/cart/items/{id}` | cart | USER; ownership |
 | POST `/me/orders` | order | USER; Idempotency-Key bắt buộc |
 | GET `/me/orders`, `/me/orders/{id}` | order | USER; ownership |
-| POST `/me/orders/{id}/cancel` | order | Chủ đơn. COD ở `WAITING_CONFIRMATION`, `CONFIRMED` hoặc `PACKING`; VNPay ở `PENDING_PAYMENT` |
-| GET `/staff/orders`; PUT `/staff/orders/{id}/status` | order | STAFF/ADMIN; chuyển trạng thái hoặc duyệt yêu cầu hủy |
-| POST `/me/orders/{id}/payment-session` | payment | USER; ownership; online payable |
-| POST `/staff/orders/{id}/cod-payment` | payment | STAFF/ADMIN; DELIVERED; chống lặp |
+| POST `/me/orders/{id}/cancel` | order | Chủ đơn ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION` (`reason` tùy chọn); chặn nếu `refundHold = true` (`409 REFUND_REVIEW_PENDING`) |
+| GET `/staff/orders`; PUT `/staff/orders/{id}/status` | order | STAFF/ADMIN; chuyển trạng thái (chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`) |
+| POST `/me/orders/{id}/payment-session` | payment | USER; ownership; online payable (chặn nếu payment `REFUNDED`) |
+| PUT `/payments/cod` | payment | STAFF/ADMIN; DELIVERED; chống lặp; ghi nhận `collectedByUserId` & `collectedAt` |
 | Provider callback path theo adapter được chốt | payment | Xác minh provider; không dựa JWT khách |
-| POST `/admin/inventory/adjustments` | inventory | ADMIN; lý do bắt buộc |
+| POST `/admin/inventory/variants/{variantId}/adjust` | inventory | ADMIN; lý do và `idempotencyKey` (`@NotBlank`) bắt buộc (`operationKey = adj-{variantId}-{idempotencyKey}`) |
 | GET `/staff/inventory/movements` | inventory | STAFF/ADMIN; phân trang |
-| CRUD `/admin/suppliers` | procurement | ADMIN; ngừng hoạt động nếu đã được tham chiếu |
-| POST `/staff/purchase-orders`; POST `/staff/purchase-orders/{id}/receive` | procurement | STAFF/ADMIN; state/idempotency |
-| CRUD `/admin/coupons`; POST `/me/coupons/preview` | promotion | ADMIN quản lý; USER xem trước |
+| CRUD `/admin/suppliers` | procurement | ADMIN; ngừng hoạt động nếu đã được tham chiếu; `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_SUPPLIER_STATUS`) |
+| POST `/staff/purchase-orders`; POST `/staff/purchase-orders/{id}/receive`; POST `/staff/purchase-orders/{id}/close` | procurement | STAFF/ADMIN; state/idempotency; `close` chuyển `PARTIALLY_RECEIVED` → `CLOSED` |
+| CRUD `/admin/coupons`; POST `/me/coupons/preview` | promotion | ADMIN quản lý; USER xem trước (đã bỏ endpoint release usage thủ công) |
 | GET `/products/{id}/reviews`; POST `/me/reviews` | review | Public GET; USER đã mua cho POST |
-| PATCH `/staff/reviews/{id}/visibility` | review | STAFF/ADMIN; lý do kiểm duyệt |
-| GET `/admin/users`; PATCH `/admin/users/{id}/status`, `/roles` | user | ADMIN; ghi audit thông tin thay đổi |
+| PATCH `/staff/reviews/{reviewId}/visibility` | review | STAFF/ADMIN; `visible` và `note` tùy chọn (≤ 500 ký tự), lưu `moderatedByUserId`, `moderatedAt`, `moderationNote` |
+| GET `/admin/users`; PATCH `/admin/users/{id}/status`, `/roles` | user | ADMIN; `GET /admin/users` phân trang (`PageResponse<UserProfileResponse>`); đổi role tuân thủ `rank < actorMaxRank` (`403 FORBIDDEN_ROLE_OPERATION`), không gán `ROLE_ADMIN` qua API |
 
 Các path trong bảng đều nối với `/api/v1`; `{id}` của user roles là `/admin/users/{id}/roles`. Đây là danh sách khởi đầu, không tuyên bố đầy đủ tất cả CRUD.
 
@@ -56,6 +56,10 @@ Phản hồi xác thực và `GET /api/v1/me` có `username`. `email` có thể 
 ## Thông tin thẻ sản phẩm
 
 `GET /api/v1/products/search` trả trang kết quả công khai. Mỗi phần tử `content` có thể chứa `cpu`, `gpu`, `screenSize` và `battery` từ thông số sản phẩm. `availableConfiguration` chứa `ram`, `storage` và `price` của cấu hình đang bán, còn tồn và có giá thấp nhất. Nếu không có cấu hình như vậy, trường này là `null`. `startingPrice` tiếp tục biểu thị giá thấp nhất trong các biến thể của sản phẩm.
+
+`POST /api/v1/chatbot/chat` và `POST /api/v1/chatbot/contextual-chat` đọc tổng quan danh mục từ PostgreSQL cho mỗi lượt. Câu hỏi đếm toàn shop lấy trực tiếp số mẫu đang hiển thị, số mẫu còn hàng, số cấu hình đang bán và tổng số máy còn trong kho. Khi có bộ lọc, công cụ `searchProducts` cung cấp `totalMatchedProducts` trên toàn bộ kết quả và tối đa 5 mẫu mỗi trang. Kết quả gợi ý ngữ nghĩa chỉ dùng để tư vấn. Giá thực trả, giá niêm yết, giá khuyến mãi và tồn kho trong kết quả tra cứu lấy từ SKU hiện tại.
+
+Ladux nhớ các lượt gần nhất theo tài khoản đã xác thực hoặc phiên khách do máy chủ cấp, cùng `conversationId` và danh sách cấu hình đã chọn. Lịch sử hết hạn sau 30 phút không sử dụng và nằm trong bộ nhớ của một instance. Đơn hàng cần đăng nhập và chỉ được tra theo chủ đơn. Công cụ gửi trạng thái, số tiền và chi tiết mặt hàng cho mô hình, còn thông tin liên hệ và địa chỉ giao hàng được xem trong trang Đơn hàng. Mỗi lượt gọi công cụ tối đa 4 vòng và 8 lượt đọc dữ liệu. Các tác vụ sau commit đồng bộ PgVector mặc định kiểm tra mỗi 10 giây (`app.ai.embedding.sync-delay-ms`).
 
 Khi mở hộp thoại thêm vào giỏ, frontend tải cấu hình hiện tại bằng `GET /api/v1/products/{id}`. `POST /api/v1/me/cart/items` nhận `productVariantId` và `quantity` rồi kiểm tra lại trạng thái và tồn kho của cấu hình.
 
@@ -91,30 +95,40 @@ Module thanh toán quản lý `payments.status` và `payments.method`. `orders.p
 
 Retry cùng key/payload trả order cũ với 200; cùng key khác payload trả 409. BigDecimal được serialize dạng số JSON theo contract MVP VND; frontend không dùng số do nó tính làm số tiền authoritative.
 
-## Yêu cầu hủy đơn COD
+## Hủy đơn trực tiếp
 
-`POST /api/v1/me/orders/{id}/cancel` hủy ngay đơn COD ở `WAITING_CONFIRMATION` hoặc đơn VNPay ở `PENDING_PAYMENT`, với query `reason` tùy chọn. Với đơn COD ở `CONFIRMED` hoặc `PACKING`, `reason` là bắt buộc và tối đa 500 ký tự. Phản hồi `200` cho yêu cầu chờ duyệt trả chi tiết đơn với trạng thái hiện tại và `cancellationRequestReason`. Gửi lại yêu cầu đang chờ duyệt trả về lý do đã lưu. API trả `404` nếu đơn nằm ngoài quyền sở hữu và `400` nếu trạng thái hoặc lý do không hợp lệ.
+`POST /api/v1/me/orders/{id}/cancel` hủy trực tiếp đơn hàng khi đang ở `CREATED`, `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION`, với tham số `reason` tùy chọn. Nếu đơn đang có `refundHold = true`, API trả `409 REFUND_REVIEW_PENDING`. Ở các trạng thái đã xác nhận trở đi (`CONFIRMED`, `PACKING`, `DELIVERY_FAILED`, `DELIVERED`), khách hàng không dùng endpoint hủy trực tiếp mà chuyển sang luồng `refund-request` hợp nhất bên dưới. API trả `404` nếu đơn nằm ngoài quyền sở hữu và `409 INVALID_ORDER_STATE` nếu trạng thái không cho phép hủy trực tiếp. Luồng `cancellationRequestReason` cũ (`COD_CANCELLATION_STATUSES`, `CANCELLATION_REQUEST_PENDING`) đã bị loại bỏ.
 
-STAFF/ADMIN duyệt qua `PUT /api/v1/staff/orders/{id}/status` với `{"status":"CANCELLED"}`. Phản hồi `200` trả chi tiết đơn đã hủy và xóa lý do khỏi trường chờ duyệt. Lịch sử trạng thái lưu lý do của khách và ID người duyệt. API trả `409 CANCELLATION_REQUEST_PENDING` nếu cố chuyển sang bước xử lý tiếp theo trong lúc chờ duyệt.
+`OrderResponse` và `OrderSummaryResponse` bổ sung trường `refundHold` (`boolean`) phản ánh `orders.refund_hold`. Khi `refundHold = true`, cả `PUT /api/v1/staff/orders/{id}/status` và `POST /api/v1/me/orders/{id}/cancel` đều bị chặn với `409 REFUND_REVIEW_PENDING`.
 
-## Yêu cầu hoàn tiền
+## Yêu cầu hoàn / hủy / trả hàng hợp nhất (`refund-request`)
 
 | Method và path (sau `/api/v1`) | Quyền | Kết quả |
 |---|---|---|
 | GET `/me/orders/{id}/refund-request` | Chủ đơn | `200` trả yêu cầu mới nhất, `204` khi chưa có |
-| POST `/me/orders/{id}/refund-request` | Chủ đơn có thanh toán `PAID` | `201` trả yêu cầu `PENDING` |
+| POST `/me/orders/{id}/refund-request` | Chủ đơn ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` (mọi `paymentMethod`) | `201` trả yêu cầu `PENDING` và bật `orders.refund_hold = true` |
 | GET `/me/refund-requests/{id}/evidence/{evidenceId}` | Chủ đơn | `200` trả ảnh riêng tư |
 | GET `/admin/refund-requests` | ADMIN | `200` trả danh sách phân trang, lọc theo `status` và `orderIds` tùy chọn |
 | GET `/admin/refund-requests/{id}/evidence/{evidenceId}` | ADMIN | `200` trả ảnh riêng tư |
 | PUT `/admin/refund-requests/{id}/decision` | ADMIN | `200` trả yêu cầu đã duyệt hoặc đã từ chối |
 
-Gửi yêu cầu bằng `multipart/form-data` với `reason` từ 1–1.000 ký tự và tối đa 3 phần `images` tùy chọn. Mỗi ảnh JPEG hoặc PNG có dung lượng tối đa 5 MB và 20 triệu điểm ảnh. Số tiền lấy từ thanh toán. Yêu cầu có trường `evidenceIds` để tải từng ảnh theo quyền truy cập.
+Gửi yêu cầu bằng `multipart/form-data` với `reason` bắt buộc (1–1.000 ký tự) và tối đa 3 phần `images` tùy chọn (JPEG/PNG, tối đa 5 MB và 20 triệu điểm ảnh). Số tiền lấy từ thanh toán `PAID` (hoặc `totalAmount` của đơn nếu là COD chưa thu tiền). Yêu cầu có trường `evidenceIds` để tải từng ảnh theo quyền truy cập. Gửi yêu cầu ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`, `SHIPPING`, `CANCELLED` hoặc `RETURNED` bị chặn với `409 REFUND_NOT_ALLOWED_FOR_STATUS`.
 
-Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao hàng. Khi đơn đã giao và yêu cầu đang chờ duyệt, quản trị viên dùng `{"approved":true,"returnOrder":true}` sau khi đã nhận lại hàng. Backend kiểm tra lại trạng thái dưới khóa, chuyển đơn sang `RETURNED`, hoàn kho và cộng StoreCredit trong cùng transaction. Sai điều kiện trả `409 REFUND_ORDER_STATUS_CHANGED`. API cập nhật trạng thái đơn thông thường trả `409 RETURN_REQUIRES_REFUND_REVIEW` nếu đích là `RETURNED`.
+Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao hàng. `PUT /api/v1/admin/refund-requests/{id}/decision` nhận `{"approved":true}` (đã bỏ trường `returnOrder` khỏi `ReviewRefundRequest`) hoặc `{"approved":false,"note":"Lý do từ chối"}`. Server khóa đơn và tự quyết định nghiệp vụ theo trạng thái đơn:
+- Nếu đơn đang ở `SHIPPING`: chặn duyệt với `409 REFUND_ORDER_STATUS_CHANGED`.
+- Nếu đơn ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`: chuyển đơn sang `CANCELLED`, gọi `restoreForOrder` và `couponService.releaseForOrder`, phát `OrderCancelledEvent(orderId, false)`. Với COD thanh toán `PENDING`, chuyển payment sang `CANCELLED` và không cộng StoreCredit; với đơn đã `PAID` (`VNPAY`/`STORE_CREDIT`), cộng StoreCredit và đặt `PaymentStatus.REFUNDED` (`creditedToStoreCredit: true`).
+- Nếu đơn ở `DELIVERED`: chuyển đơn sang `RETURNED`, gọi `restoreForReturnedOrder`, `couponService.releaseForOrder`, và đảo điểm thưởng qua `LoyaltyService.reversePointsForReturnedOrder` (`LoyaltyTransactionType.REVERSE_ORDER`, key `REVERSE_ORDER_{orderId}`, kẹp mức đảo trong `Math.min(pointsBalance, earnedPoints)`). Nếu payment đã `PAID`, cộng StoreCredit và đặt `PaymentStatus.REFUNDED`.
+- Khi từ chối (`approved: false`), giải phóng `orders.refund_hold = false` qua `releaseRefundHold`. Gửi lại cùng quyết định trả kết quả trước đó; gửi quyết định ngược lại trả `409 REFUND_REQUEST_REVIEWED`.
 
-Duyệt yêu cầu ở các trạng thái khác bằng `{"approved":true}`. Để từ chối, dùng `{"approved":false,"note":"Lý do từ chối"}`. Hệ thống lưu người xử lý và thời điểm. Yêu cầu được cộng tiền trả `creditedToStoreCredit: true`. Gửi lại cùng quyết định trả kết quả trước đó, gửi quyết định ngược lại trả `409 REFUND_REQUEST_REVIEWED`.
+API trả `409 REFUND_REQUEST_EXISTS` nếu đã có yêu cầu đang chờ hoặc đã duyệt. Khách có thể gửi yêu cầu mới sau khi bị từ chối.
 
-API trả `409 ORDER_NOT_PAID` nếu đơn chưa thanh toán và `409 REFUND_REQUEST_EXISTS` nếu đã có yêu cầu chờ duyệt hoặc đã duyệt. Khách có thể gửi yêu cầu mới sau khi bị từ chối.
+## Phân trang người dùng (`GET /api/v1/admin/users`)
+
+`GET /api/v1/admin/users` hỗ trợ tham số `page` (mặc định `0`), `size` (mặc định `20`, tối đa `100`) và `keyword` (tìm theo `email`, `username`, `fullName`), sắp xếp `id DESC`, trả về `common.dto.PageResponse<UserProfileResponse>`.
+
+## Thu COD (`PUT /api/v1/payments/cod`)
+
+`PUT /api/v1/payments/cod` ghi nhận thu tiền COD bởi `STAFF`/`ADMIN`, cập nhật `payments.status = PAID`, lưu `collectedByUserId` và `collectedAt` (migration V20) và trả về đầy đủ trong `PaymentResponse`.
 
 ## Ví StoreCredit
 

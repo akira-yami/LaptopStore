@@ -1,0 +1,49 @@
+env:
+  contexts:
+    - name: LaptopStore public pages
+      urls:
+        - http://ladux-quality-web:8080
+        - http://app:8081
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+
+jobs:
+  - type: passiveScan-config
+    parameters:
+      scanOnlyInScope: true
+  - type: requestor
+    requests:
+      - url: http://ladux-quality-web:8080/
+        method: GET
+        responseCode: 200
+      - url: http://ladux-quality-web:8080/products
+        method: GET
+        responseCode: 200
+      - url: http://ladux-quality-web:8080/ai-assistant
+        method: GET
+        responseCode: 200
+      - url: http://ladux-quality-web:8080/api/v1/products/search?status=ACTIVE&size=5
+        method: GET
+        responseCode: 200
+      - url: http://app:8081/api/v1/products/search?status=ACTIVE&size=5
+        method: GET
+        responseCode: 200
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 2
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/reports
+      reportFile: zap-passive.html
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/reports
+      reportFile: zap-passive.json
+  - type: exitStatus
+    parameters:
+      warnLevel: Low
+      errorLevel: High

@@ -38,7 +38,7 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
     expect(state.orders.find((o) => o.id === 300)).toMatchObject({ status: 'CANCELLED' });
   });
 
-  test('Đơn COD đã xác nhận → Gửi yêu cầu hủy cho nhân viên duyệt', async ({ page }) => {
+  test('Đơn COD đã xác nhận → Gửi yêu cầu hoàn tiền cho quản trị viên duyệt', async ({ page }) => {
     const state = createInitialMockState();
     state.currentUser = state.users[0];
     const order = state.orders.find((o) => o.id === 202)!;
@@ -46,16 +46,18 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
     await setupMockBackend(page, state);
 
     await page.goto(`/orders/${order.id}`);
-    await page.getByRole('button', { name: 'Yêu cầu hủy đơn hàng' }).click();
-    await page.getByPlaceholder(/Đổi cấu hình/i).fill('Muốn nâng cấp bản 1TB');
-    await page.getByRole('button', { name: 'Gửi yêu cầu hủy' }).click();
+    await expect(page.getByRole('button', { name: 'Hủy đơn hàng', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Yêu cầu hoàn tiền', exact: true }).click();
+    await page.getByLabel('Lý do hoàn tiền').fill('Muốn nâng cấp bản 1TB');
+    await page.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' }).click();
 
-    const cancellationNotice = page.getByRole('status').filter({ hasText: 'Yêu cầu hủy đơn hàng đang chờ duyệt' });
-    await expect(cancellationNotice).toContainText('Muốn nâng cấp bản 1TB');
-    await expect(page.getByRole('button', { name: 'Yêu cầu hủy đơn hàng' })).toHaveCount(0);
+    const refundSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Hoàn tiền', exact: true }) });
+    await expect(refundSection).toContainText('Muốn nâng cấp bản 1TB');
+    await expect(refundSection.getByText('Chờ duyệt', { exact: true })).toBeVisible();
     expect(order).toMatchObject({
       status: 'CONFIRMED',
-      cancellationRequestReason: 'Muốn nâng cấp bản 1TB',
+      refundHold: true,
+      refundRequest: { status: 'PENDING', reason: 'Muốn nâng cấp bản 1TB', amount: 0 },
     });
   });
 

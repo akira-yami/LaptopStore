@@ -16,12 +16,12 @@ Các danh sách chức năng, ma trận quyền và state machine dưới đây 
 | Auth | users.password_hash/token_version/status, refresh_tokens | Token lưu hash, có family/expiry/used/revoked; không xuất hash/token ra profile DTO. |
 | Catalog | brands, categories, products, product_variants, product_images, product_specifications | Variant chứa SKU/giá/tồn; specification là 1:N theo ERD, ảnh chính chưa có UQ theo product. |
 | Cart | carts, cart_items | Tối đa một cart/user; cart item giữ variant và quantity, không chốt giá hoặc giữ tồn. |
-| Order | orders, order_items, order_status_history | Snapshot người nhận/địa chỉ/tên/SKU/giá; lịch sử actor nằm ở changed_by_user_id, không có reason riêng. |
-| Payment | payments, payment_transactions | Tối đa một logical payment/order; retry ghi nhiều transaction. Chưa có currency/reconciliation_status hoặc cột trạng thái thanh toán trên orders. |
+| Order | orders, order_items, order_status_history | Snapshot người nhận/địa chỉ/tên/SKU/giá; lịch sử actor nằm ở `changed_by_user_id`; V19 thêm `orders.refund_hold` chặn xử lý khi đang chờ duyệt hoàn/hủy. |
+| Payment | payments, payment_transactions, refund_requests, refund_request_evidence, store_credit_wallets, store_credit_entries | Tối đa một logical payment/order; retry ghi nhiều transaction; V20 thêm `collected_by_user_id`, `collected_at` vào `payments`. |
 | Promotion | coupons, coupon_usages | Tối đa một coupon usage/order; giới hạn và reserve/release phải kiểm bằng use case, không suy ra từ FK/UQ. |
 | Inventory | product_variants.quantity, stock_movements | Không có inventory_stocks/reserved_quantity. Adjustment ghi lý do vào note; operation_key duy nhất cho từng movement. |
 | Procurement | suppliers, purchase_orders, purchase_order_items | Supplier dùng status; số lượng nhận lũy kế là received_quantity; nhập nhiều lần không được cộng lại lượng đã nhận. |
-| Review | reviews → order_items → orders và products/variants | Tối đa một review/order item. Owner/product lấy qua chuỗi quan hệ, không thêm user_id/product_id vào reviews. |
+| Review | reviews → order_items → orders và products/variants | Tối đa một review/order item. V20 thêm `moderated_by_user_id`, `moderated_at`, `moderation_note` vào `reviews`. |
 | Lịch sử nghiệp vụ | order_status_history, stock_movements | Truy vết đổi trạng thái đơn và biến động kho; chưa lưu audit tổng quát cho đổi role/sửa catalog. |
 
 ### Kiểm quyền hiện có trong backend
@@ -61,7 +61,7 @@ Các khoảng trống trên là kết quả phân tích source, chưa được s
 | **Đơn hàng** | Xem danh sách đơn của mình |
 |  | Xem chi tiết đơn |
 |  | Theo dõi trạng thái |
-|  | Hủy đơn khi đang ở trạng thái được phép hủy |
+|  | Hủy trực tiếp ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`; gửi yêu cầu hoàn/hủy hợp nhất (`refund-request`) ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`, `DELIVERED` |
 | **Payment** | Chọn thanh toán online hoặc COD |
 |  | Thực hiện thanh toán online |
 |  | Xem trạng thái thanh toán |
@@ -97,8 +97,9 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 |  | `SHIPPING → DELIVERED` |
 |  | `SHIPPING → DELIVERY_FAILED` |
 |  | `DELIVERY_FAILED → SHIPPING` khi giao lại |
+|  | Chuyển trạng thái hợp lệ (bị chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`) |
 |  | Xem lịch sử trạng thái đơn |
-| **COD** | Xác nhận đã thu tiền COD |
+| **COD** | Xác nhận đã thu tiền COD qua `PUT /api/v1/payments/cod` (lưu `collectedByUserId`, `collectedAt`) |
 |  | Không được giả lập online payment thành công |
 | **Payment** | Xem trạng thái payment, payment transaction và giao dịch cần đối soát |
 | **Inventory** | Xem tồn kho, lịch sử nhập/xuất, sản phẩm sắp hết |
@@ -110,15 +111,16 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 |  | Xác nhận nhận hàng |
 |  | Nhận một phần: `DRAFT → PARTIALLY_RECEIVED` |
 |  | Nhận đủ: `PARTIALLY_RECEIVED → RECEIVED` hoặc `DRAFT → RECEIVED` |
-|  | Khi receive, hệ thống tự cộng inventory theo số lượng thực nhận |
-| **Catalog** | Quản lý sản phẩm, biến thể, ảnh sản phẩm, danh mục và thương hiệu (theo [ADR-005](../adr/ADR-005-staff-catalog-management.md)) |
+|  | Đóng phiếu nhận một phần: `PARTIALLY_RECEIVED → CLOSED` (`POST /api/v1/staff/purchase-orders/{id}/close`) |
+|  | Khi receive, hệ thống gọi `InventoryService.receivePurchase` trước (trả về dòng thực nhận, bỏ qua cộng dồn khi replay idempotent) |
+| **Catalog** | Quản lý sản phẩm, biến thể, ảnh sản phẩm, danh mục và thương hiệu (bao gồm xóa ở `AdminBrandController` / `AdminCategoryController`, chủ đích theo [ADR-005](../adr/ADR-005-staff-catalog-management.md)) |
 |  | Xem danh sách (kể cả bản ghi ngừng hoạt động/ngừng bán) |
-|  | Thêm/sửa sản phẩm, cập nhật cấu hình/thông số kỹ thuật |
+|  | Thêm/sửa sản phẩm, cập nhật cấu hình/thông số kỹ thuật (`status` chỉ nhận `ACTIVE`/`INACTIVE`) |
 |  | Thêm/sửa thông tin biến thể, gạt bật/tắt trạng thái kinh doanh (`active = true/false`) |
 |  | Cập nhật bộ sưu tập ảnh (thêm, xóa, đánh dấu ảnh chính `isPrimary`) |
-|  | Thêm/sửa danh mục và thương hiệu |
+|  | Thêm/sửa/xóa/bật-tắt danh mục và thương hiệu (chặn tắt/xóa nếu còn sản phẩm active: `409 BRAND_HAS_ACTIVE_PRODUCTS` / `CATEGORY_HAS_ACTIVE_PRODUCTS`) |
 | **Review** | Xem review |
-|  | Ẩn review vi phạm |
+|  | Ẩn review vi phạm (kèm `note` tùy chọn ≤ 500 ký tự, ghi `moderatedByUserId`, `moderatedAt`, `moderationNote`) |
 |  | Hiện lại review đã ẩn |
 |  | Không sửa nội dung review của USER |
 | **Customer** | Xem thông tin khách cần thiết để xử lý đơn |
@@ -146,18 +148,18 @@ ADMIN quản lý **cấu hình, dữ liệu lõi và các chức năng quản tr
 |---|---|
 | **Dashboard** | Thống kê doanh thu, số đơn, giá trị đơn trung bình, sản phẩm bán chạy |
 |  | Tồn kho thấp, đơn hủy/giao thất bại, thống kê payment |
-| **User Management** | Xem danh sách tài khoản |
-|  | Tìm kiếm/lọc USER/STAFF |
+| **User Management** | Xem danh sách tài khoản phân trang (`GET /api/v1/admin/users`, `PageResponse<UserProfileResponse>`) |
+|  | Tìm kiếm/lọc theo `keyword` (email/username/fullName) |
 |  | Xem thông tin tài khoản |
 |  | Khóa/mở khóa tài khoản |
-|  | Gán/gỡ role |
+|  | Gán/gỡ role tuân thủ `rank < actorMaxRank` (`403 FORBIDDEN_ROLE_OPERATION`; không gán/hạ cấp `ROLE_ADMIN` qua API; `ROLE_ADMIN` chỉ bootstrap qua `DatabaseSeeder`) |
 |  | Tạo tài khoản STAFF |
-| **Brand** | Tạo, sửa, activate/deactivate brand |
-| **Category** | Tạo, sửa, activate/deactivate category |
+| **Brand** | Tạo, sửa, activate/deactivate/xóa brand (chặn tắt/xóa nếu còn sản phẩm active; STAFF cũng có quyền theo ADR-005) |
+| **Category** | Tạo, sửa, activate/deactivate/xóa category (chặn tắt/xóa nếu còn sản phẩm active; STAFF cũng có quyền theo ADR-005) |
 | **Product** | Tạo laptop |
-|  | Sửa tên/mô tả |
+|  | Sửa tên/mô tả (`UpdateProductRequest` bỏ `price`/`isActive`) |
 |  | Thay đổi brand/category |
-|  | Bật/tắt bán |
+|  | Đổi trạng thái `ACTIVE`/`INACTIVE` (`400 INVALID_PRODUCT_STATUS` nếu sai) |
 |  | Quản lý ảnh |
 | **Product Variant** | Tạo variant |
 |  | Sửa SKU |
@@ -168,18 +170,17 @@ ADMIN quản lý **cấu hình, dữ liệu lõi và các chức năng quản tr
 |  | Quản lý screen size / resolution / refresh rate |
 |  | Quản lý battery / weight / OS |
 | **Inventory** | Xem tồn kho và stock movement |
-|  | Điều chỉnh tồn thủ công |
-|  | Bắt buộc nhập lý do khi adjustment, lưu vào `stock_movements.note` |
+|  | Điều chỉnh tồn thủ công (`POST /api/v1/admin/inventory/variants/{variantId}/adjust`, bắt buộc `reason` và `idempotencyKey`) |
 |  | Theo dõi lịch sử adjustment |
-| **Supplier** | Tạo/sửa supplier |
+| **Supplier** | Tạo/sửa supplier (`status` chỉ nhận `ACTIVE`/`INACTIVE`, sai trả `400 INVALID_SUPPLIER_STATUS`) |
 |  | Bật/tắt supplier thông qua `suppliers.status` |
 |  | Xem lịch sử nhập từ supplier |
-| **Procurement** | Có toàn bộ chức năng nhập hàng của STAFF |
+| **Procurement** | Có toàn bộ chức năng nhập hàng (kể cả `close` phiếu `PARTIALLY_RECEIVED → CLOSED`) của STAFF |
 | **Promotion** | Tạo/sửa/bật/tắt coupon |
 |  | Thiết lập thời gian hiệu lực, min order value, discount type/value, max discount |
 |  | Thiết lập tổng usage limit và `usagePerUser` |
-|  | Xem lịch sử sử dụng |
-| **Order** | Có toàn bộ chức năng xử lý đơn của STAFF |
+|  | Xem lịch sử sử dụng (release tự động khi hủy/trả/hết hạn đơn; không còn endpoint release thủ công) |
+| **Order & Refund** | Có toàn bộ chức năng xử lý đơn của STAFF; duyệt/từ chối `refund-request` hợp nhất (`PUT /api/v1/admin/refund-requests/{id}/decision`) để hủy đơn hoặc trả hàng `DELIVERED → RETURNED` |
 | **Payment** | Xem toàn bộ transaction |
 |  | Xem các payment cần đối soát từ status/transaction; quy trình lưu kết quả đối soát thuộc phần mở rộng |
 |  | Theo dõi lỗi payment |
@@ -211,9 +212,10 @@ Audit tổng quát cho đổi role, sửa catalog và các dữ liệu khác thu
 | Tạo purchase order | ❌ | ✅ | ✅ |
 | Receive purchase order | ❌ | ✅ | ✅ |
 | CRUD supplier | ❌ | ❌ | ✅ |
-| CRUD product | ❌ | ❌ | ✅ |
-| CRUD brand/category | ❌ | ❌ | ✅ |
+| CRUD product | ❌ | ✅ (ADR-005) | ✅ |
+| CRUD brand/category (gồm xóa) | ❌ | ✅ (ADR-005) | ✅ |
 | CRUD coupon | ❌ | ❌ | ✅ |
+| Duyệt/từ chối `refund-request` | ❌ | ❌ | ✅ |
 | Quản lý user | ❌ | ❌ | ✅ |
 | Gán/gỡ role | ❌ | ❌ | ✅ |
 | Khóa/mở khóa tài khoản | ❌ | ❌ | ✅ |
@@ -359,6 +361,8 @@ Nhận hàng
       └── nhận đủ
              ↓
           RECEIVED
+
+PARTIALLY_RECEIVED ──(close)──▶ CLOSED (từ chối receive & cancel)
 ```
 
 Mỗi lần receive:
@@ -518,13 +522,14 @@ SHIPPING
 - STAFF/ADMIN không được giả lập online payment success.
 - Online payment success phải đến từ callback/verification hợp lệ của payment provider.
 - Callback phải xử lý idempotent.
+- `PaymentStatus.REFUNDED` chặn khởi tạo VNPay session mới và không bị callback FAILED trễ ghi đè. Thu COD qua `PUT /api/v1/payments/cod` ghi nhận `collectedByUserId` và `collectedAt` (V20).
 
 ### Inventory
 
 - `product_variants.quantity` là tồn kho hiện tại.
 - `stock_movements` là lịch sử biến động kho.
 - STAFF không chỉnh trực tiếp quantity.
-- ADMIN adjustment phải có reason.
+- ADMIN adjustment (`POST /api/v1/admin/inventory/variants/{variantId}/adjust`) phải có `reason` và `idempotencyKey` (`@NotBlank`, sinh `operationKey = "adj-" + variantId + "-" + idempotencyKey`).
 - Mọi thay đổi tồn kho phải đi cùng stock movement.
 - `stock_movements.operation_key` là UQ toàn cục; một nghiệp vụ nhiều variant cấp key riêng từng movement.
 
@@ -532,13 +537,13 @@ SHIPPING
 
 Không hard-delete dữ liệu đã được tham chiếu trong lịch sử đơn hàng nếu không cần thiết.
 
-Product, ProductVariant và Supplier dùng cột `status` kiểu String trong source; tập giá trị như `ACTIVE/INACTIVE` cần contract nghiệp vụ. Brand, Category và Coupon dùng cờ Boolean `active` (`true/false`). Không thêm cột status hoặc đổi kiểu active chỉ để đồng nhất tên thao tác bật/tắt.
+Product, ProductVariant và Supplier dùng cột `status` kiểu String với giá trị hợp lệ `ACTIVE` / `INACTIVE` (`400 INVALID_PRODUCT_STATUS` / `400 INVALID_SUPPLIER_STATUS` nếu sai). Brand, Category và Coupon dùng cờ Boolean `active` (`true/false`). Không cho phép tắt hoặc xóa Brand/Category khi vẫn còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS` / `409 CATEGORY_HAS_ACTIVE_PRODUCTS`).
 
 ### Review
 
 - USER chỉ review sản phẩm mình đã mua và đủ điều kiện.
 - Ownership đi qua `reviews.order_item_id → order_items.order_id → orders.user_id`; FK/UQ riêng lẻ không thay thế kiểm chủ đơn và trạng thái DELIVERED trong service.
-- STAFF/ADMIN chỉ moderation bằng hide/unhide.
+- STAFF/ADMIN chỉ moderation bằng hide/unhide (`PATCH /api/v1/staff/reviews/{reviewId}/visibility`), ghi nhận `moderatedByUserId`, `moderatedAt` và `moderationNote` tùy chọn (≤ 500 ký tự, V20).
 - STAFF/ADMIN không sửa nội dung review của USER.
 
 ### Phần mở rộng cần thay đổi mô hình

@@ -60,9 +60,10 @@ flowchart LR
 - **`orders`**:
   - Định danh & khóa duy nhất: `id`, `user_id` (`FK -> users.id`), `order_code` (**UQ**), `UNIQUE (user_id, idempotency_key)` (cập nhật qua migration `V8__scope_order_idempotency_key_to_user.sql`, đồng bộ với `findByIdempotencyKeyAndUserId`).
   - Trạng thái & tiền tệ: `status` (`OrderStatus` lưu `STRING`), `subtotal`, `discount_amount`, `shipping_fee`, `total_amount` (`BigDecimal`).
+  - Phương thức thanh toán & khóa duyệt hoàn/hủy: `payment_method` (V11), `refund_hold` (`BOOLEAN NOT NULL DEFAULT FALSE`, V19), `cancellation_request_reason` (giữ lại ở V19 để tương thích ngược V11 nhưng đã xóa dữ liệu mở `CONFIRMED`/`PACKING` sau khi migrate sang `refund_requests`).
   - Snapshot giao hàng & khuyến mãi: `recipient_name`, `recipient_phone`, `shipping_address`, `coupon_code_snapshot`.
   - Dấu thời gian: `created_at`, `updated_at`.
-  - *Lưu ý ERD:* Bảng `orders` **không có** cột `payment_method`, `payment_status`, `request_hash` hay `note`. Thông tin phương thức/trạng thái thanh toán nằm ở bảng `payments` (module `payment`).
+  - *Lưu ý:* Bảng `orders` **không có** cột `payment_status`, `request_hash` hay `note`. Thông tin trạng thái thanh toán (`PENDING`/`PAID`/`FAILED`/`CANCELLED`/`REFUNDED`) nằm ở bảng `payments` (module `payment`).
 - **`order_items`**:
   - `id`, `order_id` (`FK -> orders.id`), `product_id`, `variant_id`, `product_name`, `variant_name`, `sku`, `unit_price`, `quantity`.
   - Snapshot toàn bộ tên sản phẩm, tên biến thể, SKU và đơn giá tại thời điểm checkout để dữ liệu đơn không biến động khi catalog sửa giá/tên.
@@ -249,26 +250,28 @@ stateDiagram-v2
     SHIPPING --> DELIVERY_FAILED: STAFF/ADMIN báo giao thất bại
 
     DELIVERY_FAILED --> SHIPPING: STAFF/ADMIN giao lại (khi deliveryAttempts < 3)
-    DELIVERY_FAILED --> CANCELLED: STAFF/ADMIN hủy (hoàn kho + coupon)
+    DELIVERY_FAILED --> CANCELLED: STAFF/ADMIN hủy hoặc duyệt refund-request (hoàn kho + coupon)
 
-    DELIVERED --> RETURNED: STAFF/ADMIN xử lý trả hàng (hoàn kho + coupon)
+    DELIVERED --> RETURNED: ADMIN duyệt refund-request hợp nhất (hoàn kho + coupon + đảo điểm loyalty)
 
     CANCELLED --> [*]
     RETURNED --> [*]
 ```
 
-### 5.3. Quy tắc chuyển trạng thái & Phân quyền (`OrderStateMachine` & `OrderServiceImpl`)
+### 5.3. Quy tắc chuyển trạng thái & Phân quyền (`OrderStateMachine`, `OrderServiceImpl`, `OrderRefundService`)
 
 | Chuyển trạng thái | Ai được phép | Điều kiện & Ràng buộc | Tác động hệ thống |
 |---|---|---|---|
 | `PENDING_PAYMENT` → `CONFIRMED` | Hệ thống (`OrderPaymentService`) | **Cấm** STAFF gọi `PUT /staff/orders/{id}/status` chuyển tay; bắt buộc qua callback xác minh thanh toán online. | Ghi `OrderStatusHistory` (`changedByUserId = null`). |
 | `WAITING_CONFIRMATION` → `CONFIRMED` | `STAFF` / `ADMIN` | Đơn COD chờ xác nhận. | Ghi `OrderStatusHistory`. |
-| `PENDING_PAYMENT` / `WAITING_CONFIRMATION` → `CANCELLED` | Chủ đơn (`USER`) hoặc `STAFF`/`ADMIN` | USER chỉ được hủy khi ở 2 trạng thái này; lặp lệnh hủy trả đơn hiện tại (idempotent). | Ghi history + `restoreForOrder` (`CANCEL_RESTORE`) + `releaseForOrder`. |
-| `CONFIRMED` → `PACKING` → `SHIPPING` | `STAFF` / `ADMIN` | Chỉ đi đúng bước kế tiếp trong `VALID_TRANSITIONS`. | Ghi `OrderStatusHistory`. |
-| `CONFIRMED` / `DELIVERY_FAILED` → `CANCELLED` | `STAFF` / `ADMIN` | USER không được hủy ở các trạng thái này. | Ghi history + hoàn tồn kho + nhả coupon 1 lần. |
-| `DELIVERY_FAILED` → `SHIPPING` | `STAFF` / `ADMIN` | Đếm số lần `toStatus == DELIVERY_FAILED` trong lịch sử; nếu `deliveryAttempts >= 3` thì chặn giao lại. | Ghi `OrderStatusHistory`. |
-| `DELIVERED` → `RETURNED` | `STAFF` / `ADMIN` | Xử lý trả hàng sau giao. | Ghi history + `restoreForOrder` + `releaseForOrder`. |
+| `CREATED` / `PENDING_PAYMENT` / `WAITING_CONFIRMATION` → `CANCELLED` | Chủ đơn (`USER`) hoặc `STAFF`/`ADMIN` | USER hủy trực tiếp qua `POST /me/orders/{id}/cancel` (`reason` tùy chọn); chặn nếu `refundHold = true` (`409 REFUND_REVIEW_PENDING`); lặp lệnh hủy trả đơn hiện tại (idempotent). | Ghi history + `restoreForOrder` (`CANCEL_RESTORE`) + `releaseForOrder`. |
+| `CONFIRMED` → `PACKING` → `SHIPPING` | `STAFF` / `ADMIN` | Chỉ đi đúng bước kế tiếp trong `VALID_TRANSITIONS`; bị chặn với `409 REFUND_REVIEW_PENDING` nếu `orders.refund_hold = true`. | Ghi `OrderStatusHistory`. |
+| `CONFIRMED` / `PACKING` / `DELIVERY_FAILED` → `CANCELLED` | `ADMIN` duyệt `refund-request` (hoặc `STAFF`/`ADMIN` ở `CONFIRMED`/`DELIVERY_FAILED`) | Chủ đơn không hủy trực tiếp; gửi yêu cầu qua `POST /me/orders/{id}/refund-request` (áp dụng cả `COD`, `VNPAY`, `STORE_CREDIT`) làm bật `refund_hold = true`. Luồng cũ `cancellationRequestReason` (`COD_CANCELLATION_STATUSES`, `CANCELLATION_REQUEST_PENDING`) đã bị gỡ bỏ. | Ghi history + `restoreForOrder` + `releaseForOrder` + `OrderCancelledEvent(orderId, false)`; nếu `PAID` cộng StoreCredit và `PaymentStatus.REFUNDED`, nếu COD `PENDING` chuyển payment sang `CANCELLED`. |
+| `DELIVERY_FAILED` → `SHIPPING` | `STAFF` / `ADMIN` | Đếm số lần `toStatus == DELIVERY_FAILED` trong lịch sử; nếu `deliveryAttempts >= 3` thì chặn giao lại. Bị chặn nếu `refundHold = true`. | Ghi `OrderStatusHistory`. |
+| `DELIVERED` → `RETURNED` | `ADMIN` duyệt `refund-request` | Server tự quyết định từ trạng thái đơn (`DELIVERED`), không còn trường `returnOrder` trong `ReviewRefundRequest`. | Ghi history + `restoreForReturnedOrder` + `releaseForOrder` + `LoyaltyService.reversePointsForReturnedOrder` (`REVERSE_ORDER_{orderId}`, kẹp `Math.min(pointsBalance, earnedPoints)`) + cộng StoreCredit/`PaymentStatus.REFUNDED` nếu `PAID`. |
 | Trạng thái nguồn == Trạng thái đích | `STAFF` / `ADMIN` | Khi gọi `updateOrderStatus` lặp cùng trạng thái hiện tại. | Idempotent: trả `OrderResponse` hiện tại, không ghi thêm history/hoàn kho. |
+
+> **Contract `OrderRefundService`:** `prepareRefund(Long orderId) -> RefundEligibility`, `confirmRefund(Long orderId, Long adminId, Long refundRequestId) -> Long`, `releaseRefundHold(Long orderId) -> void`. `OrderResponse` và `OrderSummaryResponse` đều trả thêm trường `refundHold` (`boolean`). Gửi yêu cầu ở `CREATED`/`PENDING_PAYMENT`/`WAITING_CONFIRMATION`/`SHIPPING`/`CANCELLED`/`RETURNED` trả `409 REFUND_NOT_ALLOWED_FOR_STATUS`; duyệt khi đơn đã sang `SHIPPING` trả `409 REFUND_ORDER_STATUS_CHANGED`.
 
 ---
 
@@ -276,12 +279,13 @@ stateDiagram-v2
 
 ### 6.1. Cơ chế hoàn kho & nhả coupon khi hủy/trả (`handleOrderCancellationSideEffects`)
 
-Khi chuyển sang `CANCELLED` (từ `cancelOrder`, `updateOrderStatus`, hoặc `expirePendingOrders`) hoặc `RETURNED` (từ `updateOrderStatus`), `OrderServiceImpl` thực hiện trong cùng transaction sau khi khóa `Order` bằng `findByIdForUpdate`:
-1. Gọi `InventoryService.restoreForOrder(orderId, actorId, lines)`:
+Khi chuyển sang `CANCELLED` (từ `cancelOrder`, `updateOrderStatus`, `expirePendingOrders`, hoặc `OrderRefundService.confirmRefund`) hoặc `RETURNED` (từ `OrderRefundService.confirmRefund`), `OrderServiceImpl` thực hiện trong cùng transaction sau khi khóa `Order` bằng `findByIdForUpdate`:
+1. Gọi `InventoryService.restoreForOrder(orderId, actorId, lines)` (khi hủy) hoặc `InventoryService.restoreForReturnedOrder(orderId, actorId, lines)` (khi trả hàng `DELIVERED` → `RETURNED`):
    - Sắp xếp theo `variantId` tăng dần.
-   - Dùng `operationKey = "restore-" + orderId + "-variant-" + variantId` (unique toàn cục trong `stock_movements`) để đảm bảo **không bao giờ hoàn tồn kho 2 lần** cho cùng 1 đơn.
-   - Cộng lại `product_variants.quantity` qua `CatalogCheckoutService.adjustStock` và ghi `StockMovement` loại `CANCEL_RESTORE`.
+   - Dùng `operationKey` duy nhất toàn cục trong `stock_movements` (ví dụ `restore-{orderId}-variant-{variantId}`) để đảm bảo **không bao giờ hoàn tồn kho 2 lần** cho cùng 1 đơn.
+   - Cộng lại `product_variants.quantity` qua `CatalogCheckoutService.adjustStock` và ghi `StockMovement`.
 2. Nếu đơn có `couponCodeSnapshot`, gọi `CouponService.releaseForOrder(orderId)` (hàm idempotent, chuyển `CouponUsage` sang `RELEASED` một lần).
+3. Nếu chuyển từ `DELIVERED` → `RETURNED`, gọi `LoyaltyService.reversePointsForReturnedOrder` (`LoyaltyTransactionType.REVERSE_ORDER`, key `REVERSE_ORDER_{orderId}`, mức đảo kẹp trong `Math.min(pointsBalance, earnedPoints)` để số dư và `totalEarned` không âm).
 
 ### 6.2. Tự động hủy đơn chưa thanh toán quá hạn (`OrderExpirationScheduler`)
 
@@ -343,17 +347,18 @@ Module `payment` và `review` không đọc `OrderRepository` trực tiếp mà 
 
 ## 8. Đối chiếu & Ghi chú đồng bộ giữa Tài liệu kiến trúc và Code hiện tại
 
-Trong quá trình tổng hợp cho thấy code thực tế đã phát triển chi tiết hơn một số điểm so với bản đề xuất ban đầu trong `06-business-flows.md` và `07-api-contracts.md`:
+Trong quá trình tổng hợp và cập nhật sau V19/V20, mã nguồn thực tế đã đồng bộ và hoàn thiện các điểm sau:
 
-1. **Trạng thái khởi tạo đơn hàng:**
-   - Tài liệu `06-business-flows.md` dùng tên chung `PENDING`, trong khi code thực tế (`OrderStatus`, `OrderServiceImpl`, `OrderStateMachine`) đã tách rõ thành **`PENDING_PAYMENT`** (cho VNPAY) và **`WAITING_CONFIRMATION`** (cho COD), đồng thời bổ sung trạng thái **`RETURNED`**.
+1. **Trạng thái khởi tạo đơn hàng & V19/V20:**
+   - Code thực tế (`OrderStatus`, `OrderServiceImpl`, `OrderStateMachine`) dùng **`PENDING_PAYMENT`** (VNPAY), **`WAITING_CONFIRMATION`** (COD), **`CONFIRMED`** (StoreCredit), và **`RETURNED`**.
+   - Migration `V19__unify_refund_and_order_hold.sql` bổ sung `orders.refund_hold`, migrate yêu cầu hủy đang mở ở `CONFIRMED`/`PACKING` sang `refund_requests` và giữ lại cột `cancellation_request_reason` để tương thích ngược với V11.
 2. **Endpoint & HTTP Method quản lý đơn:**
-   - Tài liệu `07-api-contracts.md` đề xuất `PATCH /api/v1/staff/orders/{id}/status`, trong khi `OrderController` thực tế đang dùng **`PUT /api/v1/staff/orders/{orderId}/status`**.
-   - `OrderController` đã mở thêm **`POST /api/v1/me/orders/preview`** và **`GET /api/v1/staff/orders/{orderId}`**.
+   - `OrderController` dùng **`PUT /api/v1/staff/orders/{orderId}/status`**, **`POST /api/v1/me/orders/preview`**, **`GET /api/v1/staff/orders/{orderId}`**, và **`POST /api/v1/me/orders/{orderId}/cancel`** (chỉ hủy trực tiếp cho `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`).
+   - Toàn bộ yêu cầu hủy/hoàn/trả ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` đi qua luồng hợp nhất **`refund-request`** (`POST /api/v1/me/orders/{id}/refund-request` và `PUT /api/v1/admin/refund-requests/{id}/decision`).
 3. **Xử lý `note` và `reason`:**
-   - `CreateOrderRequest` có field `note`, `UpdateOrderStatusRequest` có field `note`, và `POST /me/orders/{orderId}/cancel` nhận param `reason`. Tuy nhiên theo ERD gốc, bảng `orders` không có cột `note` và `order_status_history` không có cột `reason`, nên hiện tại các giá trị này chưa được lưu xuống DB.
+   - `CreateOrderRequest` có field `note`, `UpdateOrderStatusRequest` có field `note`, và `POST /me/orders/{orderId}/cancel` nhận param `reason` (tùy chọn). Theo ERD gốc, bảng `orders` không có cột `note` và `order_status_history` không có cột `reason`; lý do yêu cầu hủy/hoàn ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` được lưu ở `refund_requests.reason`.
 4. **Hành vi `clearCart` & `cancelOrder` với thanh toán online:**
    - `CartServiceImpl.clearCart(userId)` hiện gọi `lockedCart(userId)` (ném `404` nếu user chưa có bản ghi `carts`), khác với mô tả `204 kể cả khi chưa có giỏ` trong `cart/README.md`.
-   - `OrderServiceImpl.cancelOrder` cho phép hủy từ `PENDING_PAYMENT` và `WAITING_CONFIRMATION`; các kiểm tra đối với đơn online đã `PAID` được điều phối thông qua khóa hàng `Order` và cơ chế không hồi sinh `CANCELLED` ở `OrderPaymentServiceImpl` (chưa đọc trực tiếp trạng thái từ `payments` để tránh vòng phụ thuộc `order -> payment`).
-5. **Thanh toán VNPAY sau bước Checkout trên Frontend:**
-   - `CheckoutPage.tsx` hiện cho phép chọn `VNPAY` khi `createOrder` và điều hướng về `/orders/:id`; việc khởi tạo URL thanh toán VNPAY (`payment-session`) nằm ở module `payment` tách biệt theo đúng ranh giới module.
+   - `OrderServiceImpl.cancelOrder` cho phép hủy trực tiếp ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION` (chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`); các kiểm tra đối với đơn online đã `PAID` được điều phối thông qua khóa hàng `Order` và cơ chế không hồi sinh `CANCELLED` ở `OrderPaymentServiceImpl`.
+5. **Thanh toán VNPAY & StoreCredit sau bước Checkout trên Frontend:**
+   - `CheckoutPage.tsx` hỗ trợ `COD`, `VNPAY`, `STORE_CREDIT` khi `createOrder` và điều hướng về `/orders/:id`; việc khởi tạo URL thanh toán VNPAY (`payment-session`) nằm ở module `payment` tách biệt theo đúng ranh giới module. `PaymentStatus.REFUNDED` được bổ sung để bảo vệ đơn đã hoàn tiền khỏi tạo phiên VNPay mới hoặc bị callback `FAILED` trễ ghi đè.

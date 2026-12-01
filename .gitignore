@@ -68,3 +68,4 @@ design/
 # Playwright E2E artifacts
 frontend/playwright-report/
 frontend/test-results/
+/quality-artifacts/

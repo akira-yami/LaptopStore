@@ -1,4 +1,5 @@
 import { Page, Route } from '@playwright/test';
+import type { RefundRequest } from '../../../src/modules/payment/types';
 
 export type MockRole = 'ROLE_USER' | 'ROLE_STAFF' | 'ROLE_ADMIN';
 
@@ -20,7 +21,8 @@ interface MockOrder {
   orderCode: string;
   status: string;
   paymentMethod?: 'COD' | 'VNPAY';
-  cancellationRequestReason?: string | null;
+  refundHold?: boolean;
+  refundRequest?: RefundRequest;
   totalItems: number;
   subtotal: number;
   discountAmount: number;
@@ -367,7 +369,13 @@ export async function setupMockBackend(page: Page, state: MockBackendState = cre
       roles.reduce((max, r) => Math.max(max, r === 'ROLE_ADMIN' ? 3 : r === 'ROLE_STAFF' ? 2 : 1), 0);
 
     if (path === '/admin/users' && method === 'GET') {
-      return json(route, state.users);
+      return json(route, {
+        content: state.users,
+        totalElements: state.users.length,
+        totalPages: 1,
+        number: 0,
+        size: 20,
+      });
     }
     const userStatusMatch = path.match(/^\/admin\/users\/(\d+)\/status$/);
     if (userStatusMatch && method === 'PATCH') {
@@ -534,16 +542,7 @@ export async function setupMockBackend(page: Page, state: MockBackendState = cre
       const order = state.orders.find((o) => o.id === Number(cancelOrderMatch[1]));
       if (!order) return json(route, { message: 'Order not found' }, 404);
       if (order.status === 'CANCELLED') return json(route, order);
-      if (order.paymentMethod === 'COD' && ['CONFIRMED', 'PACKING'].includes(order.status)) {
-        const reason = url.searchParams.get('reason')?.trim();
-        if (!reason || reason.length > 500) {
-          return json(route, { message: 'Lý do hủy đơn hàng phải có từ 1 đến 500 ký tự' }, 400);
-        }
-        order.cancellationRequestReason ??= reason;
-        order.updatedAt = new Date().toISOString();
-        return json(route, order);
-      }
-      if (!['WAITING_CONFIRMATION', 'PENDING_PAYMENT'].includes(order.status)) {
+      if (order.refundHold || !['CREATED', 'WAITING_CONFIRMATION', 'PENDING_PAYMENT'].includes(order.status)) {
         return json(route, { message: 'Không thể hủy đơn hàng ở trạng thái hiện tại' }, 400);
       }
       const previousStatus = order.status;
@@ -559,6 +558,45 @@ export async function setupMockBackend(page: Page, state: MockBackendState = cre
         changedBy: 42,
       });
       return json(route, order);
+    }
+
+    const refundMatch = path.match(/^\/me\/orders\/(\d+)\/refund-request$/);
+    if (refundMatch) {
+      const order = state.orders.find((o) => o.id === Number(refundMatch[1]));
+      if (!order) return json(route, { message: 'Order not found' }, 404);
+      if (method === 'GET') {
+        return order.refundRequest ? json(route, order.refundRequest) : route.fulfill({ status: 204 });
+      }
+      if (method === 'POST') {
+        const status = order.status;
+        if (order.refundHold || (status !== 'CONFIRMED' && status !== 'PACKING'
+          && status !== 'DELIVERY_FAILED' && status !== 'DELIVERED')) {
+          return json(route, { message: 'Không thể gửi yêu cầu ở trạng thái đơn hiện tại' }, 409);
+        }
+        const multipart = await new Response(req.postData(), {
+          headers: { 'Content-Type': req.headers()['content-type'] },
+        }).formData();
+        const reason = String(multipart.get('reason') ?? '').trim();
+        if (!reason) return json(route, { message: 'Cần cung cấp lý do hoàn tiền' }, 400);
+
+        const paid = state.payments.some((payment) => payment.orderId === order.id && payment.status === 'PAID');
+        order.refundHold = true;
+        order.refundRequest = {
+          id: 1,
+          orderId: order.id,
+          orderStatus: status,
+          amount: paid ? order.totalAmount : 0,
+          reason,
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+          reviewedAt: null,
+          reviewedByUserId: null,
+          reviewNote: null,
+          creditedToStoreCredit: false,
+          evidenceIds: [],
+        };
+        return json(route, order.refundRequest, 201);
+      }
     }
 
     // Staff Orders & Dashboard Summary
