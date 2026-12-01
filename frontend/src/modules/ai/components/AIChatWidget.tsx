@@ -6,16 +6,17 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAIChat } from '../hooks/useAIChat';
 import { OPEN_ASSISTANT_EVENT } from './chatbotContext';
 import { ChatbotMessage } from './ChatbotMessage';
+import './AIChatWidget.css';
 
 const INVITATION_DELAY_MS = 30_000;
 const INVITATION_SESSION_KEY = 'laptopstore.chat.invitation-handled';
 
 const QUICK_PROMPTS = [
-  'Tư vấn laptop đồ họa hoặc lập trình tầm 25 triệu',
-  'Kiểm tra trạng thái đơn hàng của tôi',
-  'Cửa hàng đang có những thương hiệu và loại laptop nào?',
-  'Hôm nay có mã giảm giá hay khuyến mãi nào không?',
-];
+  { label: 'Chọn laptop', icon: 'laptop', text: 'Tư vấn laptop đồ họa hoặc lập trình tầm 25 triệu' },
+  { label: 'Tra đơn hàng', icon: 'orders', text: 'Kiểm tra trạng thái đơn hàng của tôi' },
+  { label: 'Thương hiệu', icon: 'box', text: 'Cửa hàng đang có những thương hiệu và loại laptop nào?' },
+  { label: 'Khuyến mãi', icon: 'tag', text: 'Hôm nay có mã giảm giá hay khuyến mãi nào không?' },
+] as const;
 
 export const AIChatWidget: React.FC = () => {
   const navigate = useNavigate();
@@ -24,8 +25,11 @@ export const AIChatWidget: React.FC = () => {
   const [showInvitation, setShowInvitation] = useState(false);
   const [input, setInput] = useState('');
   const { messages, loading, send, variantIds, clearContext } = useAIChat(
-    'Xin chào! Mình là trợ lý AI của LaptopStore. Mình có thể tư vấn sản phẩm theo nhãn hiệu, loại máy, kiểm tra đơn hàng của bạn hoặc xem khuyến mãi hôm nay.',
+    'Chọn một gợi ý bên dưới hoặc đặt câu hỏi của bạn.',
   );
+  const panelRef = useRef<HTMLDivElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const endRef = useRef<HTMLDivElement>(null);
   const invitationHandled = useRef(false);
   const canInvite = !/^\/(?:checkout|payment|vnpay|ai-assistant)(?:\/|$)/.test(location.pathname);
@@ -73,15 +77,32 @@ export const AIChatWidget: React.FC = () => {
   }, [location.pathname]);
 
   useEffect(() => {
+    if (isOpen) {
+      panelRef.current?.focus({ preventScroll: true });
+    } else if (restoreFocus.current) {
+      launcherRef.current?.focus({ preventScroll: true });
+      restoreFocus.current = false;
+    }
+  }, [isOpen]);
+
+  const closeChat = React.useCallback(() => {
+    restoreFocus.current = true;
+    setIsOpen(false);
+  }, []);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) setIsOpen(false);
+      if (e.key === 'Escape' && isOpen) closeChat();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen]);
+  }, [closeChat, isOpen]);
 
   useEffect(() => {
-    if (isOpen) endRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (isOpen && messages.length > 1) {
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      endRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'nearest' });
+    }
   }, [messages, isOpen, loading]);
 
   const submit = (text: string) => {
@@ -92,37 +113,27 @@ export const AIChatWidget: React.FC = () => {
   return (
     <div className="chat-fab">
       {isOpen ? (
-        <div className="chat-panel" role="dialog" aria-label="Trợ lý AI LaptopStore">
+        <div className="chat-panel" role="dialog" aria-label="Trợ lý AI LaptopStore" tabIndex={-1} ref={panelRef}>
           <div className="chat-panel-head">
             <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={40} height={40} />
-            <div style={{ flex: 1 }}>
-              <strong style={{ display: 'block', fontSize: 13 }}>Trợ lý AI LaptopStore</strong>
-              <small className="muted">Spring AI · Sản phẩm, thương hiệu &amp; đơn hàng</small>
+            <div className="chat-panel-title">
+              <strong>Trợ lý AI</strong>
+              <small>LaptopStore</small>
             </div>
-            <Link to="/ai-assistant" className="icon-btn" aria-label="Mở trang tư vấn" onClick={() => setIsOpen(false)}>
+            <Link to="/ai-assistant" className="chat-panel-action" aria-label="Mở trang tư vấn" title="Mở trang tư vấn" onClick={() => setIsOpen(false)}>
               <Icon name="grid" />
             </Link>
-            <button type="button" className="icon-btn" aria-label="Đóng trợ lý" onClick={() => setIsOpen(false)}>
+            <button type="button" className="chat-panel-action" aria-label="Đóng trợ lý" title="Đóng trợ lý" onClick={closeChat}>
               <Icon name="close" />
             </button>
           </div>
 
           {variantIds.length > 0 && (
-            <div
-              className="row between"
-              style={{
-                padding: '8px 14px',
-                background: 'var(--soft)',
-                borderBottom: '1px solid var(--line)',
-                fontSize: 11,
-                color: 'var(--orange)',
-              }}
-            >
-              <span>Đang tư vấn {variantIds.length} cấu hình từ SmartFit / So sánh</span>
+            <div className="chat-panel-context">
+              <span>Đang tư vấn {variantIds.length} cấu hình</span>
               <button
                 type="button"
                 onClick={clearContext}
-                style={{ border: 0, background: 'transparent', color: 'inherit', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}
                 aria-label="Xóa ngữ cảnh cấu hình"
               >
                 Xóa
@@ -130,94 +141,84 @@ export const AIChatWidget: React.FC = () => {
             </div>
           )}
 
-          <div className="chat-quick">
-            {QUICK_PROMPTS.map((q) => (
-              <button key={q} type="button" disabled={loading} onClick={() => submit(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-
-          <div className="chat-messages" aria-live="polite">
-            {messages.map((m) => (
-              <div key={m.id} className={`chat-message ${m.sender === 'user' ? 'user' : ''}`}>
-                {m.sender === 'assistant' ? <ChatbotMessage text={m.text} /> : <div>{m.text}</div>}
-
-                {m.products && m.products.length > 0 && (
-                  <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {m.products.map((prod) => (
-                      <button
-                        type="button"
-                        key={`${prod.productId}-${prod.variantId}`}
-                        onClick={() => {
-                          setIsOpen(false);
-                          navigate(`/products/${prod.productId}?variantId=${prod.variantId}`);
-                        }}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          width: '100%',
-                          padding: 8,
-                          borderRadius: 10,
-                          border: '1px solid var(--line)',
-                          background: 'var(--surface)',
-                          textAlign: 'left',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <div style={{ width: 40, height: 34, borderRadius: 6, background: 'var(--photo)', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {prod.imageUrl ? (
-                            <img src={resolveImageUrl(prod.imageUrl)} alt={prod.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-                          ) : (
-                            <Icon name="laptop" />
-                          )}
-                        </div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {prod.name}
-                          </div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--orange)' }}>
-                            {formatMoney(prod.price)}
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <time>{m.timestamp}</time>
+          <div className="chat-messages">
+            <div className="chat-panel-welcome">
+              <h2>Mình có thể giúp gì?</h2>
+              <p>{messages[0].text}</p>
+              <div className="chat-quick" role="group" aria-label="Câu hỏi gợi ý">
+                {QUICK_PROMPTS.map(({ label, icon, text }) => (
+                  <button key={label} type="button" disabled={loading} onClick={() => submit(text)}>
+                    <Icon name={icon} />
+                    {label}
+                  </button>
+                ))}
               </div>
-            ))}
-            {loading && (
-              <div className="chat-message">
-                <span className="typing">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              </div>
-            )}
-            <div ref={endRef} />
+            </div>
+            <div className="chat-panel-thread" role="log" aria-label="Tin nhắn">
+              {messages.slice(1).map((m) => (
+                <div key={m.id} className={`chat-message ${m.sender === 'user' ? 'user' : ''}`}>
+                  {m.sender === 'assistant' ? <ChatbotMessage text={m.text} /> : <div>{m.text}</div>}
+
+                  {m.products && m.products.length > 0 && (
+                    <div className="chat-panel-products">
+                      {m.products.map((prod) => (
+                        <button
+                          type="button"
+                          key={`${prod.productId}-${prod.variantId}`}
+                          onClick={() => {
+                            setIsOpen(false);
+                            navigate(`/products/${prod.productId}?variantId=${prod.variantId}`);
+                          }}
+                          className="chat-panel-product"
+                        >
+                          <span className="chat-panel-product-image">
+                            {prod.imageUrl ? (
+                              <img src={resolveImageUrl(prod.imageUrl)} alt="" />
+                            ) : (
+                              <Icon name="laptop" />
+                            )}
+                          </span>
+                          <span className="chat-panel-product-details">
+                            <strong>{prod.name}</strong>
+                            <span>{formatMoney(prod.price)}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <time>{m.timestamp}</time>
+                </div>
+              ))}
+              {loading && (
+                <div className="chat-panel-loading">
+                  <span className="typing" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                  Đang soạn câu trả lời…
+                </div>
+              )}
+              <div ref={endRef} />
+            </div>
           </div>
 
           <form
-            className="chat-compose"
-            style={{ padding: 12 }}
+            className="chat-panel-compose"
             onSubmit={(e) => {
               e.preventDefault();
               submit(input);
             }}
           >
             <input
-              className="input"
               maxLength={2000}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Hỏi về laptop, nhãn hiệu, đơn hàng..."
+              placeholder="Nhập câu hỏi của bạn…"
               aria-label="Câu hỏi cho trợ lý AI"
               disabled={loading}
             />
-            <button type="submit" className="btn primary" disabled={loading || !input.trim()} aria-label="Gửi">
+            <button type="submit" disabled={loading || !input.trim()} aria-label="Gửi">
               <Icon name="send" />
             </button>
           </form>
@@ -235,7 +236,7 @@ export const AIChatWidget: React.FC = () => {
                 </button>
               </div>
             )}
-            <button type="button" className="chat-fab-btn" aria-label="Tư vấn AI" aria-haspopup="dialog" onClick={openChat}>
+            <button ref={launcherRef} type="button" className="chat-fab-btn" aria-label="Tư vấn AI" aria-haspopup="dialog" onClick={openChat}>
               <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={34} height={34} />
             </button>
           </div>

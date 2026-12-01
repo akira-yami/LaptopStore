@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import org.akira.laptopstore.common.validation.ValidVietnamPhone;
 
 @Getter
 @Setter
@@ -23,5 +24,6 @@ public class RegisterRequest {
     private String fullName;
 
     @Size(max = 20)
+    @ValidVietnamPhone
     private String phone;
 }

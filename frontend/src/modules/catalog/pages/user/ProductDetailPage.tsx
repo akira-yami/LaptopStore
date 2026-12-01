@@ -1,6 +1,7 @@
 import { useAuth } from '@/app/providers/AuthProvider';
 import { useCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, Badge, EmptyState, formatMoney, Icon, ProductImage, Spinner, useToast } from '@/components/ui';
+import { env } from '@/config/env';
 import { reviewApi } from '@/modules/review/api/reviewApi';
 import { Review, ReviewSummary } from '@/modules/review/types';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -193,7 +194,7 @@ const ProductDetailPage: React.FC = () => {
                     ) : (
                         <div className="notice" style={{ margin: '18px 0' }}>
                             <Icon name="alert" />
-                            <div><strong>Sản phẩm đang cập nhật cấu hình</strong><p>Liên hệ hotline 1800 2026 để được tư vấn.</p></div>
+                            <div><strong>Sản phẩm đang cập nhật cấu hình</strong><p>Liên hệ hotline <a href={`tel:${env.supportPhone}`}>{env.supportPhone}</a> để được tư vấn.</p></div>
                         </div>
                     )}
 

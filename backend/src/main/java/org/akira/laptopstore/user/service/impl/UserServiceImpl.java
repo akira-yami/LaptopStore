@@ -69,7 +69,11 @@ public class UserServiceImpl implements UserService {
             user.setFullName(request.getFullName().trim());
         }
         if (request.getPhone() != null) {
-            user.setPhone(request.getPhone().trim());
+            String trimmedPhone = request.getPhone().trim();
+            if (!trimmedPhone.isEmpty() && !org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(trimmedPhone)) {
+                throw new ValidationException("Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
+            }
+            user.setPhone(trimmedPhone.isEmpty() ? null : org.akira.laptopstore.common.validation.VietnamPhoneValidator.normalize(trimmedPhone));
         }
 
         User updated = userRepository.save(user);

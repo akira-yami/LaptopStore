@@ -1,5 +1,6 @@
 import { useAuth } from '@/app/providers/AuthProvider';
 import { apiErrorMessage, useToast } from '@/components/ui';
+import { isValidVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from '@/utils/phone';
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../components/AuthLayout';
@@ -44,13 +45,18 @@ export const RegisterPage: React.FC = () => {
       setError('Mật khẩu xác nhận không khớp.');
       return;
     }
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !isValidVietnamPhone(trimmedPhone)) {
+      setError(VIETNAM_PHONE_ERROR);
+      return;
+    }
 
     try {
       setLoading(true);
       await register({
         fullName: fullName.trim(),
         username: trimmedUsername,
-        phone: phone.trim() ? phone.trim() : undefined,
+        phone: trimmedPhone ? normalizeVietnamPhone(trimmedPhone) : undefined,
         password,
       });
       toast('Tạo tài khoản thành công. Chào mừng bạn đến với LaptopStore!');

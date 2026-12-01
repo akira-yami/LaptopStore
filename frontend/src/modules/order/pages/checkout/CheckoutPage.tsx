@@ -1,5 +1,6 @@
 import { useCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, Badge, EmptyState, formatMoney, Icon, PageHeading, ProductImage, Spinner, useToast } from '@/components/ui';
+import { isValidVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from '@/utils/phone';
 import { cartApi } from '@/modules/cart/api/cartApi';
 import { Cart } from '@/modules/cart/types';
 import { userApi } from '@/modules/user/api/userApi';
@@ -115,7 +116,7 @@ export const CheckoutPage: React.FC = () => {
   const addressPayload = () => ({
     addressId: useSavedAddress ? selectedAddressId : null,
     recipientName: useSavedAddress ? undefined : recipientName.trim(),
-    recipientPhone: useSavedAddress ? undefined : recipientPhone.trim(),
+    recipientPhone: useSavedAddress ? undefined : (isValidVietnamPhone(recipientPhone) ? normalizeVietnamPhone(recipientPhone) : recipientPhone.trim()),
     shippingAddress: useSavedAddress ? undefined : shippingAddress.trim(),
   });
 
@@ -176,6 +177,9 @@ export const CheckoutPage: React.FC = () => {
       }
     } else if (!recipientName.trim() || !recipientPhone.trim() || !shippingAddress.trim()) {
       setError('Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ nhận hàng.');
+      return;
+    } else if (!isValidVietnamPhone(recipientPhone)) {
+      setError(VIETNAM_PHONE_ERROR);
       return;
     }
 

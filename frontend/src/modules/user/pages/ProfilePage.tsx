@@ -1,6 +1,7 @@
 import { useAuth } from '@/app/providers/AuthProvider';
 import { apiErrorMessage, Badge, EmptyState, Icon, Modal, Spinner, useToast } from '@/components/ui';
 import { resolveAvatarUrl } from '@/utils/image';
+import { isValidVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from '@/utils/phone';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { userApi } from '../api/userApi';
@@ -75,9 +76,17 @@ const ProfileForm: React.FC = () => {
       toast('Họ và tên không được để trống.', { tone: 'error' });
       return;
     }
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone && !isValidVietnamPhone(trimmedPhone)) {
+      toast(VIETNAM_PHONE_ERROR, { tone: 'error' });
+      return;
+    }
     try {
       setSaving(true);
-      await userApi.updateProfile({ fullName: fullName.trim(), phone: phone.trim() || undefined });
+      await userApi.updateProfile({
+        fullName: fullName.trim(),
+        phone: trimmedPhone ? normalizeVietnamPhone(trimmedPhone) : undefined,
+      });
       await refreshProfile();
       toast('Đã lưu hồ sơ.');
     } catch (err) {
@@ -602,10 +611,14 @@ const AddressBook: React.FC = () => {
       setFormError('Vui lòng điền đầy đủ các trường bắt buộc (*).');
       return;
     }
+    if (!isValidVietnamPhone(form.phone)) {
+      setFormError(VIETNAM_PHONE_ERROR);
+      return;
+    }
     const trimmed = (v?: string) => (v && v.trim() ? v.trim() : undefined);
     const payload: CreateAddressRequest = {
       recipientName: form.recipientName.trim(),
-      phone: form.phone.trim(),
+      phone: normalizeVietnamPhone(form.phone),
       street: form.street.trim(),
       city: form.city.trim(),
       ward: trimmed(form.ward),

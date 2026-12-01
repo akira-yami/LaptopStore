@@ -45,10 +45,14 @@ public class AddressServiceImpl implements AddressService {
             resetDefaultAddress(userId);
         }
 
+        if (!org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(request.getPhone())) {
+            throw new org.akira.laptopstore.exception.ValidationException("Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
+        }
+
         Address address = Address.builder()
                 .userId(userId)
                 .recipientName(request.getRecipientName().trim())
-                .phone(request.getPhone().trim())
+                .phone(org.akira.laptopstore.common.validation.VietnamPhoneValidator.normalize(request.getPhone()))
                 .ward(request.getWard() != null ? request.getWard().trim() : null)
                 .district(request.getDistrict() != null ? request.getDistrict().trim() : null)
                 .city(request.getCity().trim())
@@ -74,8 +78,12 @@ public class AddressServiceImpl implements AddressService {
             address.setIsDefault(request.getIsDefault());
         }
 
+        if (!org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(request.getPhone())) {
+            throw new org.akira.laptopstore.exception.ValidationException("Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
+        }
+
         address.setRecipientName(request.getRecipientName().trim());
-        address.setPhone(request.getPhone().trim());
+        address.setPhone(org.akira.laptopstore.common.validation.VietnamPhoneValidator.normalize(request.getPhone()));
         address.setWard(request.getWard() != null ? request.getWard().trim() : null);
         address.setDistrict(request.getDistrict() != null ? request.getDistrict().trim() : null);
         address.setCity(request.getCity().trim());

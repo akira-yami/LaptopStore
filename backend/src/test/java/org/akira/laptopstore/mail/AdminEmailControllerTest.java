@@ -34,7 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import org.akira.laptopstore.exception.GlobalExceptionHandler;
 
-@WebMvcTest(AdminEmailController.class)
+@WebMvcTest(controllers = AdminEmailController.class,
+        properties = "app.mail.default-to=admin-mail-test@example.com")
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class,
         JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class, GlobalExceptionHandler.class})
 class AdminEmailControllerTest {
@@ -112,7 +113,7 @@ class AdminEmailControllerTest {
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.recipient").value("stevenndln@gmail.com"));
+                .andExpect(jsonPath("$.recipient").value("admin-mail-test@example.com"));
 
         verify(emailService, times(1)).sendEmail(any(EmailRequest.class));
     }

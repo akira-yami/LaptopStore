@@ -150,6 +150,42 @@ class UserControllerTest {
     }
 
     @Test
+    @DisplayName("PATCH /api/v1/me - Số điện thoại không đúng chuẩn Việt Nam trả 400 Bad Request")
+    void updateProfile_invalidPhone_returns400() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        UpdateProfileRequest request = new UpdateProfileRequest();
+        request.setFullName("Nguyen Van A");
+        request.setPhone("0123456789");
+
+        mockMvc.perform(patch("/api/v1/me")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/addresses - Số điện thoại không hợp lệ trả 400 Bad Request")
+    void createAddress_invalidPhone_returns400() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        CreateAddressRequest request = new CreateAddressRequest();
+        request.setRecipientName("Nguyen Van Ten");
+        request.setPhone("12345abc");
+        request.setStreet("123 Nguyen Hue");
+        request.setCity("TP. Ho Chi Minh");
+
+        mockMvc.perform(post("/api/v1/me/addresses")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(addressService);
+    }
+
+    @Test
     @DisplayName("GET /api/v1/me/addresses - Lấy danh sách địa chỉ của người dùng hiện tại")
     void getAddresses_returns200() throws Exception {
         CustomUserDetails principal = createUserPrincipal(10L);

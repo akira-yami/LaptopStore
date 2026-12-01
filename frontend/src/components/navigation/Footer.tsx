@@ -1,4 +1,5 @@
 import { Brand, Icon } from '@/components/ui';
+import { env } from '@/config/env';
 import React from 'react';
 import { Link } from 'react-router-dom';
 
@@ -26,9 +27,9 @@ export const Footer: React.FC = () => (
                 </div>
                 <div>
                     <h2>Hỗ trợ khách hàng</h2>
-                    <a className="footer-phone" href="tel:18002026"><Icon name="phone" /> 1800 2026</a>
+                    <a className="footer-phone" href={`tel:${env.supportPhone}`}><Icon name="phone" /> {env.supportPhone}</a>
                     <p>8:00–21:00 hằng ngày</p>
-                    <p className="footer-payment"><Icon name="wallet" /> COD và VNPay</p>
+                    <p className="footer-payment"><Icon name="wallet" /> <span>COD, VNPAY và StoreCredit</span></p>
                 </div>
             </div>
             <div className="footer-bottom">

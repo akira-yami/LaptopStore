@@ -239,4 +239,16 @@ describe('ProfilePage', () => {
       });
     });
   });
+
+  it('chặn lưu hồ sơ khi số điện thoại không đúng chuẩn Việt Nam', async () => {
+    renderAt('/profile');
+
+    fireEvent.change(screen.getByLabelText(/số điện thoại/i), { target: { value: '0123456789' } });
+    fireEvent.click(screen.getByRole('button', { name: /lưu hồ sơ/i }));
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(expect.stringMatching(/số điện thoại không hợp lệ/i), { tone: 'error' });
+    });
+    expect(userApi.updateProfile).not.toHaveBeenCalled();
+  });
 });

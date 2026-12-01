@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import org.akira.laptopstore.common.validation.ValidVietnamPhone;
 
 @Getter
 @Setter
@@ -14,6 +15,7 @@ public class UpdateAddressRequest {
 
     @NotBlank(message = "Phone number is required")
     @Size(max = 20)
+    @ValidVietnamPhone
     private String phone;
 
     private String ward;
