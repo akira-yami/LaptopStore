@@ -1,6 +1,7 @@
 export interface UserProfile {
   id: number;
-  email: string;
+  username: string;
+  email?: string | null;
   fullName?: string;
   phone?: string;
   status: string;

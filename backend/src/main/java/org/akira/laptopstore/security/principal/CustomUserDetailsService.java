@@ -19,29 +19,19 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final UserCredentialService userCredentialService;
 
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        UserCredentialDto credential = userCredentialService.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
-
-        List<SimpleGrantedAuthority> authorities = credential.getRoles().stream()
-                .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
-                .map(SimpleGrantedAuthority::new)
-                .collect(Collectors.toList());
-
-        return new CustomUserDetails(
-                credential.getId(),
-                credential.getEmail(),
-                credential.getPasswordHash(),
-                credential.getTokenVersion(),
-                credential.getStatus(),
-                authorities
-        );
+    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+        return userCredentialService.findByUsername(username)
+                .map(this::toUserDetails)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found with username: " + username));
     }
 
     public UserDetails loadUserById(Long id) {
-        UserCredentialDto credential = userCredentialService.findById(id)
+        return userCredentialService.findById(id)
+                .map(this::toUserDetails)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with id: " + id));
+    }
 
+    private CustomUserDetails toUserDetails(UserCredentialDto credential) {
         List<SimpleGrantedAuthority> authorities = credential.getRoles().stream()
                 .map(role -> role.startsWith("ROLE_") ? role : "ROLE_" + role)
                 .map(SimpleGrantedAuthority::new)
@@ -49,6 +39,7 @@ public class CustomUserDetailsService implements UserDetailsService {
 
         return new CustomUserDetails(
                 credential.getId(),
+                credential.getUsername(),
                 credential.getEmail(),
                 credential.getPasswordHash(),
                 credential.getTokenVersion(),

@@ -84,6 +84,7 @@ class DatabaseSeederTest {
         verify(userRepository).save(captor.capture());
         User saved = captor.getValue();
         assertThat(saved.getEmail()).isEqualTo("admin123@gmail.com");
+        assertThat(saved.getUsername()).isEqualTo("admin123");
         assertThat(saved.getStatus()).isEqualTo("ACTIVE");
         assertThat(passwordEncoder.matches("admin123", saved.getPasswordHash())).isTrue();
         assertThat(saved.getRoles()).extracting(Role::getName).contains("ROLE_ADMIN");

@@ -9,6 +9,7 @@ import java.util.Set;
 @Builder
 public class UserCredentialDto {
     private Long id;
+    private String username;
     private String email;
     private String passwordHash;
     private Integer tokenVersion;

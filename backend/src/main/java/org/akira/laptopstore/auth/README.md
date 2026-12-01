@@ -38,7 +38,7 @@
 
 ## Bàn giao và kiểm tra
 
-Các ca cần chứng minh: email trùng; sai mật khẩu; tài khoản khóa; hai refresh đồng thời; token hết hạn/thu hồi; logout rồi refresh bị từ chối. Cập nhật API, migration và test module cùng PR; ghi kết quả thật. Owner phối hợp người dùng contract khi đổi input/output/lỗi.
+Các ca cần chứng minh: tên đăng nhập trùng; sai mật khẩu; tài khoản khóa; hai refresh đồng thời; token hết hạn/thu hồi; logout rồi refresh bị từ chối. Cập nhật API, migration và test module cùng PR; ghi kết quả thật. Owner phối hợp người dùng contract khi đổi input/output/lỗi.
 
 ## Quy tắc các tầng và liên kết kiến trúc
 

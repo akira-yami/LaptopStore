@@ -11,7 +11,7 @@ export function useWorkspaceControls() {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const accountName = user?.fullName?.trim() || user?.email || 'LaptopStore';
+  const accountName = user?.fullName?.trim() || user?.username || 'LaptopStore';
   const nameParts = accountName.split(/\s+/);
   const initials = nameParts.length > 1
     ? nameParts.slice(-2).map((part) => part[0]).join('').toUpperCase()

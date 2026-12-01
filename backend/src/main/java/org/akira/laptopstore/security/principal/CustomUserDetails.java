@@ -9,14 +9,16 @@ import java.util.Collection;
 @Getter
 public class CustomUserDetails implements UserDetails {
     private final Long id;
+    private final String username;
     private final String email;
     private final String password;
     private final Integer tokenVersion;
     private final String status;
     private final Collection<? extends GrantedAuthority> authorities;
 
-    public CustomUserDetails(Long id, String email, String password, Integer tokenVersion, String status, Collection<? extends GrantedAuthority> authorities) {
+    public CustomUserDetails(Long id, String username, String email, String password, Integer tokenVersion, String status, Collection<? extends GrantedAuthority> authorities) {
         this.id = id;
+        this.username = username;
         this.email = email;
         this.password = password;
         this.tokenVersion = tokenVersion;
@@ -32,11 +34,6 @@ public class CustomUserDetails implements UserDetails {
     @Override
     public String getPassword() {
         return password;
-    }
-
-    @Override
-    public String getUsername() {
-        return email;
     }
 
     @Override

@@ -39,7 +39,7 @@ public class AuthServiceImpl implements AuthService {
         String encodedPassword = passwordEncoder.encode(request.getPassword());
 
         UserCredentialDto credential = userCredentialService.createUser(
-                request.getEmail(),
+                request.getUsername(),
                 encodedPassword,
                 request.getFullName(),
                 request.getPhone(),
@@ -53,6 +53,7 @@ public class AuthServiceImpl implements AuthService {
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken(accessToken)
                 .userId(credential.getId())
+                .username(credential.getUsername())
                 .email(credential.getEmail())
                 .fullName(request.getFullName())
                 .roles(credential.getRoles())
@@ -64,15 +65,15 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResult login(LoginRequest request) {
-        UserCredentialDto credential = userCredentialService.findByEmail(request.getEmail())
-                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password"));
+        UserCredentialDto credential = userCredentialService.findByUsername(request.getUsername())
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng"));
 
         if (!"ACTIVE".equalsIgnoreCase(credential.getStatus())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Account is not active or has been suspended");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), credential.getPasswordHash())) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid email or password");
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Tên đăng nhập hoặc mật khẩu không đúng");
         }
 
         CustomUserDetails userDetails = buildUserDetails(credential);
@@ -82,6 +83,7 @@ public class AuthServiceImpl implements AuthService {
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken(accessToken)
                 .userId(credential.getId())
+                .username(credential.getUsername())
                 .email(credential.getEmail())
                 .roles(credential.getRoles())
                 .build();
@@ -130,6 +132,7 @@ public class AuthServiceImpl implements AuthService {
 
         return new CustomUserDetails(
                 credential.getId(),
+                credential.getUsername(),
                 credential.getEmail(),
                 credential.getPasswordHash(),
                 credential.getTokenVersion(),

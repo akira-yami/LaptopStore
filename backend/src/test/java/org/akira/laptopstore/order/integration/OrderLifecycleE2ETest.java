@@ -86,11 +86,11 @@ class OrderLifecycleE2ETest {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
 
         userId = jdbc.queryForObject(
-                "insert into users (email, password_hash, full_name, phone, status) values (?, 'hash', 'E2E User', '0901234567', 'ACTIVE') returning id",
-                Long.class, "e2e-user-" + suffix + "@example.com");
+                "insert into users (username, password_hash, full_name, phone, status) values (?, 'hash', 'E2E User', '0901234567', 'ACTIVE') returning id",
+                Long.class, "e2e-user-" + suffix.toLowerCase(java.util.Locale.ROOT));
         staffId = jdbc.queryForObject(
-                "insert into users (email, password_hash, full_name, phone, status) values (?, 'hash', 'E2E Staff', '0909999999', 'ACTIVE') returning id",
-                Long.class, "e2e-staff-" + suffix + "@example.com");
+                "insert into users (username, password_hash, full_name, phone, status) values (?, 'hash', 'E2E Staff', '0909999999', 'ACTIVE') returning id",
+                Long.class, "e2e-staff-" + suffix.toLowerCase(java.util.Locale.ROOT));
 
         addressId = jdbc.queryForObject(
                 "insert into addresses (user_id, recipient_name, phone, street, ward, district, city, postal_code, is_default) " +

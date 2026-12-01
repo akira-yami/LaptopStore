@@ -82,7 +82,8 @@ export const AdminUserListPage: React.FC = () => {
       const matchStatus = !statusFilter || u.status === statusFilter;
       const matchRole = !roleFilter || u.roles.includes(roleFilter);
       const matchKeyword = !q
-        || u.email.toLowerCase().includes(q)
+        || u.username.toLowerCase().includes(q)
+        || (u.email || '').toLowerCase().includes(q)
         || (u.fullName ?? '').toLowerCase().includes(q)
         || (u.phone ?? '').toLowerCase().includes(q);
       return matchStatus && matchRole && matchKeyword;
@@ -96,14 +97,14 @@ export const AdminUserListPage: React.FC = () => {
     }
     const nextStatus = user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
     const actionLabel = nextStatus === 'LOCKED' ? 'khóa' : 'mở khóa';
-    if (!window.confirm(`Xác nhận ${actionLabel} tài khoản ${user.email}? Phiên đăng nhập hiện tại của tài khoản này sẽ bị thu hồi.`)) {
+    if (!window.confirm(`Xác nhận ${actionLabel} tài khoản ${user.username}? Phiên đăng nhập hiện tại của tài khoản này sẽ bị thu hồi.`)) {
       return;
     }
     try {
       setTogglingId(user.id);
       const updated = await adminUserApi.updateUserStatus(user.id, nextStatus);
       setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      toast(`Đã ${actionLabel} tài khoản ${updated.email}.`);
+      toast(`Đã ${actionLabel} tài khoản ${updated.username}.`);
     } catch (err) {
       toast(apiErrorMessage(err, `Không thể ${actionLabel} tài khoản.`), { tone: 'error' });
     } finally {
@@ -136,7 +137,7 @@ export const AdminUserListPage: React.FC = () => {
       setSavingRoles(true);
       const updated = await adminUserApi.updateUserRoles(roleTarget.id, selectedRoles);
       setUsers((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
-      toast(`Đã cập nhật vai trò cho ${updated.email}.`);
+      toast(`Đã cập nhật vai trò cho ${updated.username}.`);
       setRoleTarget(null);
     } catch (err) {
       toast(apiErrorMessage(err, 'Không thể cập nhật vai trò tài khoản.'), { tone: 'error' });
@@ -164,7 +165,7 @@ export const AdminUserListPage: React.FC = () => {
           <input
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
-            placeholder="Tìm email, họ tên hoặc số điện thoại..."
+            placeholder="Tìm tên đăng nhập, họ tên, email hoặc số điện thoại..."
             aria-label="Tìm người dùng"
           />
         </label>
@@ -225,7 +226,8 @@ export const AdminUserListPage: React.FC = () => {
                         <span className="primary-cell">{u.fullName || 'Chưa cập nhật tên'}</span>
                         {isSelf && <Badge tone="blue">Bạn</Badge>}
                       </div>
-                      <div className="subcell">{u.email}</div>
+                      <div className="subcell">{u.username}</div>
+                      {u.email && <div className="subcell">{u.email}</div>}
                     </td>
                     <td>{u.phone || '—'}</td>
                     <td>
@@ -275,7 +277,7 @@ export const AdminUserListPage: React.FC = () => {
 
       <Modal
         open={!!roleTarget}
-        title={roleTarget ? `Phân quyền cho ${roleTarget.email}` : ''}
+        title={roleTarget ? `Phân quyền cho ${roleTarget.username}` : ''}
         onClose={() => setRoleTarget(null)}
         actions={(
           <>

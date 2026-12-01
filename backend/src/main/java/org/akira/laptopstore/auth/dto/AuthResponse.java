@@ -10,6 +10,7 @@ import java.util.Set;
 public class AuthResponse {
     private String accessToken;
     private Long userId;
+    private String username;
     private String email;
     private String fullName;
     private Set<String> roles;

@@ -22,7 +22,10 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 40)
+    private String username;
+
+    @Column(unique = true)
     private String email;
 
     @Column(name = "password_hash", nullable = false)
@@ -41,6 +44,13 @@ public class User {
     @Column(nullable = false, length = 30)
     @Builder.Default
     private String status = "ACTIVE";
+
+    @Column(name = "auth_provider", nullable = false, length = 30)
+    @Builder.Default
+    private String authProvider = "LOCAL";
+
+    @Column(name = "google_subject", length = 255)
+    private String googleSubject;
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(

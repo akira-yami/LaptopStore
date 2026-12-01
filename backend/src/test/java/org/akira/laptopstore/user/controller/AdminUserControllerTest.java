@@ -61,6 +61,7 @@ class AdminUserControllerTest {
     private CustomUserDetails createPrincipal(Long id, String role) {
         return new CustomUserDetails(
                 id,
+                "admin",
                 "admin@example.com",
                 "secret",
                 0,

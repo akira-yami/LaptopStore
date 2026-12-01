@@ -192,12 +192,12 @@ class RefundRequestIntegrationTest {
     }
 
     private CustomUserDetails createUser(String role) {
-        String email = UUID.randomUUID() + "@example.com";
+        String username = "refund-" + UUID.randomUUID().toString().replace("-", "");
         Long id = jdbc.queryForObject("""
-                INSERT INTO users (email, password_hash, full_name, status)
+                INSERT INTO users (username, password_hash, full_name, status)
                 VALUES (?, 'hash', 'Refund test', 'ACTIVE') RETURNING id
-                """, Long.class, email);
-        return new CustomUserDetails(id, email, "unused", 0, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                """, Long.class, username);
+        return new CustomUserDetails(id, username, null, "unused", 0, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_" + role)));
     }
 
     private MockMultipartFile image(String format, String mimeType) throws Exception {

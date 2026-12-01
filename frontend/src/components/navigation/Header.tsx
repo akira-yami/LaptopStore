@@ -5,11 +5,12 @@ import { Brand, Icon, useToast } from '@/components/ui';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { ROLES } from '@/constants/roles';
 import { useHeaderScrolled } from '@/layouts/useHeaderScrolled';
+import { SmartSearchDropdown } from '@/modules/catalog/components/SmartSearchDropdown';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
-const initials = (name?: string, email?: string) => {
-    const source = (name || email || 'LS').trim();
+const initials = (name?: string, username?: string) => {
+    const source = name?.trim() || username || 'LS';
     const parts = source.split(/\s+/).filter(Boolean);
     return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : source.slice(0, 2)).toUpperCase();
 };
@@ -28,7 +29,6 @@ export const Header: React.FC = () => {
     const [mobileOpen, setMobileOpen] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
-    const isOffer = searchParams.get('offer') === '1';
     const isStaff = !!user?.roles.some((r) => r === ROLES.STAFF || r === ROLES.ADMIN);
     const isAdmin = !!user?.roles.includes(ROLES.ADMIN);
 
@@ -55,12 +55,6 @@ export const Header: React.FC = () => {
         };
     }, [menuOpen]);
 
-    const submitSearch = (e: React.FormEvent) => {
-        e.preventDefault();
-        const q = keyword.trim();
-        navigate(q ? `/products?keyword=${encodeURIComponent(q)}` : '/products');
-    };
-
     const handleLogout = async () => {
         setMenuOpen(false);
         try {
@@ -72,21 +66,17 @@ export const Header: React.FC = () => {
     };
 
     const searchForm = (className: string) => (
-        <form className={`search ${className}`} onSubmit={submitSearch} role="search">
-            <Icon name="search" />
-            <input
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                placeholder="Bạn đang tìm laptop nào?"
-                aria-label="Tìm sản phẩm"
-            />
-        </form>
+        <SmartSearchDropdown
+            keyword={keyword}
+            onKeywordChange={setKeyword}
+            className={className}
+        />
     );
 
     const navLinks = (
         <>
-            <NavLink to="/products" className={({ isActive }) => (isActive && !isOffer ? 'active' : '')}>Laptop</NavLink>
-            <Link to="/products?sortPriceDirection=asc&offer=1" className={isOffer ? 'active' : ''}>Khuyến mãi</Link>
+            <NavLink to="/products" className={({ isActive }) => (isActive ? 'active' : '')}>Laptop</NavLink>
+            <NavLink to="/smartfit" className={({ isActive }) => (isActive ? 'active' : '')}>So sánh &amp; SmartFit</NavLink>
             <NavLink to="/ai-assistant" className={({ isActive }) => (isActive ? 'active' : '')}>Tư vấn AI</NavLink>
         </>
     );
@@ -122,14 +112,14 @@ export const Header: React.FC = () => {
                                 onClick={() => setMenuOpen((v) => !v)}
                             >
                                 <span className="avatar" style={{ width: 30, height: 30, borderRadius: 9, fontSize: 11 }}>
-                                    {initials(user?.fullName, user?.email)}
+                                    {initials(user?.fullName, user?.username)}
                                 </span>
                             </button>
                             {menuOpen && (
                                 <div className="menu-pop" role="menu">
                                     <div className="menu-head">
                                         <strong style={{ display: 'block', fontSize: 13 }}>{user?.fullName || 'Khách hàng'}</strong>
-                                        <small className="muted">{user?.email}</small>
+                                        <small className="muted">{user?.username}</small>
                                     </div>
                                     <Link to="/profile" role="menuitem"><Icon name="user" />Hồ sơ của tôi</Link>
                                     <Link to="/orders" role="menuitem"><Icon name="orders" />Đơn hàng</Link>

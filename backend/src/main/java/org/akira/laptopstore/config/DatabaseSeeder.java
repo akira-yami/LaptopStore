@@ -33,6 +33,7 @@ import org.springframework.stereotype.Component;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 @Component
 @RequiredArgsConstructor
@@ -86,6 +87,7 @@ public class DatabaseSeeder implements CommandLineRunner {
 
             // 2. Khởi tạo tài khoản với Set<Role> và trường passwordHash chuẩn xác
             User admin = User.builder()
+                    .username(newAdminUsername(adminEmail))
                     .email(adminEmail)
                     .passwordHash(passwordEncoder.encode("password123")) // Đã đổi thành passwordHash
                     .fullName("Huỳnh Thái Kiệt")
@@ -95,7 +97,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .build();
 
             userRepository.save(admin);
-            log.info("Da khoi tao thanh cong tai khoan ADMIN mac dinh: {}", adminEmail);
+            log.info("Da khoi tao thanh cong tai khoan ADMIN mac dinh: {}", admin.getUsername());
         }
         // 1. Khởi tạo Nhà cung cấp (Supplier)
         if (supplierRepository.count() == 0) {
@@ -181,6 +183,7 @@ public class DatabaseSeeder implements CommandLineRunner {
             }
         }, () -> {
             User admin = User.builder()
+                    .username(newAdminUsername(normalizedEmail))
                     .email(normalizedEmail)
                     .passwordHash(passwordEncoder.encode(adminBootstrapPassword))
                     .fullName("Administrator")
@@ -189,7 +192,16 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .roles(new HashSet<>(Set.of(adminRole)))
                     .build();
             userRepository.save(admin);
-            log.info("Created configured ADMIN account: {}", normalizedEmail);
+            log.info("Created configured ADMIN account: {}", admin.getUsername());
         });
+    }
+
+    private String newAdminUsername(String email) {
+        String candidate = email.split("@", 2)[0].replaceAll("[^a-z0-9._-]", "_");
+        candidate = candidate.substring(0, Math.min(candidate.length(), 40));
+        if (candidate.matches("[a-z0-9][a-z0-9._-]{2,39}") && !userRepository.existsByUsername(candidate)) {
+            return candidate;
+        }
+        return "_admin_" + UUID.randomUUID().toString().replace("-", "");
     }
 }

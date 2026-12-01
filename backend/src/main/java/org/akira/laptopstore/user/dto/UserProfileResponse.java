@@ -10,6 +10,7 @@ import java.util.Set;
 @Builder
 public class UserProfileResponse {
     private Long id;
+    private String username;
     private String email;
     private String fullName;
     private String phone;

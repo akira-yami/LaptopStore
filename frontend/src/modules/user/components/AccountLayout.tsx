@@ -3,8 +3,8 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Icon, PageHeading, useToast } from '@/components/ui';
 
-const initials = (name?: string, email?: string) => {
-  const parts = (name || email || 'LS').trim().split(/\s+/).filter(Boolean);
+const initials = (name?: string, username?: string) => {
+  const parts = (name?.trim() || username || 'LS').split(/\s+/);
   return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase();
 };
 
@@ -35,9 +35,9 @@ export const AccountLayout: React.FC<{ title: string; sub?: string; actions?: Re
       <div className="account-layout">
         <aside className="account-nav">
           <div className="account-id">
-            <div className="avatar">{initials(user?.fullName, user?.email)}</div>
+            <div className="avatar">{initials(user?.fullName, user?.username)}</div>
             <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{user?.fullName || 'Khách hàng'}</strong>
-            <small className="muted" style={{ display: 'block', marginTop: 4, overflowWrap: 'anywhere' }}>{user?.email}</small>
+            <small className="muted" style={{ display: 'block', marginTop: 4, overflowWrap: 'anywhere' }}>{user?.username}</small>
           </div>
           <nav aria-label="Tài khoản">
             {link('/profile', 'Hồ sơ', 'user')}

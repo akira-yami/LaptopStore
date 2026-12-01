@@ -65,6 +65,7 @@ class AdminProductVariantAndImageTest {
     private CustomUserDetails createPrincipal(Long id, String role) {
         return new CustomUserDetails(
                 id,
+                "user",
                 "user@example.com",
                 "secret",
                 0,

@@ -56,7 +56,7 @@ class AuthControllerTest {
     @DisplayName("POST /api/v1/auth/register - Thành công trả về 201 Created và thiết lập Refresh Cookie")
     void register_success() throws Exception {
         RegisterRequest request = new RegisterRequest();
-        request.setEmail("newuser@example.com");
+        request.setUsername("newuser");
         request.setPassword("strongPassword123");
         request.setFullName("Nguyen Van A");
         request.setPhone("0901234567");
@@ -64,7 +64,7 @@ class AuthControllerTest {
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken("mock-access-token")
                 .userId(1L)
-                .email("newuser@example.com")
+                .username("newuser")
                 .fullName("Nguyen Van A")
                 .roles(Set.of("ROLE_USER"))
                 .build();
@@ -78,37 +78,39 @@ class AuthControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.accessToken").value("mock-access-token"))
                 .andExpect(jsonPath("$.userId").value(1L))
-                .andExpect(jsonPath("$.email").value("newuser@example.com"))
+                .andExpect(jsonPath("$.username").value("newuser"))
+                .andExpect(jsonPath("$.email").doesNotExist())
                 .andExpect(header().exists("Set-Cookie"));
 
         verify(authService).register(any(RegisterRequest.class));
     }
 
     @Test
-    @DisplayName("POST /api/v1/auth/register - Thất bại 400 Bad Request khi email không hợp lệ hoặc mật khẩu rỗng")
+    @DisplayName("POST /api/v1/auth/register - Thất bại 400 Bad Request khi tên đăng nhập không hợp lệ")
     void register_invalidRequest_returns400() throws Exception {
         RegisterRequest request = new RegisterRequest();
-        request.setEmail("invalid-email-format");
-        request.setPassword("");
-        request.setFullName("");
+        request.setUsername("newuser@example.com");
+        request.setPassword("strongPassword123");
+        request.setFullName("Nguyen Van A");
 
         mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("username"));
     }
 
     @Test
     @DisplayName("POST /api/v1/auth/login - Đăng nhập thành công trả về 200 OK và Set-Cookie refresh token")
     void login_success() throws Exception {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@example.com");
+        request.setUsername("customer");
         request.setPassword("password123");
 
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken("mock-access-token")
                 .userId(2L)
-                .email("user@example.com")
+                .username("customer")
                 .fullName("Tran Van B")
                 .roles(Set.of("ROLE_USER"))
                 .build();
@@ -122,6 +124,7 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("mock-access-token"))
                 .andExpect(jsonPath("$.userId").value(2L))
+                .andExpect(jsonPath("$.username").value("customer"))
                 .andExpect(header().exists("Set-Cookie"));
 
         verify(authService).login(any(LoginRequest.class));
@@ -131,13 +134,24 @@ class AuthControllerTest {
     @DisplayName("POST /api/v1/auth/login - Thất bại 400 Bad Request khi thiếu mật khẩu")
     void login_missingPassword_returns400() throws Exception {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@example.com");
+        request.setUsername("customer");
         request.setPassword("");
 
         mockMvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void login_withEmailPayloadRequiresUsername() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"user@example.com","password":"password123"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("username"));
     }
 
     @Test

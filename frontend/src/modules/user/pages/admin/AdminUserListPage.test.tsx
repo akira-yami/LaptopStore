@@ -10,6 +10,7 @@ vi.mock('@/app/providers/AuthProvider', () => ({
   useAuth: () => ({
     user: {
       id: 99,
+      username: 'admin1',
       email: 'admin1@laptopstore.vn',
       fullName: 'Admin Một',
       status: 'ACTIVE',
@@ -30,6 +31,7 @@ vi.mock('../../api/userApi', () => ({
 const usersFixture: UserProfile[] = [
   {
     id: 99,
+    username: 'admin1',
     email: 'admin1@laptopstore.vn',
     fullName: 'Admin Một',
     status: 'ACTIVE',
@@ -38,6 +40,7 @@ const usersFixture: UserProfile[] = [
   },
   {
     id: 100,
+    username: 'admin2',
     email: 'admin2@laptopstore.vn',
     fullName: 'Admin Hai',
     status: 'ACTIVE',
@@ -46,6 +49,7 @@ const usersFixture: UserProfile[] = [
   },
   {
     id: 50,
+    username: 'staff',
     email: 'staff@laptopstore.vn',
     fullName: 'Nhân Viên Kho',
     status: 'ACTIVE',
@@ -54,7 +58,8 @@ const usersFixture: UserProfile[] = [
   },
   {
     id: 42,
-    email: 'customer@laptopstore.vn',
+    username: 'customer',
+    email: null,
     fullName: 'Khách Hàng A',
     status: 'ACTIVE',
     roles: ['ROLE_USER'],
@@ -89,7 +94,7 @@ describe('AdminUserListPage', () => {
     expect(within(staffRow).getByRole('button', { name: 'Phân quyền' })).toBeEnabled();
     expect(within(staffRow).getByRole('button', { name: 'Khóa' })).toBeEnabled();
 
-    const userRow = screen.getByText('customer@laptopstore.vn').closest('tr')!;
+    const userRow = screen.getByText('customer').closest('tr')!;
     expect(within(userRow).getByRole('button', { name: 'Phân quyền' })).toBeEnabled();
     expect(within(userRow).getByRole('button', { name: 'Khóa' })).toBeEnabled();
   });

@@ -59,13 +59,13 @@ class SecurityCorsTest {
     @DisplayName("POST /api/v1/auth/login chấp nhận Origin production được cấu hình qua app.cors.allowed-origin-patterns")
     void login_withConfiguredProductionOrigin_isAllowed() throws Exception {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@example.com");
+        request.setUsername("customer");
         request.setPassword("password123");
 
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken("token")
                 .userId(1L)
-                .email("user@example.com")
+                .username("customer")
                 .fullName("Test User")
                 .roles(Set.of("ROLE_USER"))
                 .build();
@@ -97,7 +97,7 @@ class SecurityCorsTest {
     @DisplayName("POST /api/v1/auth/login từ chối Origin lạ không nằm trong danh sách cấu hình")
     void login_withDisallowedOrigin_returns403() throws Exception {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@example.com");
+        request.setUsername("customer");
         request.setPassword("password123");
 
         mockMvc.perform(post("/api/v1/auth/login")

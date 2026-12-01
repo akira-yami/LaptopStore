@@ -21,6 +21,7 @@ import ProductListPage from '@/modules/catalog/pages/user/ProductListPage';
 
 // Auth & User
 import { LoginPage } from '@/modules/auth/pages/LoginPage';
+import { OAuth2SuccessPage } from '@/modules/auth/pages/OAuth2SuccessPage';
 import { RegisterPage } from '@/modules/auth/pages/RegisterPage';
 import { AdminUserListPage } from '@/modules/user/pages/admin/AdminUserListPage';
 import { LoyaltyPage } from '@/modules/user/pages/LoyaltyPage';
@@ -31,6 +32,7 @@ import { VnPayReturnPage } from '@/modules/payment/pages/user/VnPayReturnPage';
 
 // AI
 import { AIChatPage } from '@/modules/ai/pages/AIChatPage';
+import { SmartFitPage } from '@/modules/ai/pages/SmartFitPage';
 
 // Cart & Order
 import { CartPage } from '@/modules/cart/pages/CartPage';
@@ -117,8 +119,10 @@ export const AppRouter: React.FC = () => (
             <Route path="/products/:productId/reviews" element={<ProductReviewsPage />} />
             <Route path="/promotions" element={<Navigate to="/products?sortPriceDirection=asc&offer=1" replace />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/auth/oauth2/success" element={<OAuth2SuccessPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/ai-assistant" element={<AIChatPage />} />
+            <Route path="/smartfit" element={<SmartFitPage />} />
             <Route path="/payment/vnpay-return" element={<VnPayReturnPage />} />
             <Route path="/vnpay/return" element={<VnPayReturnPage />} />
             <Route path="/403" element={<ErrorPage kind="forbidden" />} />

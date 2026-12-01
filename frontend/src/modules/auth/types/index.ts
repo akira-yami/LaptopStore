@@ -1,6 +1,7 @@
 export interface UserSession {
   userId: number;
-  email: string;
+  username: string;
+  email?: string | null;
   fullName?: string;
   roles: string[];
 }
@@ -8,18 +9,19 @@ export interface UserSession {
 export interface AuthResponse {
   accessToken: string;
   userId: number;
-  email: string;
+  username: string;
+  email?: string | null;
   fullName?: string;
   roles: string[];
 }
 
 export interface LoginRequest {
-  email: string;
+  username: string;
   password: string;
 }
 
 export interface RegisterRequest {
-  email: string;
+  username: string;
   password: string;
   fullName: string;
   phone?: string;

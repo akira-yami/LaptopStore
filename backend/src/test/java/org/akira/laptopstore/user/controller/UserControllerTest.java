@@ -66,6 +66,7 @@ class UserControllerTest {
     private CustomUserDetails createUserPrincipal(Long id) {
         return new CustomUserDetails(
                 id,
+                "user" + id,
                 "user" + id + "@example.com",
                 "hashedpassword",
                 0,

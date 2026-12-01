@@ -13,7 +13,7 @@ export const RegisterPage: React.FC = () => {
   const { register } = useAuth();
 
   const [fullName, setFullName] = useState<string>('');
-  const [email, setEmail] = useState<string>('');
+  const [username, setUsername] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [confirmPassword, setConfirmPassword] = useState<string>('');
@@ -27,8 +27,13 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    if (!fullName.trim() || !email.trim() || !password) {
+    const trimmedUsername = username.trim();
+    if (!fullName.trim() || !trimmedUsername || !password) {
       setError('Vui lòng điền đầy đủ các thông tin bắt buộc (*).');
+      return;
+    }
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{2,39}$/.test(trimmedUsername)) {
+      setError('Tên đăng nhập gồm 3–40 ký tự, bắt đầu bằng chữ hoặc số và chỉ dùng chữ cái không dấu, số, dấu chấm, gạch dưới hoặc gạch ngang.');
       return;
     }
     if (password.length < 6) {
@@ -44,14 +49,14 @@ export const RegisterPage: React.FC = () => {
       setLoading(true);
       await register({
         fullName: fullName.trim(),
-        email: email.trim(),
+        username: trimmedUsername,
         phone: phone.trim() ? phone.trim() : undefined,
         password,
       });
       toast('Tạo tài khoản thành công. Chào mừng bạn đến với LaptopStore!');
       navigate(redirectPath, { replace: true });
     } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Đăng ký không thành công. Email có thể đã được sử dụng.'));
+      setError(apiErrorMessage(err, 'Đăng ký không thành công. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }
@@ -59,6 +64,7 @@ export const RegisterPage: React.FC = () => {
 
   return (
     <AuthLayout
+      variant="register"
       title="Tạo tài khoản"
       subtitle="Cùng bạn tìm chiếc laptop thật phù hợp."
       error={error}
@@ -71,8 +77,8 @@ export const RegisterPage: React.FC = () => {
         </label>
         <div className="field-row">
           <label className="field">
-            <span>Địa chỉ email *</span>
-            <input type="email" required autoComplete="email" placeholder="ban@example.com" value={email} onChange={(e) => setEmail(e.target.value)} disabled={loading} />
+            <span>Tên đăng nhập *</span>
+            <input name="username" required minLength={3} maxLength={40} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="nguyenvana" value={username} onChange={(e) => setUsername(e.target.value)} disabled={loading} />
           </label>
           <label className="field">
             <span>Số điện thoại</span>

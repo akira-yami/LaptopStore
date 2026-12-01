@@ -226,7 +226,7 @@ class ReviewControllerSecurityTest {
     }
 
     private CustomUserDetails principal(Long id, String role) {
-        return new CustomUserDetails(id, "user" + id + "@example.com", "unused", 0,
+        return new CustomUserDetails(id, "user" + id, "user" + id + "@example.com", "unused", 0,
                 "ACTIVE", List.of(new SimpleGrantedAuthority(role)));
     }
 }

@@ -68,8 +68,8 @@ class CartPersistenceTest {
     @BeforeEach
     void fixtures() {
         String suffix = UUID.randomUUID().toString();
-        userId = jdbc.queryForObject("insert into users (email, password_hash) values (?, 'unused') returning id",
-                Long.class, "cart-" + suffix + "@example.com");
+        userId = jdbc.queryForObject("insert into users (username, password_hash) values (?, 'unused') returning id",
+                Long.class, "cart-" + suffix.replace("-", ""));
         Long brandId = jdbc.queryForObject("insert into brands (name) values (?) returning id", Long.class, "Brand-" + suffix);
         Long categoryId = jdbc.queryForObject("insert into categories (name) values (?) returning id", Long.class, "Category-" + suffix);
         Long productId = jdbc.queryForObject("insert into products (brand_id, category_id, name) values (?, ?, 'Laptop') returning id",

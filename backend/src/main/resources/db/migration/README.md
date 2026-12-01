@@ -1,5 +1,11 @@
 # Migration Flyway
 
+## V16 bổ sung tên đăng nhập
+
+`V16__add_usernames.sql` giữ ID, mật khẩu và email của tài khoản hiện có. Tên đăng nhập lấy từ phần trước `@`, chuyển về chữ thường, thay ký tự ngoài tập cho phép bằng `_` và giới hạn 40 ký tự. Tài khoản có giá trị trùng dùng `_u<ID>` nếu không được cấp tên đó. Giá trị rỗng hoặc sai định dạng cũng dùng `_u<ID>`. Tài khoản admin demo ưu tiên nhận `kietadmin`, các trường hợp còn lại ưu tiên ID nhỏ hơn khi có trùng lặp.
+
+Sau migration, PostgreSQL yêu cầu `username` duy nhất và chấp nhận `email` rỗng (`NULL`). Người dùng xem tên đăng nhập trong Hồ sơ. Quản trị viên có thể tìm bằng email cũ trong danh sách người dùng để tra tên đã cấp.
+
 ## V3 đồng bộ cột catalog
 
 `V3__align_catalog_entity_columns.sql` bổ sung `brands.created_at`, `brands.updated_at`, `products.active` và `product_variants.active` theo các entity đã có. Migration chỉ thêm cột với default, giữ nguyên dữ liệu và checksum V1/V2. CI chạy Flyway và Hibernate `ddl-auto=validate` trên PostgreSQL 17 để phát hiện sai lệch schema/entity.

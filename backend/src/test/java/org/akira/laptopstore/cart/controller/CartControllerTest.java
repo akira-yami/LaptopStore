@@ -59,7 +59,7 @@ class CartControllerTest {
     @ParameterizedTest
     @ValueSource(longs = {42L, 84L})
     void cartOperationsUseTheAuthenticatedUser(Long userId) throws Exception {
-        CustomUserDetails principal = new CustomUserDetails(userId, "user" + userId + "@example.com",
+        CustomUserDetails principal = new CustomUserDetails(userId, "user" + userId, "user" + userId + "@example.com",
                 "unused", 0, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_USER")));
         CartResponse response = new CartResponse(10L, List.of(new CartItemResponse(
                 9L, 7L, "Laptop", "SKU-7", "Laptop (16GB)", 2,
@@ -115,7 +115,7 @@ class CartControllerTest {
 
     @Test
     void addAndUpdateCartRejectInvalidPayloadWith400BeforeCallingService() throws Exception {
-        CustomUserDetails principal = new CustomUserDetails(42L, "user42@example.com",
+        CustomUserDetails principal = new CustomUserDetails(42L, "user42", "user42@example.com",
                 "unused", 0, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_USER")));
 
         mockMvc.perform(post(CART_PATH + "/items")

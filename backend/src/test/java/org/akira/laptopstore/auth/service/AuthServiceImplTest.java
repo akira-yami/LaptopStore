@@ -51,7 +51,7 @@ class AuthServiceImplTest {
     void setUp() {
         activeUser = UserCredentialDto.builder()
                 .id(1L)
-                .email("user@laptopstore.com")
+                .username("customer")
                 .passwordHash("$2a$10$hashedPassword")
                 .status("ACTIVE")
                 .roles(Set.of("ROLE_USER"))
@@ -62,10 +62,10 @@ class AuthServiceImplTest {
     @DisplayName("login: Should successfully return accessToken and refreshToken when credentials valid")
     void login_withValidCredentials_shouldSucceed() {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@laptopstore.com");
+        request.setUsername("customer");
         request.setPassword("password123");
 
-        when(userCredentialService.findByEmail("user@laptopstore.com")).thenReturn(Optional.of(activeUser));
+        when(userCredentialService.findByUsername("customer")).thenReturn(Optional.of(activeUser));
         when(passwordEncoder.matches("password123", "$2a$10$hashedPassword")).thenReturn(true);
         when(jwtTokenProvider.generateAccessToken(any(CustomUserDetails.class))).thenReturn("mock-access-token");
         when(refreshTokenService.createRefreshToken(1L)).thenReturn("mock-refresh-token");
@@ -74,7 +74,8 @@ class AuthServiceImplTest {
 
         assertThat(result).isNotNull();
         assertThat(result.response().getAccessToken()).isEqualTo("mock-access-token");
-        assertThat(result.response().getEmail()).isEqualTo("user@laptopstore.com");
+        assertThat(result.response().getUsername()).isEqualTo("customer");
+        assertThat(result.response().getEmail()).isNull();
         assertThat(result.rawRefreshToken()).isEqualTo("mock-refresh-token");
         verify(jwtTokenProvider).generateAccessToken(any());
         verify(refreshTokenService).createRefreshToken(1L);
@@ -84,10 +85,10 @@ class AuthServiceImplTest {
     @DisplayName("login: Should throw 401 UNAUTHORIZED when user not found")
     void login_whenUserNotFound_shouldThrowUnauthorized() {
         LoginRequest request = new LoginRequest();
-        request.setEmail("notfound@laptopstore.com");
+        request.setUsername("notfound");
         request.setPassword("password123");
 
-        when(userCredentialService.findByEmail("notfound@laptopstore.com")).thenReturn(Optional.empty());
+        when(userCredentialService.findByUsername("notfound")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(BusinessException.class)
@@ -104,10 +105,10 @@ class AuthServiceImplTest {
     @DisplayName("login: Should throw 401 UNAUTHORIZED when password does not match")
     void login_whenPasswordMismatch_shouldThrowUnauthorized() {
         LoginRequest request = new LoginRequest();
-        request.setEmail("user@laptopstore.com");
+        request.setUsername("customer");
         request.setPassword("wrongpassword");
 
-        when(userCredentialService.findByEmail("user@laptopstore.com")).thenReturn(Optional.of(activeUser));
+        when(userCredentialService.findByUsername("customer")).thenReturn(Optional.of(activeUser));
         when(passwordEncoder.matches("wrongpassword", "$2a$10$hashedPassword")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.login(request))
@@ -125,15 +126,15 @@ class AuthServiceImplTest {
     void login_whenAccountInactive_shouldThrowForbidden() {
         UserCredentialDto inactiveUser = UserCredentialDto.builder()
                 .id(2L)
-                .email("banned@laptopstore.com")
+                .username("banned")
                 .status("SUSPENDED")
                 .build();
 
         LoginRequest request = new LoginRequest();
-        request.setEmail("banned@laptopstore.com");
+        request.setUsername("banned");
         request.setPassword("password123");
 
-        when(userCredentialService.findByEmail("banned@laptopstore.com")).thenReturn(Optional.of(inactiveUser));
+        when(userCredentialService.findByUsername("banned")).thenReturn(Optional.of(inactiveUser));
 
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(BusinessException.class)
@@ -148,14 +149,14 @@ class AuthServiceImplTest {
     @DisplayName("register: Should encode password, create user and return AuthResult")
     void register_withValidData_shouldSucceed() {
         RegisterRequest request = new RegisterRequest();
-        request.setEmail("new@laptopstore.com");
+        request.setUsername("NewUser");
         request.setPassword("rawPassword123");
         request.setFullName("Tran Van B");
         request.setPhone("0912345678");
 
         when(passwordEncoder.encode("rawPassword123")).thenReturn("$2a$10$newHashedPassword");
         when(userCredentialService.createUser(
-                eq("new@laptopstore.com"),
+                eq("NewUser"),
                 eq("$2a$10$newHashedPassword"),
                 eq("Tran Van B"),
                 eq("0912345678"),

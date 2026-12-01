@@ -60,10 +60,14 @@ const ProfileForm: React.FC = () => {
           <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="0901234567" />
         </label>
       </div>
-      <label className="field"><span>Email đăng nhập</span>
-        <input type="email" value={user?.email || ''} readOnly />
-        <small>Email được dùng để đăng nhập và nhận thông tin đơn hàng.</small>
+      <label className="field"><span>Tên đăng nhập</span>
+        <input value={user?.username || ''} readOnly />
       </label>
+      {user?.email && (
+        <label className="field"><span>Email</span>
+          <input type="email" value={user.email} readOnly />
+        </label>
+      )}
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu hồ sơ'}</button>
       </div>
