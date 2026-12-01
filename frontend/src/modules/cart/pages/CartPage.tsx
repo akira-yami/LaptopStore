@@ -1,7 +1,7 @@
 import { useCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, Badge, EmptyState, formatMoney, Icon, PageHeading, ProductImage, Spinner, useToast } from '@/components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { cartApi } from '../api/cartApi';
 import { CartItem } from '../types';
 
@@ -11,6 +11,8 @@ const isItemExceedingStock = (item: CartItem) =>
 
 export const CartPage = () => {
   const { cart, setCart, refresh } = useCart();
+  const [searchParams] = useSearchParams();
+  const prefillCoupon = searchParams.get('coupon')?.trim() || '';
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [pendingId, setPendingId] = useState<number | null>(null);
@@ -29,14 +31,14 @@ export const CartPage = () => {
       setSelectedIds([]);
       return;
     }
-    const existingIds = new Set(items.map((i) => i.cartItemId));
+    const selectableIdSet = new Set(items.filter((i) => !isItemUnavailable(i)).map((i) => i.cartItemId));
     const newlyAddedValidIds = items
       .filter((i) => !seenIdsRef.current.has(i.cartItemId) && !isItemUnavailable(i))
       .map((i) => i.cartItemId);
     items.forEach((i) => seenIdsRef.current.add(i.cartItemId));
 
     setSelectedIds((prev) => {
-      const kept = prev.filter((id) => existingIds.has(id));
+      const kept = prev.filter((id) => selectableIdSet.has(id));
       return [...kept, ...newlyAddedValidIds];
     });
   }, [items]);
@@ -94,9 +96,15 @@ export const CartPage = () => {
   const selectedTotalQty = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
   const selectedTotalAmount = selectedItems.reduce((sum, item) => sum + item.lineTotal, 0);
   const isPartialSelection = selectedItems.length > 0 && selectedItems.length < items.length;
-  const checkoutHref = isPartialSelection
-    ? `/checkout?items=${selectedItems.map((i) => i.cartItemId).join(',')}`
-    : '/checkout';
+  const checkoutParams = new URLSearchParams();
+  if (isPartialSelection) {
+    checkoutParams.set('items', selectedItems.map((i) => i.cartItemId).join(','));
+  }
+  if (prefillCoupon) {
+    checkoutParams.set('coupon', prefillCoupon);
+  }
+  const checkoutQuery = checkoutParams.toString();
+  const checkoutHref = checkoutQuery ? `/checkout?${checkoutQuery}` : '/checkout';
 
   return (
     <div className="ls-container section">
@@ -189,7 +197,7 @@ export const CartPage = () => {
             <div className="summary-line"><span className="muted">Tạm tính</span><strong>{formatMoney(selectedTotalAmount)}</strong></div>
             <div className="summary-line"><span className="muted">Vận chuyển</span><strong>Miễn phí</strong></div>
             <hr className="divider" />
-            <div className="summary-line total"><span>Tạm tính</span><strong>{formatMoney(selectedTotalAmount)}</strong></div>
+            <div className="summary-line total"><span>Tổng tạm tính</span><strong>{formatMoney(selectedTotalAmount)}</strong></div>
             <p className="small muted" style={{ marginBottom: 14 }}>Mã giảm giá được áp dụng ở bước thanh toán.</p>
             {selectedItems.length === 0 ? (
               <>

@@ -1,3 +1,4 @@
+import { useOptionalCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, Badge, EmptyState, Icon, PageHeading, Spinner } from '@/components/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -6,6 +7,8 @@ import { VnPayReturnResponse } from '../../types';
 
 export const VnPayReturnPage: React.FC = () => {
   const [searchParams] = useSearchParams();
+  const cartCtx = useOptionalCart();
+  const refreshCart = cartCtx?.refresh;
   const [result, setResult] = useState<VnPayReturnResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +34,10 @@ export const VnPayReturnPage: React.FC = () => {
 
     paymentApi.inspectVnpayReturn(queryParams)
       .then((res) => {
-        if (!cancelled) setResult(res);
+        if (!cancelled) {
+          setResult(res);
+          void refreshCart?.();
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -45,7 +51,7 @@ export const VnPayReturnPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [queryParams]);
+  }, [queryParams, refreshCart]);
 
   if (loading) {
     return (
@@ -117,9 +123,20 @@ export const VnPayReturnPage: React.FC = () => {
         </div>
 
         <div className="row wrap" style={{ gap: 12, marginTop: 8 }}>
-          <Link to="/orders" className="btn primary">
-            <Icon name="orders" /> Xem đơn hàng của tôi
-          </Link>
+          {result.orderId ? (
+            <>
+              <Link to={`/orders/${result.orderId}`} className="btn primary">
+                <Icon name="orders" /> Xem chi tiết đơn hàng
+              </Link>
+              <Link to="/orders" className="btn">
+                Tất cả đơn hàng
+              </Link>
+            </>
+          ) : (
+            <Link to="/orders" className="btn primary">
+              <Icon name="orders" /> Xem đơn hàng của tôi
+            </Link>
+          )}
           <Link to="/products" className="btn">
             Tiếp tục mua sắm
           </Link>

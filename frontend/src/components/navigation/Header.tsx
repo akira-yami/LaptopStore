@@ -133,6 +133,8 @@ export const Header: React.FC = () => {
                                     <Link to="/profile" role="menuitem"><Icon name="user" />Hồ sơ của tôi</Link>
                                     <Link to="/orders" role="menuitem"><Icon name="orders" />Đơn hàng</Link>
                                     <Link to="/me/addresses" role="menuitem"><Icon name="home" />Sổ địa chỉ</Link>
+                                    <Link to="/me/store-credit" role="menuitem"><Icon name="wallet" />StoreCredit</Link>
+                                    <Link to="/me/loyalty" role="menuitem"><Icon name="tag" />Loyalty &amp; Coupon</Link>
                                     {isStaff && (
                                         <Link to={isAdmin ? ADMIN_HOME : STAFF_HOME} role="menuitem">
                                             <Icon name="grid" />{isAdmin ? 'Không gian quản trị' : 'Không gian nhân viên'}

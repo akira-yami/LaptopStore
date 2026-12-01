@@ -73,5 +73,6 @@ export interface VnPayReturnResponse {
   responseCode: string | null;
   transactionStatus: string | null;
   transactionNo: string | null;
+  orderId?: number | null;
   message: string;
 }

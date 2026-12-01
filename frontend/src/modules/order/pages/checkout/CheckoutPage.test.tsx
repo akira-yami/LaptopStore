@@ -38,6 +38,7 @@ vi.mock('@/modules/cart/api/cartApi', () => ({
 vi.mock('@/modules/user/api/userApi', () => ({
   userApi: {
     getAddresses: vi.fn(),
+    getAvailableCoupons: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -61,6 +62,8 @@ vi.mock('@/modules/payment/api/storeCreditApi', () => ({
 
 describe('CheckoutPage', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(userApi.getAvailableCoupons).mockResolvedValue([]);
     vi.mocked(storeCreditApi.getWallet).mockResolvedValue({ balance: 0, entries: [] });
     vi.mocked(cartApi.get).mockResolvedValue({
       id: 1,
@@ -426,5 +429,126 @@ describe('CheckoutPage', () => {
         expect.any(String)
       );
     });
+  });
+
+  it('tự động chuyển phương thức về COD khi gỡ coupon khiến StoreCredit không còn đủ số dư', async () => {
+    const user = userEvent.setup();
+    vi.mocked(storeCreditApi.getWallet).mockResolvedValue({ balance: 18000000, entries: [] });
+    vi.mocked(orderApi.previewCheckout).mockResolvedValue({
+      addressId: 15,
+      recipientName: 'Phan Anh Khang',
+      recipientPhone: '0901234567',
+      shippingAddress: '123 Nguyen Trai, P2, Q5, TP.HCM',
+      paymentMethod: 'COD',
+      subtotal: 20000000,
+      discountAmount: 3000000,
+      shippingFee: 0,
+      totalAmount: 17000000,
+      totalItems: 1,
+      couponCode: 'GIAM3TR',
+      items: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <CheckoutPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    const couponInput = await screen.findByPlaceholderText('Nhập mã giảm giá');
+    await user.type(couponInput, 'giam3tr');
+    await user.click(screen.getByRole('button', { name: 'Áp dụng' }));
+
+    const storeCreditRadio = await screen.findByRole('radio', { name: /StoreCredit/i });
+    await waitFor(() => expect(storeCreditRadio).not.toBeDisabled());
+    await user.click(storeCreditRadio);
+    expect(storeCreditRadio).toBeChecked();
+
+    await user.clear(couponInput);
+
+    await waitFor(() => {
+      expect(storeCreditRadio).toBeDisabled();
+      expect(screen.getByRole('radio', { name: /Thanh toán khi nhận hàng/i })).toBeChecked();
+    });
+    expect(screen.getByRole('button', { name: /Đặt hàng/i })).not.toBeDisabled();
+  });
+
+  it('hiển thị các mã giảm giá khả dụng để chọn nhanh tại Checkout', async () => {
+    const user = userEvent.setup();
+    vi.mocked(userApi.getAvailableCoupons).mockResolvedValue([
+      {
+        id: 1,
+        code: 'LOYALTY500',
+        discountType: 'FIXED',
+        discountValue: 500000,
+        personal: true,
+      },
+    ]);
+    vi.mocked(orderApi.previewCheckout).mockResolvedValue({
+      addressId: 15,
+      recipientName: 'Phan Anh Khang',
+      recipientPhone: '0901234567',
+      shippingAddress: '123 Nguyen Trai, P2, Q5, TP.HCM',
+      paymentMethod: 'COD',
+      subtotal: 20000000,
+      discountAmount: 500000,
+      shippingFee: 0,
+      totalAmount: 19500000,
+      totalItems: 1,
+      couponCode: 'LOYALTY500',
+      items: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <CheckoutPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    const chip = await screen.findByRole('button', { name: /LOYALTY500/i });
+    await user.click(chip);
+
+    await waitFor(() => {
+      expect(orderApi.previewCheckout).toHaveBeenCalledWith(
+        expect.objectContaining({ couponCode: 'LOYALTY500' })
+      );
+    });
+  });
+
+  it('cảnh báo và khóa nút Đặt hàng khi giỏ hàng có sản phẩm hết hàng/vượt tồn kho', async () => {
+    vi.mocked(cartApi.get).mockResolvedValue({
+      id: 1,
+      totalItems: 2,
+      totalAmount: 40000000,
+      items: [
+        {
+          cartItemId: 11,
+          variantId: 7,
+          productName: 'MacBook Air M3',
+          sku: 'MBA-M3',
+          variantName: '16GB / 512GB',
+          quantity: 2,
+          availableStock: 1,
+          sellable: true,
+          unitPrice: 20000000,
+          lineTotal: 40000000,
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <CheckoutPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    expect(await screen.findByText(/Vượt tồn kho \(còn 1\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Đặt hàng/i })).toBeDisabled();
   });
 });

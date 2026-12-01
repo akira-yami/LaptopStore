@@ -26,6 +26,7 @@ const ProductDetailPage: React.FC = () => {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState<'add' | 'buy' | null>(null);
+    const [quantity, setQuantity] = useState(1);
     const [summary, setSummary] = useState<ReviewSummary | null>(null);
     const [reviews, setReviews] = useState<Review[]>([]);
 
@@ -40,13 +41,14 @@ const ProductDetailPage: React.FC = () => {
         setLoading(true);
         setError(null);
         setImageIndex(0);
+        setQuantity(1);
         catalogApi.getProductById(id)
             .then((data) => {
                 if (cancelled) return;
                 setProduct(data);
-                const variants = data.variants ?? [];
+                const variants = (data.variants ?? []).filter((v) => v.active !== false);
                 const deepLinked = Number.isSafeInteger(requestedVariantId) && requestedVariantId > 0
-                    ? variants.find((v) => v.id === requestedVariantId && v.active !== false)
+                    ? variants.find((v) => v.id === requestedVariantId)
                     : undefined;
                 setSelectedVariant(deepLinked ?? variants.find(isSellableVariant) ?? variants[0] ?? null);
             })
@@ -63,11 +65,16 @@ const ProductDetailPage: React.FC = () => {
         (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || (a.id ?? 0) - (b.id ?? 0),
     ), [product]);
     const currentImage = images[imageIndex]?.imageUrl ?? null;
-    const variants = product?.variants ?? [];
-    const canBuy = !!selectedVariant && isSellableVariant(selectedVariant);
+    const variants = (product?.variants ?? []).filter((v) => v.active !== false);
+    const isProductActive = !product?.status || product.status.toUpperCase() === 'ACTIVE';
+    const canBuy = isProductActive && !!selectedVariant && isSellableVariant(selectedVariant);
+
+    useEffect(() => {
+        setQuantity(1);
+    }, [selectedVariant?.id]);
 
     const addToCart = async (mode: 'add' | 'buy') => {
-        if (!product || !selectedVariant) return;
+        if (!product || !selectedVariant || !canBuy) return;
         if (!isAuthenticated) {
             toast('Đăng nhập để thêm sản phẩm vào giỏ hàng.');
             navigate('/login', { state: { from: location } });
@@ -75,11 +82,12 @@ const ProductDetailPage: React.FC = () => {
         }
         try {
             setBusy(mode);
-            await addItem(selectedVariant.id, 1);
+            const updatedCart = await addItem(selectedVariant.id, quantity);
             if (mode === 'buy') {
-                navigate('/checkout');
+                const targetItem = updatedCart.items.find((i) => i.variantId === selectedVariant.id);
+                navigate(targetItem ? `/checkout?items=${targetItem.cartItemId}` : '/checkout');
             } else {
-                toast(`Đã thêm ${product.name} vào giỏ hàng.`, { action: { label: 'Xem giỏ', to: '/cart' } });
+                toast(`Đã thêm ${quantity} × ${product.name} vào giỏ hàng.`, { action: { label: 'Xem giỏ', to: '/cart' } });
             }
         } catch (err) {
             toast(apiErrorMessage(err, 'Không thể thêm vào giỏ. Sản phẩm có thể đã hết hàng.'), { tone: 'error' });
@@ -152,7 +160,6 @@ const ProductDetailPage: React.FC = () => {
                     <div className="row wrap muted small" style={{ marginTop: 22, gap: 24 }}>
                         <span className="row gap8"><Icon name="shield" /> Bảo hành chính hãng</span>
                         <span className="row gap8"><Icon name="truck" /> Giao hàng miễn phí</span>
-                        <span className="row gap8"><Icon name="refresh" /> Đổi trả trong 7 ngày</span>
                     </div>
                 </div>
 
@@ -195,6 +202,31 @@ const ProductDetailPage: React.FC = () => {
                         <div className="notice" style={{ margin: '18px 0' }}>
                             <Icon name="alert" />
                             <div><strong>Sản phẩm đang cập nhật cấu hình</strong><p>Liên hệ hotline <a href={`tel:${env.supportPhone}`}>{env.supportPhone}</a> để được tư vấn.</p></div>
+                        </div>
+                    )}
+
+                    {canBuy && (
+                        <div className="row" style={{ marginTop: 14, gap: 12, alignItems: 'center' }}>
+                            <strong className="small">Số lượng</strong>
+                            <div className="quantity">
+                                <button
+                                    type="button"
+                                    aria-label="Giảm số lượng"
+                                    disabled={busy !== null || quantity <= 1}
+                                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                                >
+                                    −
+                                </button>
+                                <span aria-live="polite">{quantity}</span>
+                                <button
+                                    type="button"
+                                    aria-label="Tăng số lượng"
+                                    disabled={busy !== null || quantity >= selectedVariant!.quantity}
+                                    onClick={() => setQuantity((q) => Math.min(selectedVariant!.quantity, q + 1))}
+                                >
+                                    +
+                                </button>
+                            </div>
                         </div>
                     )}
 

@@ -201,7 +201,7 @@ export const LoyaltyPage: React.FC = () => {
                       >
                         Sao chép mã
                       </button>
-                      <Link to="/cart" className="btn sm primary">
+                      <Link to={`/cart?coupon=${encodeURIComponent(coupon.code)}`} className="btn sm primary">
                         Dùng ngay
                       </Link>
                     </div>

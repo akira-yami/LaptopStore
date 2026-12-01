@@ -4,7 +4,7 @@ import { isValidVietnamPhone, normalizeVietnamPhone, VIETNAM_PHONE_ERROR } from 
 import { cartApi } from '@/modules/cart/api/cartApi';
 import { Cart } from '@/modules/cart/types';
 import { userApi } from '@/modules/user/api/userApi';
-import { Address } from '@/modules/user/types';
+import { Address, AvailableCoupon } from '@/modules/user/types';
 import { paymentApi } from '@/modules/payment/api/paymentApi';
 import { storeCreditApi } from '@/modules/payment/api/storeCreditApi';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -47,7 +47,8 @@ export const CheckoutPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<CheckoutPaymentMethod>('COD');
   const [storeCreditBalance, setStoreCreditBalance] = useState<number | null>(null);
   const [storeCreditLoading, setStoreCreditLoading] = useState(true);
-  const [couponCode, setCouponCode] = useState<string>('');
+  const [couponCode, setCouponCode] = useState<string>(() => (searchParams.get('coupon') ?? '').trim().toUpperCase());
+  const [availableCoupons, setAvailableCoupons] = useState<AvailableCoupon[]>([]);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [note, setNote] = useState<string>('');
 
@@ -71,6 +72,7 @@ export const CheckoutPage: React.FC = () => {
     shippingAddress,
     paymentMethod,
     appliedCouponCode,
+    note,
     selectedCartItemIds,
   ]);
 
@@ -78,12 +80,14 @@ export const CheckoutPage: React.FC = () => {
     try {
       setLoading(true);
       setError(null);
-      const [cartData, addressList] = await Promise.all([
+      const [cartData, addressList, couponList] = await Promise.all([
         cartApi.get(),
         userApi.getAddresses().catch(() => [] as Address[]),
+        (userApi.getAvailableCoupons ? userApi.getAvailableCoupons() : Promise.resolve([])).catch(() => [] as AvailableCoupon[]),
       ]);
       setCart(cartData);
       setAddresses(addressList);
+      setAvailableCoupons(couponList);
 
       if (addressList.length > 0) {
         const defaultAddress = addressList.find((addr) => addr.isDefault) ?? addressList[0];
@@ -120,7 +124,12 @@ export const CheckoutPage: React.FC = () => {
     shippingAddress: useSavedAddress ? undefined : shippingAddress.trim(),
   });
 
-  const handlePreviewCoupon = async () => {
+  const handlePreviewCoupon = async (overrideCode?: string) => {
+    const codeToApply = (overrideCode ?? couponCode).trim().toUpperCase();
+    if (!codeToApply) {
+      setError('Vui lòng nhập mã giảm giá trước khi áp dụng.');
+      return;
+    }
     try {
       setPreviewLoading(true);
       setError(null);
@@ -128,11 +137,12 @@ export const CheckoutPage: React.FC = () => {
       const result = await orderApi.previewCheckout({
         ...addressPayload(),
         paymentMethod,
-        couponCode: couponCode.trim() || undefined,
+        couponCode: codeToApply,
         cartItemIds: selectedCartItemIds ?? undefined,
       });
+      setCouponCode(codeToApply);
       setPreview(result);
-      setAppliedCouponCode(result.couponCode ?? null);
+      setAppliedCouponCode(result.couponCode ?? codeToApply);
       setIdempotencyKey(createIdempotencyKey());
       setCouponMessage(result.couponCode
         ? `Đã áp dụng mã ${result.couponCode}: giảm ${formatMoney(result.discountAmount)}`
@@ -163,10 +173,25 @@ export const CheckoutPage: React.FC = () => {
     return cart.items.filter((item) => set.has(item.cartItemId));
   }, [cart, selectedCartItemIds]);
 
+  const hasCheckoutStockIssue = useMemo(
+    () =>
+      checkoutItems.some(
+        (item) =>
+          item.sellable === false ||
+          item.availableStock === 0 ||
+          (item.availableStock != null && item.quantity > item.availableStock)
+      ),
+    [checkoutItems]
+  );
+
   const handleSubmitOrder = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!cart || checkoutItems.length === 0) {
       setError('Giỏ hàng đang trống, không thể tạo đơn hàng.');
+      return;
+    }
+    if (hasCheckoutStockIssue) {
+      setError('Có sản phẩm đã ngừng bán hoặc vượt quá tồn kho. Vui lòng quay lại giỏ hàng để điều chỉnh.');
       return;
     }
 
@@ -249,6 +274,12 @@ export const CheckoutPage: React.FC = () => {
   const shippingFee = preview ? preview.shippingFee : 0;
   const totalAmount = preview ? preview.totalAmount : Math.max(0, subtotal - discountAmount + shippingFee);
   const canPayWithStoreCredit = storeCreditBalance !== null && storeCreditBalance >= totalAmount;
+
+  useEffect(() => {
+    if (paymentMethod === 'STORE_CREDIT' && !storeCreditLoading && !canPayWithStoreCredit) {
+      setPaymentMethod('COD');
+    }
+  }, [paymentMethod, storeCreditLoading, canPayWithStoreCredit]);
 
   if (loading) {
     return <div className="ls-container section"><Spinner label="Đang tải thông tin thanh toán" /></div>;
@@ -347,16 +378,22 @@ export const CheckoutPage: React.FC = () => {
 
           <section className="panel">
             <div className="step-title"><span>03</span><h3>Kiểm tra sản phẩm</h3></div>
-            {checkoutItems.map((item) => (
+            {checkoutItems.map((item) => {
+              const unavailable = item.sellable === false || item.availableStock === 0;
+              const exceeds = !unavailable && item.availableStock != null && item.quantity > item.availableStock;
+              return (
                 <div className="order-line" key={item.cartItemId}>
                   <ProductImage src={item.thumbnailImage} alt={item.productName} hint={item.productName} />
                   <div style={{ minWidth: 0 }}>
                     <strong>{item.productName}</strong>
                     <p className="small muted">{item.variantName} · SL {item.quantity} × {formatMoney(item.unitPrice)}</p>
+                    {unavailable && <Badge tone="red">Ngừng bán / Hết hàng</Badge>}
+                    {exceeds && <Badge tone="orange">Vượt tồn kho (còn {item.availableStock})</Badge>}
                   </div>
                   <strong className="push">{formatMoney(item.lineTotal)}</strong>
                 </div>
-            ))}
+              );
+            })}
             <label className="field" style={{ marginTop: 16 }}>
               <span>Ghi chú giao hàng (tùy chọn)</span>
               <textarea maxLength={500} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ví dụ: Giao giờ hành chính" style={{ minHeight: 70 }} />
@@ -380,6 +417,27 @@ export const CheckoutPage: React.FC = () => {
             {couponCode.trim() && !appliedCouponCode && (
               <p className="small muted" style={{ marginTop: 8 }}>Bấm “Áp dụng” để kiểm tra và trừ mã giảm giá trước khi đặt hàng.</p>
             )}
+            {availableCoupons.length > 0 && (
+              <div className="stack" style={{ gap: 6, marginTop: 10 }}>
+                <small className="muted">Mã giảm giá khả dụng của bạn:</small>
+                <div className="row wrap gap8">
+                  {availableCoupons.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      className={`chip ${appliedCouponCode === c.code ? 'active' : ''}`}
+                      disabled={previewLoading}
+                      onClick={() => {
+                        setCouponCode(c.code);
+                        void handlePreviewCoupon(c.code);
+                      }}
+                    >
+                      {c.code}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="summary-line"><span className="muted">Tạm tính</span><strong>{formatMoney(subtotal)}</strong></div>
             <div className="summary-line"><span className="muted">Giảm giá</span><strong style={{ color: 'var(--green)' }}>−{formatMoney(discountAmount)}</strong></div>
             <div className="summary-line"><span className="muted">Vận chuyển</span><strong>{shippingFee ? formatMoney(shippingFee) : 'Miễn phí'}</strong></div>
@@ -387,8 +445,14 @@ export const CheckoutPage: React.FC = () => {
             <div className="summary-line total"><span>Tổng cộng</span><strong>{formatMoney(totalAmount)}</strong></div>
             <p className="small muted">Đã bao gồm thuế VAT.</p>
           </aside>
+          {hasCheckoutStockIssue && (
+            <div className="notice red" role="alert">
+              <Icon name="alert" />
+              <div className="small">Giỏ hàng có sản phẩm hết hàng hoặc vượt tồn kho. Vui lòng quay lại giỏ để điều chỉnh.</div>
+            </div>
+          )}
           <button type="submit" className="btn primary full"
-            disabled={submitting || (paymentMethod === 'STORE_CREDIT' && !canPayWithStoreCredit)} style={{ minHeight: 50 }}>
+            disabled={submitting || hasCheckoutStockIssue || (paymentMethod === 'STORE_CREDIT' && !canPayWithStoreCredit)} style={{ minHeight: 50 }}>
             {submitting ? 'Đang tạo đơn hàng...' : <>Đặt hàng <Icon name="arrow-right" /></>}
           </button>
           <Link to="/cart" className="text-btn small" style={{ justifyContent: 'center' }}><Icon name="arrow-left" /> Quay lại giỏ hàng</Link>

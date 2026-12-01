@@ -6,7 +6,7 @@ import ProductCard, { ProductCardSkeleton } from '../../components/ProductCard';
 import { Brand, Category, ProductSearchCriteria, ProductSummaryResponse } from '../../types/catalog';
 
 const PAGE_SIZE = 12;
-const RAM_OPTIONS = ['8GB', '16GB', '32GB'];
+const RAM_OPTIONS = ['8GB', '16GB', '24GB', '32GB', '36GB', '48GB', '64GB'];
 const PRICE_OPTIONS: { value: string; label: string; min?: number; max?: number }[] = [
   { value: '', label: 'Tất cả mức giá' },
   { value: 'u15', label: 'Dưới 15 triệu', max: 15_000_000 },

@@ -142,7 +142,7 @@ export const SmartFitPage: React.FC = () => {
           </h1>
           <p>
             Chọn ngân sách và mục đích sử dụng. SmartFit đối chiếu cấu hình đang bán và còn hàng để chấm điểm,
-            so sánh trực tiếp 2–3 cấu hình và chuyển ngữ cảnh sang trợ lý Gemini.
+            so sánh trực tiếp 2–3 cấu hình và chuyển ngữ cảnh sang trợ lý AI LaptopStore.
           </p>
         </div>
         <div className="smartfit-hero-note">
@@ -222,7 +222,7 @@ export const SmartFitPage: React.FC = () => {
                   onChange={(e) => update('minRamGb', e.target.value)}
                 >
                   <option value="">Không yêu cầu</option>
-                  {[8, 16, 32, 64].map((size) => (
+                  {[8, 16, 24, 32, 48, 64].map((size) => (
                     <option key={size} value={size}>
                       {size} GB
                     </option>

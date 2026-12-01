@@ -7,7 +7,13 @@ import type { RefundRequest } from '../../types';
 const IMAGE_LIMIT = 3;
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
-export const OrderRefundSection = ({ orderId }: { orderId: number }) => {
+export const OrderRefundSection = ({
+  orderId,
+  allowNewRequest = true,
+}: {
+  orderId: number;
+  allowNewRequest?: boolean;
+}) => {
   const toast = useToast();
   const [request, setRequest] = useState<RefundRequest | null>(null);
   const [loading, setLoading] = useState(true);
@@ -67,7 +73,7 @@ export const OrderRefundSection = ({ orderId }: { orderId: number }) => {
     <section className="panel">
       <div className="row between wrap">
         <h3>Hoàn tiền</h3>
-        {!loading && !loadError && (!request || request.status === 'REJECTED') && (
+        {!loading && !loadError && allowNewRequest && (!request || request.status === 'REJECTED') && (
           <button type="button" className="btn sm" onClick={() => setOpen(true)}>
             {request ? 'Gửi yêu cầu mới' : 'Yêu cầu hoàn tiền'}
           </button>

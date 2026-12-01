@@ -267,7 +267,13 @@ export const OrderDetailPage = () => {
             <div className="summary-line total"><span>Tổng cộng</span><strong>{formatMoney(order.totalAmount)}</strong></div>
           </section>
         </div>
-        {payment?.status === 'PAID' && payment.orderId === order.id && <OrderRefundSection key={order.id} orderId={order.id} />}
+        {payment?.status === 'PAID' && payment.orderId === order.id && (
+          <OrderRefundSection
+            key={order.id}
+            orderId={order.id}
+            allowNewRequest={!['RETURNED', 'CANCELLED'].includes(order.status)}
+          />
+        )}
       </div>
 
       <Modal
