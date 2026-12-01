@@ -193,4 +193,84 @@ class LoyaltyServiceImplTest {
         assertEquals(1, overview.getAvailableCoupons().size());
         assertEquals("LYL50-ABC123", overview.getAvailableCoupons().getFirst().getCode());
     }
+
+    @Test
+    void reversePointsForReturnedOrderDeductsEarnedPointsAndRecordsTransaction() {
+        LoyaltyTransaction earnTx = LoyaltyTransaction.builder()
+                .id(10L)
+                .userId(42L)
+                .type(LoyaltyTransactionType.EARN_ORDER)
+                .pointsDelta(250)
+                .balanceAfter(250)
+                .operationKey("EARN_ORDER_501")
+                .build();
+        LoyaltyAccount account = LoyaltyAccount.builder()
+                .id(1L).userId(42L).pointsBalance(300).totalEarned(400).totalRedeemed(100).build();
+
+        when(transactions.existsByOperationKey("REVERSE_ORDER_501")).thenReturn(false);
+        when(transactions.findByOperationKey("EARN_ORDER_501")).thenReturn(Optional.of(earnTx));
+        when(accounts.findByUserIdForUpdate(42L)).thenReturn(Optional.of(account));
+        when(accounts.save(any(LoyaltyAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactions.save(any(LoyaltyTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.reversePointsForReturnedOrder(42L, 501L, "ORD-501");
+
+        assertEquals(50, account.getPointsBalance());
+        assertEquals(150, account.getTotalEarned());
+        verify(accounts).save(account);
+
+        ArgumentCaptor<LoyaltyTransaction> txCaptor = ArgumentCaptor.forClass(LoyaltyTransaction.class);
+        verify(transactions).save(txCaptor.capture());
+        assertEquals(42L, txCaptor.getValue().getUserId());
+        assertEquals(LoyaltyTransactionType.REVERSE_ORDER, txCaptor.getValue().getType());
+        assertEquals(-250, txCaptor.getValue().getPointsDelta());
+        assertEquals(50, txCaptor.getValue().getBalanceAfter());
+        assertEquals("ORDER", txCaptor.getValue().getReferenceType());
+        assertEquals("ORD-501", txCaptor.getValue().getReferenceId());
+        assertEquals("REVERSE_ORDER_501", txCaptor.getValue().getOperationKey());
+    }
+
+    @Test
+    void reversePointsForReturnedOrderClampsAtZeroWhenPointsAlreadyRedeemed() {
+        LoyaltyTransaction earnTx = LoyaltyTransaction.builder()
+                .id(11L)
+                .userId(42L)
+                .type(LoyaltyTransactionType.EARN_ORDER)
+                .pointsDelta(200)
+                .balanceAfter(200)
+                .operationKey("EARN_ORDER_502")
+                .build();
+        LoyaltyAccount account = LoyaltyAccount.builder()
+                .id(1L).userId(42L).pointsBalance(60).totalEarned(200).totalRedeemed(140).build();
+
+        when(transactions.existsByOperationKey("REVERSE_ORDER_502")).thenReturn(false);
+        when(transactions.findByOperationKey("EARN_ORDER_502")).thenReturn(Optional.of(earnTx));
+        when(accounts.findByUserIdForUpdate(42L)).thenReturn(Optional.of(account));
+        when(accounts.save(any(LoyaltyAccount.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(transactions.save(any(LoyaltyTransaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        service.reversePointsForReturnedOrder(42L, 502L, "ORD-502");
+
+        assertEquals(0, account.getPointsBalance());
+        assertEquals(140, account.getTotalEarned());
+
+        ArgumentCaptor<LoyaltyTransaction> txCaptor = ArgumentCaptor.forClass(LoyaltyTransaction.class);
+        verify(transactions).save(txCaptor.capture());
+        assertEquals(-60, txCaptor.getValue().getPointsDelta());
+        assertEquals(0, txCaptor.getValue().getBalanceAfter());
+    }
+
+    @Test
+    void reversePointsForReturnedOrderIsIdempotentAndSkipsWhenMissingEarnTx() {
+        when(transactions.existsByOperationKey("REVERSE_ORDER_501")).thenReturn(true);
+        service.reversePointsForReturnedOrder(42L, 501L, "ORD-501");
+        verify(accounts, never()).findByUserIdForUpdate(any());
+        verify(transactions, never()).save(any());
+
+        when(transactions.existsByOperationKey("REVERSE_ORDER_503")).thenReturn(false);
+        when(transactions.findByOperationKey("EARN_ORDER_503")).thenReturn(Optional.empty());
+        service.reversePointsForReturnedOrder(42L, 503L, "ORD-503");
+        verify(accounts, never()).save(any());
+        verify(transactions, never()).save(any());
+    }
 }

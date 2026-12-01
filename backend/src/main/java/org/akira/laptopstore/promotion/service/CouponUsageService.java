@@ -25,11 +25,4 @@ public interface CouponUsageService {
      * Lấy lịch sử sử dụng coupon của một user.
      */
     List<CouponUsageResponse> getByUserId(Long userId);
-
-    /**
-     * Giải phóng một lượt sử dụng coupon.
-     * Chuyển trạng thái CouponUsage sang RELEASED.
-     * Nếu đã RELEASED thì không xử lý lại.
-     */
-    void releaseUsage(Long id);
 }

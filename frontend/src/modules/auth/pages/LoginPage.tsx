@@ -1,7 +1,7 @@
 import { useAuth } from '@/app/providers/AuthProvider';
 import { getLoginDestination, type ReturnLocation } from '@/app/router/workspacePaths';
-import { apiErrorMessage, useToast } from '@/components/ui';
-import React, { useMemo, useState } from 'react';
+import { apiErrorMessage, Icon, useToast } from '@/components/ui';
+import React, { useId, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { authApi } from '../api/authApi';
 import { AuthLayout } from '../components/AuthLayout';
@@ -15,12 +15,41 @@ const GoogleIcon: React.FC = () => (
   </svg>
 );
 
+const EyeIcon: React.FC<{ visible: boolean }> = ({ visible }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    style={{ width: 18, height: 18 }}
+  >
+    {visible ? (
+      <>
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94" />
+        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.8 21.8 0 0 1-2.16 3.19" />
+        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+        <path d="m1 1 22 22" />
+      </>
+    ) : (
+      <>
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12Z" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    )}
+  </svg>
+);
+
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const toast = useToast();
   const { login, user, isLoading } = useAuth();
+  const usernameId = useId();
+  const passwordId = useId();
 
   const [username, setUsername] = useState<string>('');
   const [password, setPassword] = useState<string>('');
@@ -43,6 +72,8 @@ export const LoginPage: React.FC = () => {
   if (!isLoading && user && !loading) {
     return <Navigate to={getLoginDestination(user.roles, from)} replace />;
   }
+
+  const busy = loading || oauthRedirecting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -77,36 +108,78 @@ export const LoginPage: React.FC = () => {
       title="Chào mừng trở lại"
       subtitle="Đăng nhập để tiếp tục hành trình của bạn."
       error={error || oauthError}
-      footer={<>Chưa có tài khoản? <Link to="/register" state={location.state} className="text-btn">Đăng ký</Link></>}
+      footer={
+        <>
+          Chưa có tài khoản?{' '}
+          <Link to="/register" state={location.state} className="text-btn">
+            Đăng ký
+          </Link>
+        </>
+      }
     >
       <form onSubmit={handleSubmit} noValidate>
-        <label className="field">
-          <span>Tên đăng nhập</span>
-          <input name="username" required maxLength={40} autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="nguyenvana" value={username} onChange={(e) => setUsername(e.target.value)} disabled={loading || oauthRedirecting} />
-        </label>
-        <label className="field">
-          <span className="row between">Mật khẩu
-            <button type="button" className="text-btn small" onClick={() => setShowPassword((v) => !v)}>{showPassword ? 'Ẩn' : 'Hiện'}</button>
-          </span>
-          <input type={showPassword ? 'text' : 'password'} required autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} disabled={loading || oauthRedirecting} />
-        </label>
-        <button type="submit" className="btn primary full" disabled={loading || oauthRedirecting} style={{ minHeight: 48 }}>
+        <div className="field">
+          <label htmlFor={usernameId}>Tên đăng nhập</label>
+          <div className="auth-input-wrap">
+            <Icon name="user" className="auth-input-icon" />
+            <input
+              id={usernameId}
+              name="username"
+              required
+              maxLength={40}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="nguyenvana"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              disabled={busy}
+            />
+          </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor={passwordId}>Mật khẩu</label>
+          <div className="auth-input-wrap">
+            <Icon name="lock" className="auth-input-icon" />
+            <input
+              id={passwordId}
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+            />
+            <button
+              type="button"
+              className="auth-pw-toggle"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+              disabled={busy}
+            >
+              <EyeIcon visible={showPassword} />
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" className="btn primary full auth-submit-btn" disabled={busy}>
           {loading ? 'Đang xác thực...' : 'Đăng nhập'}
         </button>
       </form>
 
-      <div className="row" style={{ margin: '18px 0', color: 'var(--muted)', fontSize: 12 }} aria-hidden="true">
-        <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
+      <div className="auth-divider" aria-hidden="true">
+        <span />
         <span>Hoặc</span>
-        <span style={{ flex: 1, height: 1, background: 'var(--line)' }} />
+        <span />
       </div>
 
       <button
         type="button"
-        className="btn full"
+        className="btn full auth-google-btn"
         onClick={handleGoogleLogin}
-        disabled={loading || oauthRedirecting}
-        style={{ minHeight: 46 }}
+        disabled={busy}
       >
         <GoogleIcon />
         <span>{oauthRedirecting ? 'Đang chuyển tới Google...' : 'Đăng nhập bằng Google'}</span>

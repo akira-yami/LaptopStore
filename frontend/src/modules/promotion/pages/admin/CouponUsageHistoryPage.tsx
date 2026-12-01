@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { apiErrorMessage, useToast } from '@/components/ui';
+import { apiErrorMessage } from '@/components/ui';
 import { couponApi } from '../../api/couponApi';
 import { Coupon, CouponUsage, CouponUsageStatus } from '../../types';
 import {
@@ -29,7 +29,6 @@ const statusOptions = [
 
 const CouponUsageHistoryPage: React.FC = () => {
     const navigate = useNavigate();
-    const toast = useToast();
     const { id } = useParams<{ id: string }>();
     const couponId = Number(id);
 
@@ -37,7 +36,6 @@ const CouponUsageHistoryPage: React.FC = () => {
     const [usages, setUsages] = useState<CouponUsage[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [releasingId, setReleasingId] = useState<number | null>(null);
 
     const [keyword, setKeyword] = useState('');
     const [range, setRange] = useState<DateRange>('PERIOD');
@@ -68,20 +66,6 @@ const CouponUsageHistoryPage: React.FC = () => {
     useEffect(() => {
         void loadData();
     }, [loadData]);
-
-    const handleRelease = async (usage: CouponUsage) => {
-        if (!window.confirm(`Hoàn lượt sử dụng mã ${usage.couponCode} cho đơn #${usage.orderId}?`)) return;
-        try {
-            setReleasingId(usage.id);
-            await couponApi.releaseUsage(usage.id);
-            toast(`Đã hoàn lượt sử dụng cho đơn #${usage.orderId}.`);
-            await loadData();
-        } catch (err) {
-            toast(apiErrorMessage(err, 'Không thể hoàn lượt sử dụng mã giảm giá.'), { tone: 'error' });
-        } finally {
-            setReleasingId(null);
-        }
-    };
 
     const stats = useMemo(() => {
         const applied = usages.filter(u => u.status === 'ACTIVE');
@@ -194,7 +178,7 @@ const CouponUsageHistoryPage: React.FC = () => {
             </div>
 
             <DataTable
-                headers={['Đơn hàng', 'Khách hàng', 'Mức giảm', 'Ngày sử dụng', 'Trạng thái', 'Thao tác']}
+                headers={['Đơn hàng', 'Khách hàng', 'Mức giảm', 'Ngày sử dụng', 'Trạng thái']}
                 isEmpty={paged.length === 0}
                 emptyText="Chưa có lượt sử dụng nào phù hợp."
             >
@@ -206,20 +190,6 @@ const CouponUsageHistoryPage: React.FC = () => {
                         <td className="px-4 py-6 text-gray-800 whitespace-nowrap">{formatDateTime(u.createdAt)}</td>
                         <td className="px-4 py-6">
                             <UsageStatusBadge status={u.status} />
-                        </td>
-                        <td className="px-4 py-6 whitespace-nowrap">
-                            {u.status === 'ACTIVE' ? (
-                                <button
-                                    type="button"
-                                    disabled={releasingId === u.id}
-                                    onClick={() => void handleRelease(u)}
-                                    className="text-sm font-medium text-[#C2410C] hover:underline disabled:opacity-50"
-                                >
-                                    {releasingId === u.id ? 'Đang hoàn...' : 'Hoàn lượt'}
-                                </button>
-                            ) : (
-                                <span className="text-xs text-gray-400">—</span>
-                            )}
                         </td>
                     </tr>
                 ))}

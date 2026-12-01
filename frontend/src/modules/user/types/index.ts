@@ -57,7 +57,7 @@ export interface CreateAddressRequest {
 export type UpdateAddressRequest = CreateAddressRequest;
 
 export type LoyaltyDiscountType = 'PERCENT' | 'FIXED';
-export type LoyaltyTransactionType = 'EARN_ORDER' | 'REDEEM_COUPON';
+export type LoyaltyTransactionType = 'EARN_ORDER' | 'REDEEM_COUPON' | 'REVERSE_ORDER';
 
 export interface AvailableCoupon {
   id: number;

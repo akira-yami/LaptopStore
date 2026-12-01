@@ -32,9 +32,9 @@ public interface InventoryService {
     // Hoàn kho riêng cho đơn hàng trả lại sau khi đã giao (ghi nhận loại RETURN, tách biệt với CANCEL_RESTORE)
     void restoreForReturnedOrder(Long orderId, Long actorId, List<OrderStockDeduction> lines);
 
-    void adjustStock(Long variantId, Integer delta, String reason, Long actorId);
+    void adjustStock(Long variantId, Integer delta, String reason, Long actorId, String idempotencyKey);
 
     // Hợp đồng cho module procurement gọi sang khi xác nhận nhận hàng
-    // Thêm tham số String idempotencyKey
-    void receivePurchase(Long purchaseOrderId, Long actorId, String idempotencyKey, List<PurchaseStockReceipt> lines);
+    // Thêm tham số String idempotencyKey và trả về các dòng thực sự được áp dụng
+    List<PurchaseStockReceipt> receivePurchase(Long purchaseOrderId, Long actorId, String idempotencyKey, List<PurchaseStockReceipt> lines);
 }

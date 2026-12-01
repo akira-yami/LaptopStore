@@ -35,8 +35,11 @@ export const reviewApi = {
         return response.data;
     },
 
-    updateVisibility: async (reviewId: number, visible: boolean): Promise<Review> => {
-        const response = await apiClient.patch<Review>(`/api/v1/staff/reviews/${reviewId}/visibility`, { visible });
+    updateVisibility: async (reviewId: number, visible: boolean, note?: string): Promise<Review> => {
+        const response = await apiClient.patch<Review>(
+            `/api/v1/staff/reviews/${reviewId}/visibility`,
+            note !== undefined ? { visible, note } : { visible }
+        );
         return response.data;
     }
 };

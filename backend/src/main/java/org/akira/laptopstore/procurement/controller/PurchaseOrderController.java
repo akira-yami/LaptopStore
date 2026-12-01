@@ -70,4 +70,13 @@ private final PurchaseOrderService purchaseOrderService;
         PurchaseOrderResponse response = purchaseOrderService.cancelPurchaseOrder(id, userDetails.getId());
         return ResponseEntity.ok(response);
     }
+
+    @PostMapping("/{id}/close")
+    public ResponseEntity<PurchaseOrderResponse> closePurchaseOrder(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+        PurchaseOrderResponse response = purchaseOrderService.closePurchaseOrder(id, userDetails.getId());
+        return ResponseEntity.ok(response);
+    }
 }

@@ -17,7 +17,7 @@ export const Footer: React.FC = () => (
                     <Link to="/products?categoryName=Gaming">Laptop gaming</Link>
                     <Link to={`/products?categoryName=${encodeURIComponent('Văn phòng')}`}>Laptop văn phòng</Link>
                     <Link to={`/products?categoryName=${encodeURIComponent('Mỏng nhẹ')}`}>Laptop mỏng nhẹ</Link>
-                    <Link to="/ai-assistant">Tư vấn AI</Link>
+                    <Link to="/ai-assistant">Tư vấn với Ladux</Link>
                 </div>
                 <div>
                     <h2>Đơn hàng và tài khoản</h2>

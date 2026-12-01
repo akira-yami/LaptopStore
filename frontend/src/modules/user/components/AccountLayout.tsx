@@ -57,7 +57,7 @@ export const AccountLayout: React.FC<{ title: string; sub?: string; actions?: Re
             {link('/me/store-credit', 'StoreCredit', 'wallet')}
             {link('/me/loyalty', 'Loyalty & Coupon', 'tag')}
             {link('/cart', 'Giỏ hàng', 'cart')}
-            {link('/ai-assistant', 'Tư vấn AI', 'sparkles')}
+            {link('/ai-assistant', 'Tư vấn với Ladux', 'sparkles')}
             <button type="button" onClick={() => void handleLogout()}><Icon name="logout" />Đăng xuất</button>
           </nav>
         </aside>

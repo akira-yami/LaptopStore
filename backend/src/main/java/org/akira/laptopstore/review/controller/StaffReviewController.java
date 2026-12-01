@@ -5,12 +5,14 @@ import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.review.dto.request.UpdateReviewVisibilityRequest;
 import org.akira.laptopstore.review.dto.response.ReviewResponse;
 import org.akira.laptopstore.review.service.ReviewService;
+import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -58,12 +60,15 @@ public class StaffReviewController {
      */
     @PatchMapping("/{reviewId}/visibility")
     public ResponseEntity<ReviewResponse> updateVisibility(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long reviewId,
             @Valid @RequestBody UpdateReviewVisibilityRequest request) {
 
         return ResponseEntity.ok(
                 reviewService.setVisibility(
                         reviewId,
-                        request.getVisible()));
+                        request.getVisible(),
+                        userDetails.getId(),
+                        request.getNote()));
     }
 }

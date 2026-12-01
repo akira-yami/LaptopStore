@@ -12,4 +12,7 @@ public class AdjustStockRequest {
 
     @NotBlank(message = "Lý do thay đổi tồn kho không được để trống")
     private String reason;
+
+    @NotBlank(message = "idempotencyKey không được để trống")
+    private String idempotencyKey;
 }

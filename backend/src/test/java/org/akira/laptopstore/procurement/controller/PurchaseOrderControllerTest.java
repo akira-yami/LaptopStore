@@ -41,4 +41,16 @@ public class PurchaseOrderControllerTest {
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         assertEquals("DRAFT", response.getBody().getStatus());
     }
+
+    @Test
+    void closePurchaseOrder_ShouldReturn200() {
+        CustomUserDetails userDetails = new CustomUserDetails(99L, "staff", "staff@mail.com", "pass", 1, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        PurchaseOrderResponse mockResponse = PurchaseOrderResponse.builder().id(1L).status("CLOSED").build();
+
+        when(purchaseOrderService.closePurchaseOrder(1L, 99L)).thenReturn(mockResponse);
+
+        ResponseEntity<PurchaseOrderResponse> response = purchaseOrderController.closePurchaseOrder(1L, userDetails);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("CLOSED", response.getBody().getStatus());
+    }
 }

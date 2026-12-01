@@ -24,4 +24,7 @@ public interface PurchaseOrderService {
     // Nhận hàng từ phiếu nhập. Hỗ trợ nhận một phần hoặc nhận đủ.
     // Cập nhật trạng thái thành PARTIALLY_RECEIVED hoặc RECEIVED và gọi sang Inventory cộng tồn kho.
     PurchaseOrderResponse receivePurchaseOrder(Long id, Long actorId, ReceivePurchaseOrderRequest request);
+
+    // Đóng phiếu nhập đang nhận một phần (PARTIALLY_RECEIVED -> CLOSED).
+    PurchaseOrderResponse closePurchaseOrder(Long id, Long actorId);
 }

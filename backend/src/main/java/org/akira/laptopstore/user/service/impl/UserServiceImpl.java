@@ -1,6 +1,20 @@
 package org.akira.laptopstore.user.service.impl;
 
-import lombok.RequiredArgsConstructor;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+
+import org.akira.laptopstore.common.dto.PageResponse;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.UnauthenticatedException;
@@ -8,6 +22,7 @@ import org.akira.laptopstore.exception.ValidationException;
 import org.akira.laptopstore.user.dto.AvatarBinary;
 import org.akira.laptopstore.user.dto.ChangeUserRolesRequest;
 import org.akira.laptopstore.user.dto.ChangeUserStatusRequest;
+import org.akira.laptopstore.user.dto.PublicUserProfile;
 import org.akira.laptopstore.user.dto.UpdateProfileRequest;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
 import org.akira.laptopstore.user.entity.Role;
@@ -17,23 +32,17 @@ import org.akira.laptopstore.user.repository.RoleRepository;
 import org.akira.laptopstore.user.repository.UserAvatarRepository;
 import org.akira.laptopstore.user.repository.UserRepository;
 import org.akira.laptopstore.user.service.UserService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
-import java.time.Instant;
-
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -42,8 +51,7 @@ public class UserServiceImpl implements UserService {
     private static final Map<String, Integer> ROLE_HIERARCHY = Map.of(
             "ROLE_USER", 1,
             "ROLE_STAFF", 2,
-            "ROLE_ADMIN", 3
-    );
+            "ROLE_ADMIN", 3);
 
     private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "LOCKED", "SUSPENDED");
     private static final long MAX_AVATAR_BYTES = 2L * 1024 * 1024;
@@ -70,10 +78,13 @@ public class UserServiceImpl implements UserService {
         }
         if (request.getPhone() != null) {
             String trimmedPhone = request.getPhone().trim();
-            if (!trimmedPhone.isEmpty() && !org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(trimmedPhone)) {
-                throw new ValidationException("Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
+            if (!trimmedPhone.isEmpty()
+                    && !org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(trimmedPhone)) {
+                throw new ValidationException(
+                        "Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
             }
-            user.setPhone(trimmedPhone.isEmpty() ? null : org.akira.laptopstore.common.validation.VietnamPhoneValidator.normalize(trimmedPhone));
+            user.setPhone(trimmedPhone.isEmpty() ? null
+                    : org.akira.laptopstore.common.validation.VietnamPhoneValidator.normalize(trimmedPhone));
         }
 
         User updated = userRepository.save(user);
@@ -109,10 +120,61 @@ public class UserServiceImpl implements UserService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<UserProfileResponse> getAllUsers() {
-        return userRepository.findAll().stream()
-                .map(this::toProfileResponse)
-                .collect(Collectors.toList());
+    public Map<Long, PublicUserProfile> getPublicProfiles(Collection<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> distinctIds = userIds.stream()
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        if (distinctIds.isEmpty()) {
+            return Map.of();
+        }
+        return userRepository.findAllById(distinctIds).stream()
+                .collect(Collectors.toMap(
+                        User::getId,
+                        user -> new PublicUserProfile(
+                                user.getId(),
+                                resolvePublicDisplayName(user),
+                                user.getAvatarUrl())));
+    }
+
+    private String resolvePublicDisplayName(User user) {
+        if (StringUtils.hasText(user.getFullName())) {
+            return user.getFullName().trim();
+        }
+        if (StringUtils.hasText(user.getUsername())) {
+            return user.getUsername().trim();
+        }
+        return "Khách đã mua";
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PageResponse<UserProfileResponse> getAllUsers(int page, int size, String keyword, String status,
+            String role) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.min(100, Math.max(1, size <= 0 ? 20 : size));
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "id"));
+
+        String trimmedKeyword = keyword == null || keyword.trim().isEmpty() ? null : keyword.trim();
+
+        String normalizedStatus = status == null || status.trim().isEmpty()
+                ? null
+                : status.trim().toUpperCase(Locale.ROOT);
+        if (normalizedStatus != null && !ALLOWED_STATUSES.contains(normalizedStatus)) {
+            throw new ValidationException("Trạng thái tài khoản không hợp lệ: " + normalizedStatus);
+        }
+
+        String normalizedRole = role == null || role.trim().isEmpty()
+                ? null
+                : role.trim().toUpperCase(Locale.ROOT);
+        if (normalizedRole != null && !ROLE_HIERARCHY.containsKey(normalizedRole)) {
+            throw new ValidationException("Vai trò không hợp lệ: " + normalizedRole);
+        }
+
+        Page<User> userPage = userRepository.searchUsers(trimmedKeyword, normalizedStatus, normalizedRole, pageable);
+        return PageResponse.from(userPage.map(this::toProfileResponse));
     }
 
     @Override
@@ -130,8 +192,7 @@ public class UserServiceImpl implements UserService {
                 actorId,
                 userId,
                 "Không thể tự thay đổi trạng thái tài khoản của chính mình",
-                "Role ngang cấp hoặc thấp hơn không có quyền khóa/thay đổi trạng thái tài khoản này"
-        );
+                "Role ngang cấp hoặc thấp hơn không có quyền khóa/thay đổi trạng thái tài khoản này");
 
         ctx.target().setStatus(normalizedStatus);
         // Invalidate tokens immediately if user is disabled or locked
@@ -152,8 +213,7 @@ public class UserServiceImpl implements UserService {
                 actorId,
                 userId,
                 "Không thể tự thay đổi hoặc tự hạ quyền của chính mình",
-                "Role ngang cấp hoặc thấp hơn không có quyền phân quyền hoặc phế truất tài khoản này"
-        );
+                "Role ngang cấp hoặc thấp hơn không có quyền phân quyền hoặc phế truất tài khoản này");
 
         Set<String> normalizedRoles = normalizeAndValidateRequestedRoles(request.getRoles(), ctx.actorMaxRank());
 
@@ -176,8 +236,7 @@ public class UserServiceImpl implements UserService {
             Long actorId,
             Long targetUserId,
             String selfActionMessage,
-            String hierarchyViolationMessage
-    ) {
+            String hierarchyViolationMessage) {
         if (actorId == null || actorId <= 0) {
             throw new UnauthenticatedException("Vui lòng đăng nhập để thực hiện thao tác quản trị");
         }
@@ -213,12 +272,11 @@ public class UserServiceImpl implements UserService {
             if (rank == null) {
                 throw new ValidationException("Vai trò không hợp lệ: " + roleName);
             }
-            if (rank > actorMaxRank) {
+            if (rank >= actorMaxRank) {
                 throw new BusinessException(
                         HttpStatus.FORBIDDEN,
                         "FORBIDDEN_ROLE_OPERATION",
-                        "Không có quyền gán vai trò cao hơn quyền hiện tại của bạn"
-                );
+                        "Không có quyền gán vai trò ngang bằng hoặc cao hơn quyền hiện tại của bạn");
             }
             normalized.add(roleName);
         }
@@ -257,7 +315,7 @@ public class UserServiceImpl implements UserService {
             return new AvatarBinary("image/webp", bytes);
         }
         try (var stream = new ByteArrayInputStream(bytes);
-             var input = new MemoryCacheImageInputStream(stream)) {
+                var input = new MemoryCacheImageInputStream(stream)) {
             var readers = ImageIO.getImageReaders(input);
             if (!readers.hasNext()) {
                 throw new ValidationException("Ảnh đại diện phải có định dạng JPEG, PNG hoặc WebP hợp lệ");
@@ -268,7 +326,8 @@ public class UserServiceImpl implements UserService {
                     case "jpeg" -> "image/jpeg";
                     case "png" -> "image/png";
                     case "webp" -> "image/webp";
-                    default -> throw new ValidationException("Ảnh đại diện phải có định dạng JPEG, PNG hoặc WebP hợp lệ");
+                    default ->
+                        throw new ValidationException("Ảnh đại diện phải có định dạng JPEG, PNG hoặc WebP hợp lệ");
                 };
                 reader.setInput(input, true, true);
                 if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_AVATAR_PIXELS) {

@@ -1,5 +1,24 @@
 package org.akira.laptopstore.user.service;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+import javax.imageio.ImageIO;
+
+import org.akira.laptopstore.common.dto.PageResponse;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
@@ -22,22 +41,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
-
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class UserServiceImplTest {
@@ -304,6 +313,59 @@ class UserServiceImplTest {
     }
 
     @Test
+    @DisplayName("updateUserRoles: Chặn ADMIN gán vai trò ngang bằng mình (ROLE_ADMIN) cho tài khoản cấp dưới")
+    void updateUserRoles_whenAdminAssignsEqualRoleAdmin_shouldThrowForbidden() {
+        lenient().when(userRepository.findById(1L)).thenReturn(Optional.of(actorAdmin));
+        when(userRepository.findById(100L)).thenReturn(Optional.of(sampleUser));
+
+        assertThatThrownBy(() -> userService.updateUserRoles(1L, 100L, rolesRequest("ROLE_ADMIN")))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(be.getCode()).isEqualTo("FORBIDDEN_ROLE_OPERATION");
+                    assertThat(be.getMessage())
+                            .isEqualTo("Không có quyền gán vai trò ngang bằng hoặc cao hơn quyền hiện tại của bạn");
+                });
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getAllUsers: Khi mọi bộ lọc rỗng -> searchUsers với null và clamp page/size, sort id DESC")
+    void getAllUsers_whenFiltersBlank_returnsPagedSearch() {
+        Pageable expectedPageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"));
+        when(userRepository.searchUsers(null, null, null, expectedPageable))
+                .thenReturn(new PageImpl<>(List.of(sampleUser), expectedPageable, 1));
+
+        PageResponse<UserProfileResponse> result = userService.getAllUsers(-1, 0, "   ", null, null);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getEmail()).isEqualTo("user100@laptopstore.com");
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getNumber()).isEqualTo(0);
+        assertThat(result.getSize()).isEqualTo(20);
+        verify(userRepository).searchUsers(null, null, null, expectedPageable);
+    }
+
+    @Test
+    @DisplayName("getAllUsers: Khi có keyword/status/role và size > 100 -> chuẩn hóa tham số, cap size=100 và gọi searchUsers")
+    void getAllUsers_whenFiltersPresent_capsSizeAndSearches() {
+        Pageable expectedPageable = PageRequest.of(1, 100, Sort.by(Sort.Direction.DESC, "id"));
+        when(userRepository.searchUsers("nguyen", "ACTIVE", "ROLE_STAFF", expectedPageable))
+                .thenReturn(new PageImpl<>(List.of(sampleUser), expectedPageable, 101));
+
+        PageResponse<UserProfileResponse> result = userService.getAllUsers(1, 500, "  nguyen  ", " active ",
+                "role_staff");
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getTotalElements()).isEqualTo(101);
+        assertThat(result.getNumber()).isEqualTo(1);
+        assertThat(result.getSize()).isEqualTo(100);
+        verify(userRepository).searchUsers("nguyen", "ACTIVE", "ROLE_STAFF", expectedPageable);
+    }
+
+    @Test
     @DisplayName("uploadAvatar: ảnh PNG hợp lệ lưu vào DB và cập nhật avatarUrl")
     void uploadAvatar_validPng_savesAvatarAndUpdatesProfile() throws IOException {
         when(userRepository.findById(100L)).thenReturn(Optional.of(sampleUser));
@@ -338,7 +400,7 @@ class UserServiceImplTest {
         UserAvatar avatar = UserAvatar.builder()
                 .userId(100L)
                 .contentType("image/png")
-                .content(new byte[]{1, 2, 3})
+                .content(new byte[] { 1, 2, 3 })
                 .build();
         when(userAvatarRepository.findById(100L)).thenReturn(Optional.of(avatar));
 
@@ -346,6 +408,30 @@ class UserServiceImplTest {
 
         assertThat(binary.contentType()).isEqualTo("image/png");
         assertThat(binary.content()).containsExactly(1, 2, 3);
+    }
+
+    @Test
+    @DisplayName("getPublicProfiles: trả về tên hiển thị và avatarUrl công khai theo batch userIds")
+    void getPublicProfiles_returnsDisplayNamesAndAvatars() {
+        User fallbackUsername = User.builder()
+                .id(101L)
+                .username("user101")
+                .email("u101@laptopstore.com")
+                .fullName("   ")
+                .avatarUrl("https://lh3.googleusercontent.com/a/avatar101")
+                .build();
+        sampleUser.setAvatarUrl("/api/v1/users/100/avatar?v=1");
+        when(userRepository.findAllById(java.util.Set.of(100L, 101L)))
+                .thenReturn(List.of(sampleUser, fallbackUsername));
+
+        var result = userService.getPublicProfiles(List.of(100L, 101L, 100L));
+
+        assertThat(result).hasSize(2);
+        assertThat(result.get(100L).displayName()).isEqualTo("Nguyen Van A");
+        assertThat(result.get(100L).avatarUrl()).isEqualTo("/api/v1/users/100/avatar?v=1");
+        assertThat(result.get(101L).displayName()).isEqualTo("user101");
+        assertThat(result.get(101L).avatarUrl()).isEqualTo("https://lh3.googleusercontent.com/a/avatar101");
+        assertThat(userService.getPublicProfiles(List.of())).isEmpty();
     }
 
     private byte[] createSamplePngBytes() throws IOException {

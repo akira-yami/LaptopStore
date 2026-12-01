@@ -68,7 +68,7 @@ public class InventoryController {
         // Xóa hardcode, lấy trực tiếp ID của người đang thực hiện request từ token
         Long actorId = userDetails.getId();
 
-        inventoryService.adjustStock(variantId, request.getDelta(), request.getReason(), actorId);
+        inventoryService.adjustStock(variantId, request.getDelta(), request.getReason(), actorId, request.getIdempotencyKey());
         return ResponseEntity.ok("Điều chỉnh tồn kho thành công!");
     }
 

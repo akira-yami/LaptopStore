@@ -5,7 +5,7 @@ import { catalogApi } from '@/modules/catalog/api/catalogApi';
 import { reviewApi } from '../../api/reviewApi';
 import { Review, ReviewSummary } from '../../types';
 import { formatReviewDate } from '../../utils/reviewFormat';
-import { StarRating } from '../../components/ReviewUI';
+import { Avatar, StarRating } from '../../components/ReviewUI';
 
 const PAGE_SIZE = 5;
 
@@ -123,11 +123,14 @@ const ProductReviewsPage: React.FC = () => {
 
             <section className="panel grid2" style={{ alignItems: 'center', marginBottom: 20 }}>
                 <div>
-                    <div className="detail-price" style={{ marginTop: 0, color: 'var(--orange)' }}>
-                        {summary.totalReviews ? summary.averageRating.toFixed(1) : '–'} / 5
+                    <div
+                        className="detail-price"
+                        style={{ marginTop: 0, color: '#ea580c', fontSize: 'clamp(36px, 4vw, 48px)', fontWeight: 800, lineHeight: 1.05 }}
+                    >
+                        {summary.totalReviews ? summary.averageRating.toFixed(1) : '–'} <span style={{ fontSize: '0.55em', fontWeight: 700, opacity: 0.78 }}>/ 5</span>
                     </div>
-                    <div className="row wrap gap12" style={{ marginTop: 10 }}>
-                        <StarRating rating={summary.averageRating} size="sm" />
+                    <div className="row wrap gap12" style={{ marginTop: 12, alignItems: 'center' }}>
+                        <StarRating rating={summary.averageRating} size="lg" />
                         <span className="small muted">{summary.totalReviews} đánh giá · Từ khách đã nhận hàng</span>
                     </div>
                 </div>
@@ -188,19 +191,28 @@ const ProductReviewsPage: React.FC = () => {
                 />
             ) : (
                 <div className="stack" style={{ gap: 14 }}>
-                    {paged.map(r => (
-                        <article key={r.id} className="panel stack" style={{ gap: 10 }}>
-                            <div className="row between wrap" style={{ gap: 8 }}>
-                                <div className="row wrap gap8">
-                                    <strong>Khách đã mua · {r.variantName}</strong>
-                                    <Badge tone="green">Đã mua hàng</Badge>
+                    {paged.map(r => {
+                        const reviewerName = r.reviewerName?.trim() || 'Khách đã mua';
+                        return (
+                            <article key={r.id} className="panel stack" style={{ gap: 12 }}>
+                                <div className="row between wrap" style={{ gap: 12, alignItems: 'center' }}>
+                                    <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+                                        <Avatar name={reviewerName} avatarUrl={r.reviewerAvatarUrl} />
+                                        <div>
+                                            <div className="row wrap gap8" style={{ alignItems: 'center' }}>
+                                                <strong>{reviewerName}</strong>
+                                                <Badge tone="green">Đã mua hàng</Badge>
+                                            </div>
+                                            {r.variantName && <div className="small muted" style={{ marginTop: 2 }}>{r.variantName}</div>}
+                                        </div>
+                                    </div>
+                                    <time className="small muted">{formatReviewDate(r.createdAt)}</time>
                                 </div>
-                                <time className="small muted">{formatReviewDate(r.createdAt)}</time>
-                            </div>
-                            <StarRating rating={r.rating} />
-                            {r.comment && <p style={{ lineHeight: 1.65 }}>{r.comment}</p>}
-                        </article>
-                    ))}
+                                <StarRating rating={r.rating} size="md" />
+                                {r.comment && <p style={{ lineHeight: 1.65 }}>{r.comment}</p>}
+                            </article>
+                        );
+                    })}
                 </div>
             )}
 

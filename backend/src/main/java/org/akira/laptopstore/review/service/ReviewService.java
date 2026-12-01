@@ -32,14 +32,16 @@ public interface ReviewService {
             UpdateReviewRequest request);
 
     /**
-     * Cho staff ẩn hoặc hiện một review.
+     * Cho staff ẩn hoặc hiện một review và ghi nhận thông tin kiểm duyệt.
      *
      * visible = true: review được hiển thị.
      * visible = false: review bị ẩn.
      */
     ReviewResponse setVisibility(
             Long reviewId,
-            boolean isVisible);
+            boolean isVisible,
+            Long actorId,
+            String note);
 
     /**
      * Lấy chi tiết review công khai.

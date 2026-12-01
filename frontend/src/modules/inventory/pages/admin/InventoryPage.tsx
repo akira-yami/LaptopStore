@@ -16,6 +16,10 @@ interface InventoryItem extends VariantSnapshot {
 }
 
 const LOW_STOCK = 5;
+const createIdempotencyKey = () =>
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `inv-adjust-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 export const InventoryPage: React.FC = () => {
   const { user } = useAuth();
@@ -32,6 +36,7 @@ export const InventoryPage: React.FC = () => {
   const [adjusting, setAdjusting] = useState<InventoryItem | null>(null);
   const [delta, setDelta] = useState('');
   const [reason, setReason] = useState('');
+  const [idempotencyKey, setIdempotencyKey] = useState('');
   const [saving, setSaving] = useState(false);
   const [history, setHistory] = useState<{ item: InventoryItem; rows: StockMovement[] | null } | null>(null);
 
@@ -107,7 +112,7 @@ export const InventoryPage: React.FC = () => {
     }
     try {
       setSaving(true);
-      await inventoryApi.adjustStock(adjusting.id, { delta: d, reason: reason.trim() });
+      await inventoryApi.adjustStock(adjusting.id, { delta: d, reason: reason.trim(), idempotencyKey });
       toast(`Đã điều chỉnh ${adjusting.sku}: ${adjusting.quantity} → ${adjusting.quantity + d}.`);
       setAdjusting(null);
       await load();
@@ -177,7 +182,7 @@ export const InventoryPage: React.FC = () => {
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
                         <button type="button" className="btn sm" onClick={() => void openHistory(item)}>Lịch sử</button>
                         {isAdmin && (
-                          <button type="button" className="btn sm soft" onClick={() => { setDelta(''); setReason(''); setAdjusting(item); }}>
+                          <button type="button" className="btn sm soft" onClick={() => { setDelta(''); setReason(''); setIdempotencyKey(createIdempotencyKey()); setAdjusting(item); }}>
                             Điều chỉnh
                           </button>
                         )}

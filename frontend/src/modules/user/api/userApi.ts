@@ -1,3 +1,4 @@
+import type { PageResponse } from '@/modules/order/types';
 import { apiClient } from '@/services/api/apiClient';
 import {
   Address,
@@ -88,8 +89,17 @@ export const userApi = {
 };
 
 export const adminUserApi = {
-  getAllUsers: async (): Promise<UserProfile[]> => {
-    const response = await apiClient.get<UserProfile[]>('/admin/users');
+  getAllUsers: async (params?: { page?: number; size?: number; keyword?: string; status?: string; role?: string }): Promise<PageResponse<UserProfile>> => {
+    const query: Record<string, string | number> = {};
+    if (params?.page !== undefined) query.page = params.page;
+    if (params?.size !== undefined) query.size = params.size;
+    const trimmedKeyword = params?.keyword?.trim();
+    if (trimmedKeyword) query.keyword = trimmedKeyword;
+    if (params?.status) query.status = params.status;
+    if (params?.role) query.role = params.role;
+    const response = await apiClient.get<PageResponse<UserProfile>>('/admin/users', {
+      params: Object.keys(query).length ? query : undefined,
+    });
     return response.data;
   },
 

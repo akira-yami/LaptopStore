@@ -1,7 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui';
-import { resolveImageUrl } from '@/utils/image';
 
 interface AuthLayoutProps {
   title: string;
@@ -13,8 +12,15 @@ interface AuthLayoutProps {
 }
 
 /** Bố cục đăng nhập/đăng ký theo design (.auth-layout): câu chuyện thương hiệu + biểu mẫu. */
-export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, error, children, footer, variant = 'login' }) => (
-  <div className="ls-container section">
+export const AuthLayout: React.FC<AuthLayoutProps> = ({
+  title,
+  subtitle,
+  error,
+  children,
+  footer,
+  variant = 'login',
+}) => (
+  <div className="ls-container section auth-section">
     <div className="auth-layout">
       {variant === 'register' ? (
         <div className="auth-register-story">
@@ -32,24 +38,53 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, error, 
             <Icon name="arrow-left" />
           </div>
         </div>
-      ) : <div className="auth-story">
-        <div className="eyebrow">Công nghệ cho điều bạn muốn</div>
-        <h2>Một chiếc laptop.<br />Ngàn điều có thể.</h2>
-        <p>Học điều mới. Tạo điều hay.<br />Bắt đầu hành trình cùng LaptopStore.</p>
-        <img src={resolveImageUrl('/images/hero-laptop.svg')} alt="Laptop cho những ý tưởng mới" />
-        <p className="small row gap8"><Icon name="shield" /> Chính hãng · Tận tâm · An toàn</p>
-      </div>}
-      <div className="auth-form">
-        <h1>{title}</h1>
-        <p>{subtitle}</p>
+      ) : (
+        <div className="auth-login-story">
+          <div className="auth-login-story__glow" aria-hidden="true" />
+          <div className="auth-login-story__top">
+            <span className="auth-register-story__brand">LaptopStore<span>.</span></span>
+            <span className="auth-register-story__label">CÔNG NGHỆ CHO ĐIỀU BẠN MUỐN</span>
+          </div>
+          <div className="auth-login-story__content">
+            <span className="auth-register-story__accent" aria-hidden="true" />
+            <h2>Một chiếc laptop.<br />Ngàn điều có thể.</h2>
+            <p>Học điều mới. Tạo điều hay. Bắt đầu hành trình cùng LaptopStore.</p>
+          </div>
+          <div className="auth-login-story__pillars">
+            <div className="auth-login-story__pillar">
+              <Icon name="shield" />
+              <span>Chính hãng 100%</span>
+            </div>
+            <div className="auth-login-story__pillar">
+              <Icon name="sparkles" />
+              <span>Tư vấn AI SmartFit</span>
+            </div>
+            <div className="auth-login-story__pillar">
+              <Icon name="truck" />
+              <span>Bảo hành tận tâm</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="auth-form auth-form-card">
+        <div className="auth-form__head">
+          <h1>{title}</h1>
+          <p>{subtitle}</p>
+        </div>
         {error && (
           <div className="notice red" role="alert" style={{ marginBottom: 18 }}>
-            <Icon name="alert" /><div>{error}</div>
+            <Icon name="alert" />
+            <div>{error}</div>
           </div>
         )}
         {children}
-        <p className="small muted" style={{ textAlign: 'center', margin: '22px 0' }}>{footer}</p>
-        <Link to="/" className="text-btn small"><Icon name="arrow-left" /> Quay về cửa hàng</Link>
+        <div className="auth-form__footer">
+          <p className="small muted">{footer}</p>
+          <Link to="/" className="text-btn small auth-back-link">
+            <Icon name="arrow-left" /> Quay về cửa hàng
+          </Link>
+        </div>
       </div>
     </div>
   </div>

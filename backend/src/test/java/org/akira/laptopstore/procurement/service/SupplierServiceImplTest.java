@@ -13,6 +13,9 @@ import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 
 import org.akira.laptopstore.procurement.dto.request.CreateSupplierRequest;
+import org.akira.laptopstore.procurement.dto.request.UpdateSupplierRequest;
+import org.akira.laptopstore.procurement.dto.response.SupplierResponse;
+import org.akira.laptopstore.procurement.entity.Supplier;
 import org.akira.laptopstore.procurement.mapper.SupplierMapper;
 import org.akira.laptopstore.procurement.repository.SupplierRepository;
 import org.akira.laptopstore.procurement.service.impl.SupplierServiceImpl;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.Optional;
 
 @ExtendWith(MockitoExtension.class)
 public class SupplierServiceImplTest {
@@ -59,5 +64,59 @@ public class SupplierServiceImplTest {
         assertThrows(ResourceNotFoundException.class, () -> {
             supplierService.getSupplierById(99L);
         });
+    }
+
+    @Test
+    void updateSupplier_LowercaseStatusWithWhitespace_ShouldNormalizeToUppercase() {
+        Supplier existing = Supplier.builder().id(1L).name("Dell").status("INACTIVE").build();
+        UpdateSupplierRequest request = new UpdateSupplierRequest("Dell", "0123", "dell@mail.com", "US", "  active  ");
+        SupplierResponse expected = SupplierResponse.builder().id(1L).name("Dell").status("ACTIVE").build();
+
+        when(supplierRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(supplierRepository.save(existing)).thenReturn(existing);
+        when(supplierMapper.toResponse(existing)).thenReturn(expected);
+
+        SupplierResponse response = supplierService.updateSupplier(1L, request);
+
+        assertEquals("ACTIVE", existing.getStatus());
+        assertEquals("ACTIVE", response.getStatus());
+        verify(supplierRepository).save(existing);
+    }
+
+    @Test
+    void updateSupplier_InvalidStatus_ShouldThrowInvalidSupplierStatus() {
+        Supplier existing = Supplier.builder().id(1L).name("Dell").status("ACTIVE").build();
+        UpdateSupplierRequest request = new UpdateSupplierRequest("Dell", "0123", "dell@mail.com", "US", "PENDING");
+        when(supplierRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                supplierService.updateSupplier(1L, request));
+
+        assertEquals("INVALID_SUPPLIER_STATUS", exception.getCode());
+        verify(supplierRepository, never()).save(any());
+    }
+
+    @Test
+    void toggleSupplierStatus_LowercaseInactive_ShouldNormalizeToUppercase() {
+        Supplier existing = Supplier.builder().id(1L).name("Dell").status("ACTIVE").build();
+        when(supplierRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        supplierService.toggleSupplierStatus(1L, " inactive ");
+
+        assertEquals("INACTIVE", existing.getStatus());
+        verify(supplierRepository).save(existing);
+    }
+
+    @Test
+    void toggleSupplierStatus_InvalidOrBlank_ShouldThrowInvalidSupplierStatus() {
+        Supplier existing = Supplier.builder().id(1L).name("Dell").status("ACTIVE").build();
+        when(supplierRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        for (String rawStatus : new String[]{null, "", "   ", "ARCHIVED"}) {
+            BusinessException exception = assertThrows(BusinessException.class, () ->
+                    supplierService.toggleSupplierStatus(1L, rawStatus));
+            assertEquals("INVALID_SUPPLIER_STATUS", exception.getCode());
+        }
+        verify(supplierRepository, never()).save(any());
     }
 }

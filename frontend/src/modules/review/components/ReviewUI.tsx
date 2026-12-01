@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Badge } from '@/components/common/AdminUI';
+import { resolveAvatarUrl } from '@/utils/image';
 
 const STAR_PATH = 'M12 2.5l2.94 6.1 6.56.9-4.78 4.6 1.17 6.6L12 17.6l-5.89 3.1 1.17-6.6L2.5 9.5l6.56-.9L12 2.5z';
 
@@ -17,14 +18,14 @@ const Star: React.FC<{ filled: boolean; className: string }> = ({ filled, classN
     </svg>
 );
 
-const sizeClass = { sm: 'w-4 h-4', md: 'w-6 h-6', lg: 'w-12 h-12' };
+const sizeClass = { sm: 'w-5 h-5', md: 'w-7 h-7', lg: 'w-9 h-9', xl: 'w-12 h-12' };
 
 export const StarRating: React.FC<{ rating: number; size?: keyof typeof sizeClass; className?: string }> = ({
     rating,
     size = 'md',
-    className = 'text-[#C2410C]'
+    className = 'text-amber-500'
 }) => (
-    <div className={`flex items-center gap-0.5 ${className}`} aria-label={`${rating} trên 5 sao`}>
+    <div className={`inline-flex items-center gap-1 ${className}`} aria-label={`${rating} trên 5 sao`}>
         {[1, 2, 3, 4, 5].map(i => (
             <Star key={i} filled={i <= Math.round(rating)} className={sizeClass[size]} />
         ))}
@@ -62,7 +63,7 @@ export const StarInput: React.FC<{ value: number; onChange: (value: number) => v
                             i <= shown ? 'text-[#C2410C]' : 'text-gray-300'
                         }`}
                     >
-                        <Star filled={i <= shown} className={sizeClass.lg} />
+                        <Star filled={i <= shown} className={sizeClass.xl} />
                     </button>
                 ))}
             </div>
@@ -73,11 +74,39 @@ export const StarInput: React.FC<{ value: number; onChange: (value: number) => v
     );
 };
 
-export const Avatar: React.FC<{ name: string }> = ({ name }) => {
-    const words = name.trim().split(/\s+/);
-    const initials = (words.length > 1 ? words[words.length - 2][0] + words[words.length - 1][0] : words[0].slice(0, 2)).toUpperCase();
+export const Avatar: React.FC<{ name?: string | null; avatarUrl?: string | null; size?: 'sm' | 'md' }> = ({
+    name,
+    avatarUrl,
+    size = 'md',
+}) => {
+    const [imgError, setImgError] = useState(false);
+    const displayName = name?.trim() || 'Khách đã mua';
+    const words = displayName.split(/\s+/).filter(Boolean);
+    const initials = (words.length > 1
+        ? `${words[words.length - 2][0]}${words[words.length - 1][0]}`
+        : displayName.slice(0, 2)
+    ).toUpperCase();
+    const resolvedSrc = avatarUrl ? resolveAvatarUrl(avatarUrl) : '';
+    const boxSize = size === 'sm' ? 'w-9 h-9 text-xs' : 'w-11 h-11 text-sm';
+
+    if (resolvedSrc && !imgError) {
+        return (
+            <img
+                src={resolvedSrc}
+                alt={displayName}
+                onError={() => setImgError(true)}
+                className={`${boxSize} rounded-full object-cover border border-gray-200 shrink-0`}
+            />
+        );
+    }
+
     return (
-        <div className="flex items-center justify-center w-12 h-12 rounded-xl bg-orange-50 text-[#C2410C] font-bold shrink-0">{initials}</div>
+        <div
+            aria-label={displayName}
+            className={`flex items-center justify-center ${boxSize} rounded-full bg-orange-50 text-[#C2410C] font-bold border border-orange-200 shrink-0`}
+        >
+            {initials}
+        </div>
     );
 };
 

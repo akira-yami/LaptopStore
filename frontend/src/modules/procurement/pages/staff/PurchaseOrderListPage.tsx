@@ -10,6 +10,7 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
     DRAFT: { label: 'Nháp', tone: 'neutral' },
     PARTIALLY_RECEIVED: { label: 'Nhận một phần', tone: 'orange' },
     RECEIVED: { label: 'Đã nhận đủ', tone: 'green' },
+    CLOSED: { label: 'Đã đóng', tone: 'neutral' },
     CANCELLED: { label: 'Đã hủy', tone: 'red' },
 };
 
@@ -36,6 +37,7 @@ const PurchaseOrderListPage: React.FC = () => {
 
     const [receiving, setReceiving] = useState<{ po: PurchaseOrder; qty: Record<number, string>; key: string } | null>(null);
     const [cancelling, setCancelling] = useState<PurchaseOrder | null>(null);
+    const [closing, setClosing] = useState<PurchaseOrder | null>(null);
 
     const variantLabel = useMemo(() => Object.fromEntries(variants.map((v) => [v.id, v.label])), [variants]);
 
@@ -147,6 +149,18 @@ const PurchaseOrderListPage: React.FC = () => {
         }
     };
 
+    const submitClose = async () => {
+        if (!closing) return;
+        try {
+            await purchaseOrderApi.closePurchaseOrder(closing.id);
+            toast(`Đã đóng phiếu PN-${closing.id}.`);
+            setClosing(null);
+            await load();
+        } catch (err) {
+            toast(apiErrorMessage(err, 'Không đóng được phiếu nhập.'), { tone: 'error' });
+        }
+    };
+
     const total = (po: PurchaseOrder) => po.items.reduce((s, i) => s + i.quantity * Number(i.unitCost), 0);
 
     return (
@@ -181,6 +195,7 @@ const PurchaseOrderListPage: React.FC = () => {
                                             <td>
                                                 <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
                                                     {open && <button type="button" className="btn sm soft" onClick={() => openReceive(po)}>Nhận hàng</button>}
+                                                    {po.status === 'PARTIALLY_RECEIVED' && <button type="button" className="btn sm" onClick={() => setClosing(po)}>Đóng phiếu</button>}
                                                     {po.status === 'DRAFT' && <button type="button" className="btn sm danger" onClick={() => setCancelling(po)}>Hủy</button>}
                                                     {!open && <span className="small muted">—</span>}
                                                 </div>
@@ -288,6 +303,18 @@ const PurchaseOrderListPage: React.FC = () => {
                 </>}
             >
                 <p className="muted">Phiếu đã hủy không thể nhận hàng.</p>
+            </Modal>
+
+            <Modal
+                open={!!closing}
+                title={`Đóng phiếu PN-${closing?.id ?? ''}?`}
+                onClose={() => setClosing(null)}
+                actions={<>
+                    <button type="button" className="btn" onClick={() => setClosing(null)}>Không</button>
+                    <button type="button" className="btn primary" onClick={() => void submitClose()}>Đóng phiếu</button>
+                </>}
+            >
+                <p className="muted">Phiếu nhập một phần sau khi đóng sẽ không nhận thêm hàng.</p>
             </Modal>
         </>
     );

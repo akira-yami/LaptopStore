@@ -4,7 +4,6 @@ import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.promotion.dto.response.CouponUsageResponse;
 import org.akira.laptopstore.promotion.entity.CouponUsage;
-import org.akira.laptopstore.promotion.enums.CouponUsageStatus;
 import org.akira.laptopstore.promotion.repository.CouponUsageRepository;
 import org.akira.laptopstore.promotion.service.CouponUsageService;
 import org.springframework.stereotype.Service;
@@ -55,22 +54,6 @@ public class CouponUsageServiceImpl implements CouponUsageService {
                                 .stream()
                                 .map(this::toResponse)
                                 .toList();
-        }
-
-        @Override
-        @Transactional
-        public void releaseUsage(Long id) {
-
-                CouponUsage usage = findUsage(id);
-
-                // idempotent: đã trả lượt thì không làm gì thêm
-                if (usage.getStatus() == CouponUsageStatus.RELEASED) {
-                        return;
-                }
-
-                usage.setStatus(CouponUsageStatus.RELEASED);
-
-                couponUsageRepository.save(usage);
         }
 
         private CouponUsage findUsage(Long id) {

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -76,11 +77,13 @@ public class SupplierServiceImpl implements SupplierService {
             }
         }
 
+        String normalizedStatus = normalizeAndValidateStatus(request.getStatus());
+
         supplier.setName(request.getName());
         supplier.setPhone(request.getPhone());
         supplier.setEmail(request.getEmail());
         supplier.setAddress(request.getAddress());
-        supplier.setStatus(request.getStatus());
+        supplier.setStatus(normalizedStatus);
 
         return supplierMapper.toResponse(supplierRepository.save(supplier));
     }
@@ -90,9 +93,18 @@ public class SupplierServiceImpl implements SupplierService {
     public void toggleSupplierStatus(Long id, String status) {
         Supplier supplier = supplierRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy nhà cung cấp với ID: " + id));
-        
-        supplier.setStatus(status);
+
+        supplier.setStatus(normalizeAndValidateStatus(status));
         supplierRepository.save(supplier);
     }
-    
+
+    private String normalizeAndValidateStatus(String raw) {
+        String status = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
+        if (!"ACTIVE".equals(status) && !"INACTIVE".equals(status)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_SUPPLIER_STATUS",
+                    "Trạng thái nhà cung cấp chỉ chấp nhận ACTIVE hoặc INACTIVE");
+        }
+        return status;
+    }
+
 }

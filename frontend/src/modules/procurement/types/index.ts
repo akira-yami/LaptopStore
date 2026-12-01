@@ -36,7 +36,7 @@ export interface PurchaseOrder {
     id: number;
     supplier: Supplier;
     createdByUserId: number;
-    status: string; // 'DRAFT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED'
+    status: 'DRAFT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED' | string; // 'DRAFT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED'
     note?: string;
     createdAt: string;
     receivedAt?: string;

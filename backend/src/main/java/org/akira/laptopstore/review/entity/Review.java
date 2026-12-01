@@ -32,6 +32,15 @@ public class Review {
     @Column(nullable = false)
     private Boolean visible;
 
+    @Column(name = "moderated_by_user_id")
+    private Long moderatedByUserId;
+
+    @Column(name = "moderated_at")
+    private Instant moderatedAt;
+
+    @Column(name = "moderation_note", length = 500)
+    private String moderationNote;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 

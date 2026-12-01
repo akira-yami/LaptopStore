@@ -27,11 +27,12 @@ Supplier, phiếu nhập và dòng nhập. Chỉ khi xác nhận nhận hàng m�
 
 ## Bất biến và ràng buộc
 
-- Phiếu DRAFT chưa ảnh hưởng tồn. MVP nhận toàn bộ phiếu một lần: DRAFT → RECEIVED hoặc CANCELLED.
-- Khóa phiếu; kiểm tra trạng thái trước receive; gọi inventory rồi cập nhật RECEIVED trong cùng transaction.
+- Phiếu `DRAFT` chưa ảnh hưởng tồn. Hỗ trợ nhận từng phần hoặc toàn bộ: `DRAFT` → `PARTIALLY_RECEIVED` → `RECEIVED`, hoặc `DRAFT` → `CANCELLED`.
+- `POST /api/v1/staff/purchase-orders/{id}/close` (`STAFF`/`ADMIN`) đóng phiếu `PARTIALLY_RECEIVED` → `CLOSED`. Phiếu `CLOSED` từ chối cả receive và cancel (`INVALID_PO_STATE`).
+- Trong `PurchaseOrderServiceImpl.receivePurchaseOrder`: khóa phiếu → gọi `InventoryService.receivePurchase(...)` trước (nhận `List<PurchaseStockReceipt>` gồm các dòng thực sự đã cộng kho) → kiểm tra `OVER_RECEIVE` trong cùng transaction, bỏ qua cộng dồn `received_quantity` nếu là replay idempotent toàn phần → cập nhật trạng thái phiếu.
 - Dòng nhập quantity > 0, unitCost >= 0; gộp hoặc từ chối SKU trùng để operationKey rõ.
 - Phiếu RECEIVED không sửa/xóa/hủy trực tiếp. Sai số xử lý điều chỉnh kho có lý do; trả hàng nhà cung cấp ngoài MVP.
-- Supplier bị tham chiếu chỉ ngừng hoạt động; không cascade xóa phiếu cũ. Giá nhập chỉ STAFF/ADMIN có quyền xem.
+- Supplier bị tham chiếu chỉ ngừng hoạt động; không cascade xóa phiếu cũ. `SupplierServiceImpl.updateSupplier` và `toggleSupplierStatus` chỉ nhận `{ACTIVE, INACTIVE}` (sai trả `400 INVALID_SUPPLIER_STATUS`). Giá nhập chỉ STAFF/ADMIN có quyền xem.
 
 ## Luồng triển khai điển hình
 

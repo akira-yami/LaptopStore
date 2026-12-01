@@ -58,21 +58,4 @@ public class CouponUsageController {
                 return ResponseEntity.ok(
                                 couponUsageService.getByCouponId(couponId));
         }
-
-        /**
-         * Giải phóng một lượt sử dụng coupon.
-         *
-         * Chuyển CouponUsage sang RELEASED,
-         * thường dùng khi cần hoàn lại lượt coupon.
-         */
-        @PutMapping("/{id}/release")
-        public ResponseEntity<Void> release(
-                        @PathVariable Long id) {
-
-                couponUsageService.releaseUsage(id);
-
-                return ResponseEntity
-                                .noContent()
-                                .build();
-        }
 }

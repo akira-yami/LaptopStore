@@ -6,9 +6,14 @@ export interface Review {
     variantId: number;
     productName: string;
     variantName: string;
+    reviewerName?: string | null;
+    reviewerAvatarUrl?: string | null;
     rating: number;
     comment: string | null;
     visible: boolean;
+    moderatedByUserId?: number | null;
+    moderatedAt?: string | null;
+    moderationNote?: string | null;
     createdAt: string;
     updatedAt: string;
 }

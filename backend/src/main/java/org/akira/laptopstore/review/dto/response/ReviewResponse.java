@@ -22,11 +22,21 @@ public class ReviewResponse {
 
     private String variantName;
 
+    private String reviewerName;
+
+    private String reviewerAvatarUrl;
+
     private Integer rating;
 
     private String comment;
 
     private Boolean visible;
+
+    private Long moderatedByUserId;
+
+    private Instant moderatedAt;
+
+    private String moderationNote;
 
     private Instant createdAt;
 

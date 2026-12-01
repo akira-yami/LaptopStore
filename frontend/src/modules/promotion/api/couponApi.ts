@@ -40,9 +40,5 @@ export const couponApi = {
     getUsagesByCoupon: async (couponId: number): Promise<CouponUsage[]> => {
         const response = await apiClient.get<CouponUsage[]>(`/api/v1/admin/coupon-usages/coupon/${couponId}`);
         return response.data;
-    },
-
-    releaseUsage: async (usageId: number): Promise<void> => {
-        await apiClient.put(`/api/v1/admin/coupon-usages/${usageId}/release`);
     }
 };

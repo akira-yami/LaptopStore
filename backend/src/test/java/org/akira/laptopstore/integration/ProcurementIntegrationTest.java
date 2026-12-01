@@ -10,6 +10,7 @@ import org.akira.laptopstore.catalog.repository.CategoryRepository;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
 
+import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.inventory.entity.StockMovement;
 import org.akira.laptopstore.inventory.dto.request.PurchaseStockReceipt;
 import org.akira.laptopstore.inventory.repository.StockMovementRepository;
@@ -39,6 +40,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @EnabledIfSystemProperty(named = "cart.test.jdbc-url", matches = ".+")
 @SpringBootTest(properties = "app.ai.enabled=false")
@@ -127,20 +129,61 @@ public class ProcurementIntegrationTest {
         assertEquals("PURCHASE_RECEIPT", latestMovement.getType(), "Loại biến động kho phải là Nhập hàng");
         assertEquals(10, latestMovement.getDelta(), "Số lượng biến động phải là 10");
         assertEquals(createdPo.getId().toString(), latestMovement.getReferenceId(), "ID tham chiếu phải khớp với ID phiếu nhập");
-/*
-*Mã lỗi / Thông báo:org.opentest4j.AssertionFailedError: Phải sinh ra 1 dòng StockMovement ==> expected: <1> but was: <3> tại file ProcurementIntegrationTest.java:110
-*Nguyên nhân:
-    - Test Integration (tương tác trực tiếp với Database).
-    - Hàm DatabaseSeeder.java đã tự động chạy và insert 2 dòng StockMovement (hoặc các record có liên quan) vào DB hệt như môi trường thật.
-    → Do đó, khi gọi purchaseOrderService.receivePurchaseOrder(...), nó sinh ra thêm 1 dòng nữa
-    → Tổng cộng DB có 3 dòng StockMovement.
-    - Trong khi đó, ở dòng 110 của ProcurementIntegrationTest, em lại đếm toàn bộ số dòng trong bảng (stockMovementRepository.count()) và kỳ vọng nó bằng 1.
-    - Sự xung đột giữa Data mồi của Seeder và dữ liệu do Test sinh ra đã làm failed assertion này.
-* Giải pháp:
-    - Đừng dùng hàm .count() đếm toàn bộ bảng.
-    - Query trực tiếp để tìm chính xác dòng StockMovement vừa được sinh ra bởi phiếu nhập (dựa trên variantId và referenceId).
-*/
+    }
 
+    @Test
+    void partialReceive_IdempotentReplay_ThenClosePo_ShouldPreventDoubleIncrementAndBlockFurtherReceive() {
+        Long adminId = 1L;
 
+        CreatePurchaseOrderItemRequest itemReq = new CreatePurchaseOrderItemRequest();
+        itemReq.setVariantId(testVariant.getId());
+        itemReq.setQuantity(10);
+        itemReq.setUnitCost(BigDecimal.valueOf(800));
+
+        CreatePurchaseOrderRequest createReq = new CreatePurchaseOrderRequest();
+        createReq.setSupplierId(testSupplier.getId());
+        createReq.setItems(List.of(itemReq));
+
+        PurchaseOrderResponse createdPo = purchaseOrderService.createPurchaseOrder(adminId, createReq);
+
+        String idempotencyKey = "partial-replay-key-1";
+        ReceivePurchaseOrderRequest receiveReq = new ReceivePurchaseOrderRequest();
+        receiveReq.setIdempotencyKey(idempotencyKey);
+        receiveReq.setLines(List.of(new PurchaseStockReceipt(testVariant.getId(), 3)));
+
+        PurchaseOrderResponse firstReceive = purchaseOrderService.receivePurchaseOrder(createdPo.getId(), adminId, receiveReq);
+        assertEquals("PARTIALLY_RECEIVED", firstReceive.getStatus());
+        assertEquals(3, firstReceive.getItems().get(0).getReceivedQuantity());
+
+        // Duplicate replay with identical idempotencyKey
+        PurchaseOrderResponse replayReceive = purchaseOrderService.receivePurchaseOrder(createdPo.getId(), adminId, receiveReq);
+        assertEquals("PARTIALLY_RECEIVED", replayReceive.getStatus());
+        assertEquals(3, replayReceive.getItems().get(0).getReceivedQuantity(), "Idempotent replay must not double-increment receivedQuantity");
+
+        ProductVariant updatedVariant = productVariantRepository.findById(testVariant.getId()).orElseThrow();
+        assertEquals(3, updatedVariant.getQuantity(), "Idempotent replay must not double-increment catalog quantity");
+
+        List<StockMovement> poMovements = stockMovementRepository.findByVariantIdOrderByCreatedAtDesc(testVariant.getId()).stream()
+                .filter(m -> createdPo.getId().toString().equals(m.getReferenceId()))
+                .toList();
+        assertEquals(1, poMovements.size(), "Idempotent replay must produce only 1 StockMovement");
+
+        // Close partially received PO
+        PurchaseOrderResponse closedPo = purchaseOrderService.closePurchaseOrder(createdPo.getId(), adminId);
+        assertEquals("CLOSED", closedPo.getStatus());
+
+        // Receiving on CLOSED PO must fail with INVALID_PO_STATE
+        ReceivePurchaseOrderRequest nextReq = new ReceivePurchaseOrderRequest();
+        nextReq.setIdempotencyKey("partial-key-after-close");
+        nextReq.setLines(List.of(new PurchaseStockReceipt(testVariant.getId(), 1)));
+
+        BusinessException receiveAfterCloseEx = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.receivePurchaseOrder(createdPo.getId(), adminId, nextReq));
+        assertEquals("INVALID_PO_STATE", receiveAfterCloseEx.getCode());
+
+        // Cancelling CLOSED PO must also fail with INVALID_PO_STATE
+        BusinessException cancelAfterCloseEx = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.cancelPurchaseOrder(createdPo.getId(), adminId));
+        assertEquals("INVALID_PO_STATE", cancelAfterCloseEx.getCode());
     }
 }

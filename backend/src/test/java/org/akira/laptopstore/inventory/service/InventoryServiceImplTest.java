@@ -8,6 +8,7 @@ import org.akira.laptopstore.catalog.service.CatalogVariantQueryService;
 
 import org.akira.laptopstore.exception.ValidationException;
 import org.akira.laptopstore.inventory.dto.request.OrderStockDeduction;
+import org.akira.laptopstore.inventory.dto.request.PurchaseStockReceipt;
 import org.akira.laptopstore.inventory.entity.StockMovement;
 import org.mockito.ArgumentCaptor;
 
@@ -48,24 +49,57 @@ public class InventoryServiceImplTest {
         int delta = 10;
         String reason = "Nhập bù hàng thất lạc";
         Long actorId = 99L;
+        String idempotencyKey = "adj-key-1";
 
         StockChangeResult mockResult = new StockChangeResult(variantId, 50, 60);
+        when(stockMovementRepository.findByOperationKey("adj-1-adj-key-1")).thenReturn(Optional.empty());
         when(catalogCheckoutService.adjustStock(variantId, delta)).thenReturn(mockResult);
         when(stockMovementRepository.save(any(StockMovement.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         // Act (Thực thi)
-        inventoryService.adjustStock(variantId, delta, reason, actorId);
+        inventoryService.adjustStock(variantId, delta, reason, actorId, idempotencyKey);
 
         // Assert (Kiểm chứng)
         verify(catalogCheckoutService, times(1)).adjustStock(variantId, delta);
+        ArgumentCaptor<StockMovement> captor = ArgumentCaptor.forClass(StockMovement.class);
+        verify(stockMovementRepository, times(1)).save(captor.capture());
+        assertEquals("adj-1-adj-key-1", captor.getValue().getOperationKey());
+    }
+
+    @Test
+    void adjustStock_DuplicateIdempotencyKey_ShouldBeIdempotent() {
+        Long variantId = 1L;
+        int delta = 10;
+        String reason = "Nhập bù hàng thất lạc";
+        Long actorId = 99L;
+        String idempotencyKey = "  adj-key-dup  ";
+        String expectedOpKey = "adj-1-adj-key-dup";
+
+        when(stockMovementRepository.findByOperationKey(expectedOpKey))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(StockMovement.builder().operationKey(expectedOpKey).build()));
+        when(catalogCheckoutService.adjustStock(variantId, delta)).thenReturn(new StockChangeResult(variantId, 50, 60));
+        when(stockMovementRepository.save(any(StockMovement.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        inventoryService.adjustStock(variantId, delta, reason, actorId, idempotencyKey);
+        inventoryService.adjustStock(variantId, delta, reason, actorId, idempotencyKey);
+
+        verify(catalogCheckoutService, times(1)).adjustStock(variantId, delta);
         verify(stockMovementRepository, times(1)).save(any(StockMovement.class));
+    }
+
+    @Test
+    void adjustStock_BlankIdempotencyKey_ShouldThrowException() {
+        assertThrows(ValidationException.class, () ->
+                inventoryService.adjustStock(1L, 5, "Lý do hợp lệ", 99L, "   "));
+        verifyNoInteractions(catalogCheckoutService);
     }
 
     @Test
     void adjustStock_DeltaZero_ShouldThrowException() {
         // Act & Assert
         ValidationException exception = assertThrows(ValidationException.class, () -> {
-            inventoryService.adjustStock(1L, 0, "Lý do hợp lệ", 99L);
+            inventoryService.adjustStock(1L, 0, "Lý do hợp lệ", 99L, "adj-key-2");
         });
         assertEquals("Delta điều chỉnh kho phải khác 0", exception.getMessage());
     }
@@ -74,9 +108,43 @@ public class InventoryServiceImplTest {
     void adjustStock_EmptyReason_ShouldThrowException() {
         // Act & Assert
         ValidationException exception = assertThrows(ValidationException.class, () -> {
-            inventoryService.adjustStock(1L, 5, "   ", 99L);
+            inventoryService.adjustStock(1L, 5, "   ", 99L, "adj-key-3");
         });
         assertEquals("Bắt buộc phải nhập lý do khi điều chỉnh kho thủ công", exception.getMessage());
+    }
+
+    @Test
+    void receivePurchase_ShouldReturnOnlyAppliedLinesAndSkipAlreadyProcessed() {
+        Long poId = 15L;
+        Long actorId = 99L;
+        String idempotencyKey = "  po-key-1  ";
+        PurchaseStockReceipt line1 = new PurchaseStockReceipt(10L, 3);
+        PurchaseStockReceipt line2 = new PurchaseStockReceipt(20L, 5);
+
+        when(stockMovementRepository.findByOperationKey("receipt-15-po-key-1-variant-10"))
+                .thenReturn(Optional.empty());
+        when(stockMovementRepository.findByOperationKey("receipt-15-po-key-1-variant-20"))
+                .thenReturn(Optional.of(StockMovement.builder().operationKey("receipt-15-po-key-1-variant-20").build()));
+        when(catalogCheckoutService.adjustStock(10L, 3)).thenReturn(new StockChangeResult(10L, 0, 3));
+        when(stockMovementRepository.save(any(StockMovement.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<PurchaseStockReceipt> applied = inventoryService.receivePurchase(poId, actorId, idempotencyKey, List.of(line1, line2));
+
+        assertEquals(1, applied.size());
+        assertEquals(10L, applied.get(0).getVariantId());
+        assertEquals(3, applied.get(0).getQuantity());
+        verify(catalogCheckoutService, times(1)).adjustStock(10L, 3);
+        verify(catalogCheckoutService, never()).adjustStock(eq(20L), anyInt());
+        ArgumentCaptor<StockMovement> captor = ArgumentCaptor.forClass(StockMovement.class);
+        verify(stockMovementRepository, times(1)).save(captor.capture());
+        assertEquals("receipt-15-po-key-1-variant-10", captor.getValue().getOperationKey());
+    }
+
+    @Test
+    void receivePurchase_BlankIdempotencyKey_ShouldThrowException() {
+        assertThrows(ValidationException.class, () ->
+                inventoryService.receivePurchase(1L, 99L, "  ", List.of(new PurchaseStockReceipt(10L, 2))));
+        verifyNoInteractions(catalogCheckoutService);
     }
 
     @Test

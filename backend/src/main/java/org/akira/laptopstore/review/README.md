@@ -30,7 +30,7 @@
 - Một review trên order_item_id; người đánh giá phải là chủ đơn đã DELIVERED.
 - Rating 1..5 được kiểm tra ở request, service và CHECK DB.
 - userId, productId/variantId xác định từ principal và order item; không tin trường client để chứng minh đã mua.
-- USER chỉ sửa review của mình. STAFF/ADMIN được đổi cờ `visible`; ERD không có cột lưu lý do/người ẩn, nên muốn audit moderation phải mở rộng ERD trước. Không đổi rating thay khách.
+- USER chỉ sửa review của mình. STAFF/ADMIN được đổi cờ `visible` qua `PATCH /api/v1/staff/reviews/{reviewId}/visibility` kèm `UpdateReviewVisibilityRequest.note` tùy chọn (≤ 500 ký tự). Migration V20 bổ sung `moderated_by_user_id`, `moderated_at`, `moderation_note` trên `reviews`, ghi nhận đầy đủ và trả về trong `ReviewResponse`. Không đổi rating thay khách.
 - Chỉ review hiển thị được dùng tính điểm trung bình. Không tạo quan hệ service ngược catalog → review; frontend gọi API review riêng.
 
 ## API hiện có
@@ -44,7 +44,7 @@
 | `GET /api/v1/products/{productId}/reviews` | Public | Phân trang, chỉ review hiển thị, mặc định mới nhất |
 | `GET /api/v1/products/{productId}/reviews/summary` | Public | `averageRating`, `totalReviews`, `ratingCounts` (đủ 1..5) |
 | `GET /api/v1/staff/reviews?visible=&rating=` | STAFF/ADMIN | Danh sách duyệt, lọc tùy chọn |
-| `PATCH /api/v1/staff/reviews/{id}/visibility` | STAFF/ADMIN | Body `{visible}` |
+| `PATCH /api/v1/staff/reviews/{reviewId}/visibility` | STAFF/ADMIN | Body `{visible, note}` (`note` tùy chọn ≤ 500 ký tự); ghi `moderatedByUserId`, `moderatedAt`, `moderationNote` vào `ReviewResponse` |
 
 Mã lỗi: 400 `VALIDATION_ERROR`, 403 `REVIEW_FORBIDDEN`, 404 `RESOURCE_NOT_FOUND`, 409 `REVIEW_ALREADY_EXISTS` (kể cả 2 request đồng thời), 422 `REVIEW_NOT_ALLOWED` (đơn chưa giao, sửa review đã ẩn).
 

@@ -28,9 +28,9 @@ Inventory là **use-case owner duy nhất của thay đổi số lượng tồn*
 ## Bất biến và ràng buộc
 
 - `product_variants.quantity` không được âm; ERD không có bảng `inventory_stocks`.
-- Mọi biến động sau khởi tạo đi qua InventoryService; checkout giảm, cancel restore tăng, purchase receipt tăng.
+- Mọi biến động sau khởi tạo đi qua `InventoryService`; checkout giảm (`SALE`), hủy/trả hàng tăng (`restoreForOrder` / `restoreForReturnedOrder`), nhập hàng tăng (`receivePurchase` trả về `List<PurchaseStockReceipt>` gồm các dòng thực tế đã cộng kho để tránh cộng dồn trên phiếu khi replay idempotent).
 - Cập nhật stock và append StockMovement trong cùng transaction; ledger lỗi phải rollback stock.
-- Mỗi StockMovement có `operationKey` UQ toàn cục để retry không cộng/trừ hai lần. Lệnh nhiều dòng phải tạo key riêng ổn định cho từng movement, ví dụ ghép key nghiệp vụ với variant ID.
+- Mỗi StockMovement có `operationKey` UQ toàn cục để retry không cộng/trừ hai lần. Điều chỉnh thủ công `POST /api/v1/admin/inventory/variants/{variantId}/adjust` bắt buộc truyền `idempotencyKey` (`@NotBlank`), sinh `operationKey = "adj-" + variantId + "-" + idempotencyKey`. Lệnh nhiều dòng phải tạo key riêng ổn định cho từng movement, ví dụ ghép key nghiệp vụ với variant ID.
 - Lệnh nhiều dòng gộp theo variant rồi khóa ProductVariant theo ID tăng dần.
 - SALE delta âm; CANCEL_RESTORE/PURCHASE_RECEIPT delta dương; ADJUSTMENT bắt buộc reason + actor.
 - Movement append-only; lưu before/delta/after/reference. DELIVERED không giảm stock lần nữa.

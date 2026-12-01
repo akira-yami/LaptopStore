@@ -58,6 +58,8 @@ class ReviewServiceImplTest {
         assertEquals("Máy chạy mượt", result.getComment());
         assertEquals(7L, result.getProductId());
         assertEquals("16GB / 512GB", result.getVariantName());
+        assertEquals("Phan Anh Khang", result.getReviewerName());
+        assertEquals("/api/v1/users/42/avatar?v=1", result.getReviewerAvatarUrl());
         assertTrue(result.getVisible());
     }
 
@@ -243,6 +245,61 @@ class ReviewServiceImplTest {
         verify(reviews, never()).findAll(any(Pageable.class));
     }
 
+    // ---------- Kiểm duyệt review (visibility + audit) ----------
+
+    @Test
+    void setVisibilityRecordsModeratorAuditAndTrimmedNote() {
+        Review review = review(1L, 101L, true);
+        when(reviews.findById(1L)).thenReturn(Optional.of(review));
+        when(reviews.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orders.getOrderItemForReview(101L)).thenReturn(item(101L, 42L, OrderStatus.DELIVERED));
+
+        ReviewResponse result = service.setVisibility(1L, false, 84L, "  Nội dung không phù hợp  ");
+
+        assertFalse(result.getVisible());
+        assertEquals(84L, result.getModeratedByUserId());
+        assertNotNull(result.getModeratedAt());
+        assertEquals("Nội dung không phù hợp", result.getModerationNote());
+    }
+
+    @Test
+    void setVisibilityStoresBlankNoteAsNull() {
+        Review review = review(1L, 101L, false);
+        when(reviews.findById(1L)).thenReturn(Optional.of(review));
+        when(reviews.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orders.getOrderItemForReview(101L)).thenReturn(item(101L, 42L, OrderStatus.DELIVERED));
+
+        ReviewResponse result = service.setVisibility(1L, true, 84L, "   ");
+
+        assertTrue(result.getVisible());
+        assertEquals(84L, result.getModeratedByUserId());
+        assertNotNull(result.getModeratedAt());
+        assertNull(result.getModerationNote());
+    }
+
+    @Test
+    void setVisibilityRejectsInvalidActorId() {
+        assertThrows(ValidationException.class, () -> service.setVisibility(1L, false, null, "Spam"));
+        assertThrows(ValidationException.class, () -> service.setVisibility(1L, false, 0L, "Spam"));
+        assertThrows(ValidationException.class, () -> service.setVisibility(1L, false, -5L, "Spam"));
+        verifyNoInteractions(reviews);
+    }
+
+    @Test
+    void setVisibilityRejectsNoteOver500Characters() {
+        String longNote = "a".repeat(501);
+
+        assertThrows(ValidationException.class, () -> service.setVisibility(1L, false, 84L, longNote));
+        verify(reviews, never()).save(any());
+    }
+
+    @Test
+    void setVisibilityMissingReviewThrowsNotFound() {
+        when(reviews.findById(999L)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.setVisibility(999L, false, 84L, "Spam"));
+    }
+
     private CreateReviewRequest createRequest(Long orderItemId, Integer rating, String comment) {
         CreateReviewRequest request = new CreateReviewRequest();
         request.setOrderItemId(orderItemId);
@@ -272,6 +329,8 @@ class ReviewServiceImplTest {
                 .orderItemId(orderItemId)
                 .orderId(500L)
                 .userId(userId)
+                .reviewerName("Phan Anh Khang")
+                .reviewerAvatarUrl("/api/v1/users/" + userId + "/avatar?v=1")
                 .productId(7L)
                 .variantId(70L)
                 .productName("MacBook Air M3")

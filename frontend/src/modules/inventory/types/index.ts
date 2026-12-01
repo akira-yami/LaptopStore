@@ -35,6 +35,7 @@ export interface InventoryStock {
 export interface AdjustStockRequest {
     delta: number;
     reason: string;
+    idempotencyKey: string;
 }
 
 // Cấu trúc phân trang chung trả về từ Spring Data (Page<T>)

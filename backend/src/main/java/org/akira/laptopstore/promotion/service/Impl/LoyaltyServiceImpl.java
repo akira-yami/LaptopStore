@@ -226,6 +226,60 @@ public class LoyaltyServiceImpl implements LoyaltyService {
                 earnedPoints, userId, displayOrderRef, newBalance);
     }
 
+    @Override
+    @Transactional
+    public void reversePointsForReturnedOrder(Long userId, Long orderId, String orderCode) {
+        if (userId == null || userId <= 0 || orderId == null || orderId <= 0) {
+            return;
+        }
+
+        String reverseKey = "REVERSE_ORDER_" + orderId;
+        if (loyaltyTransactionRepository.existsByOperationKey(reverseKey)) {
+            return;
+        }
+
+        LoyaltyTransaction earnTx = loyaltyTransactionRepository.findByOperationKey("EARN_ORDER_" + orderId)
+                .orElse(null);
+        if (earnTx == null || earnTx.getPointsDelta() == null || earnTx.getPointsDelta() <= 0) {
+            return;
+        }
+
+        LoyaltyAccount account = loyaltyAccountRepository.findByUserIdForUpdate(userId)
+                .orElse(null);
+        if (account == null) {
+            return;
+        }
+
+        int currentBalance = account.getPointsBalance() != null ? account.getPointsBalance() : 0;
+        int currentEarned = account.getTotalEarned() != null ? account.getTotalEarned() : 0;
+        int actualDeduct = Math.min(currentBalance, earnTx.getPointsDelta());
+        int newBalance = currentBalance - actualDeduct;
+        int newTotalEarned = Math.max(0, currentEarned - actualDeduct);
+
+        account.setPointsBalance(newBalance);
+        account.setTotalEarned(newTotalEarned);
+        loyaltyAccountRepository.save(account);
+
+        String displayOrderRef = (orderCode != null && !orderCode.isBlank())
+                ? orderCode.trim()
+                : String.valueOf(orderId);
+        LoyaltyTransaction tx = LoyaltyTransaction.builder()
+                .userId(userId)
+                .type(LoyaltyTransactionType.REVERSE_ORDER)
+                .pointsDelta(-actualDeduct)
+                .balanceAfter(newBalance)
+                .referenceType("ORDER")
+                .referenceId(displayOrderRef)
+                .operationKey(reverseKey)
+                .description("Thu hồi điểm từ đơn hàng trả lại #" + displayOrderRef)
+                .createdAt(Instant.now())
+                .build();
+        loyaltyTransactionRepository.save(tx);
+
+        log.info("Đã thu hồi {} điểm Loyalty của userId={} từ đơn hàng trả lại #{} (số dư mới={})",
+                actualDeduct, userId, displayOrderRef, newBalance);
+    }
+
     private String generateUniqueLoyaltyCouponCode(int pointsCost) {
         String prefix = "LYL" + pointsCost + "-";
         for (int attempt = 0; attempt < 10; attempt++) {

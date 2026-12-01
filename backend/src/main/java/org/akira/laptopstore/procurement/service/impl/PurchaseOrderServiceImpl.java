@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -144,78 +145,85 @@ private final PurchaseOrderRepository purchaseOrderRepository;
                 .toList();
     }
 
-/*
-======================== ĐÃ XÓA CODE CŨ VÀ CẬP NHẬP CODE MỚI - Hàm receivePurchaseOrder =======================
-*Hàm receivePurchaseOrder CŨ có một lỗ hổng logic. Nếu Frontend (hoặc ai đó dùng Postman) gửi một request nhận hàng nhưng danh sách request.getLines() bị rỗng [], hoặc gửi danh sách toàn số lượng 0 (ví dụ: [{variantId: 1, quantity: 0}]):
-    1. Code vẫn chạy qua bước gom nhóm receiveMap.
-    2. Phiếu nhập nháp (DRAFT) sẽ bị đổi trạng thái thành PARTIALLY_RECEIVED (do không nhận đủ hàng) mặc dù thực tế chẳng nhận được món nào.
-    3. Sau đó, nó ném mảng rỗng sang inventoryService.receivePurchase, và bị tầng Inventory quăng lỗi ValidationException. → Lỗi văng ra làm Rollback, nhưng API trả về 500 Internal Server Error hoặc 400 Bad Request chưa rõ ràng cho Frontend.
-*/
-
     @Override
     @Transactional
     public PurchaseOrderResponse receivePurchaseOrder(Long id, Long actorId, ReceivePurchaseOrderRequest request) {
         // 1. Khóa phiếu nhập bằng PESSIMISTIC_WRITE
-        PurchaseOrder purchaseOrder = purchaseOrderRepository.findByIdForUpdate(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập với ID: " + id));
+        PurchaseOrder purchaseOrder = purchaseOrderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập với ID: " + id));
 
-        // 2. Kiểm tra trạng thái hợp lệ
-        if ("RECEIVED".equalsIgnoreCase(purchaseOrder.getStatus()) || "CANCELLED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+        // 2. Kiểm tra trạng thái hợp lệ (chặn RECEIVED, CANCELLED, CLOSED)
+        String status = purchaseOrder.getStatus();
+        if ("RECEIVED".equalsIgnoreCase(status)
+                || "CANCELLED".equalsIgnoreCase(status)
+                || "CLOSED".equalsIgnoreCase(status)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PO_STATE",
-                    "Phiếu nhập đã hoàn tất hoặc đã hủy, không thể nhận thêm hàng.");
+                    "Phiếu nhập đã hoàn tất, đã đóng hoặc đã hủy, không thể nhận thêm hàng.");
         }
 
-        // 3. CHẶN LỖI PAYLOAD RỖNG VÀ LỌC SỐ LƯỢNG ẢO
-        if (request.getLines() == null || request.getLines().isEmpty()) {
+        // 3. Kiểm tra payload (lines, idempotencyKey, variantIds hợp lệ, số lượng > 0, không trùng variantId)
+        if (request == null || request.getLines() == null || request.getLines().isEmpty()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PAYLOAD",
                     "Danh sách nhận hàng không được để trống!");
         }
-
-        Map<Long, Integer> receiveMap = request.getLines().stream()
-                .filter(line -> line.getQuantity() != null && line.getQuantity() > 0) // Loại bỏ hàng gửi lên có quantity <= 0
-                .collect(Collectors.toMap(
-                        PurchaseStockReceipt::getVariantId,
-                        PurchaseStockReceipt::getQuantity,
-                        Integer::sum
-                ));
-
-        if (receiveMap.isEmpty()) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PAYLOAD", 
-                    "Không có sản phẩm nào có số lượng nhận hợp lệ (> 0)!");
+        if (request.getIdempotencyKey() == null || request.getIdempotencyKey().trim().isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PAYLOAD",
+                    "Idempotency Key không được để trống!");
         }
 
+        Map<Long, PurchaseOrderItem> itemsByVariantId = purchaseOrder.getItems().stream()
+                .collect(Collectors.toMap(PurchaseOrderItem::getVariantId, item -> item));
 
-        // 4. Kiểm tra mã hàng gửi lên có thuộc phiếu nhập này không
-        Set<Long> poVariantIds = purchaseOrder.getItems().stream().map(PurchaseOrderItem::getVariantId).collect(Collectors.toSet());
-        for (Long variantId : receiveMap.keySet()) {
-            if (!poVariantIds.contains(variantId)) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_VARIANT", 
-                        "Mã hàng " + variantId + " không thuộc phiếu nhập này.");
+        Set<Long> seenVariantIds = new HashSet<>();
+        List<PurchaseStockReceipt> stockReceipts = new ArrayList<>(request.getLines().size());
+        for (PurchaseStockReceipt line : request.getLines()) {
+            if (line == null || line.getVariantId() == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PAYLOAD",
+                        "Thông tin dòng nhận hàng không hợp lệ!");
             }
+            if (line.getQuantity() == null || line.getQuantity() <= 0) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_QUANTITY",
+                        "Số lượng nhận phải lớn hơn 0");
+            }
+            if (!seenVariantIds.add(line.getVariantId())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PAYLOAD",
+                        "Không được trùng lặp mã hàng trong cùng một lần nhận: " + line.getVariantId());
+            }
+            if (!itemsByVariantId.containsKey(line.getVariantId())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_VARIANT",
+                        "Mã hàng " + line.getVariantId() + " không thuộc phiếu nhập này.");
+            }
+            stockReceipts.add(new PurchaseStockReceipt(line.getVariantId(), line.getQuantity()));
         }
 
-        // 5. Đối chiếu số lượng và cập nhật receivedQuantity
-        boolean allFullyReceived = true;
-        for (PurchaseOrderItem item : purchaseOrder.getItems()) {
-            Integer quantityToReceive = receiveMap.get(item.getVariantId());
-            if (quantityToReceive != null) {
-                if (quantityToReceive <= 0) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_QUANTITY", "Số lượng nhận phải lớn hơn 0");
-                }
-                int remaining = item.getQuantity() - item.getReceivedQuantity();
-                if (quantityToReceive > remaining) {
-                    throw new BusinessException(HttpStatus.BAD_REQUEST, "OVER_RECEIVE", 
-                            "Số lượng nhận (" + quantityToReceive + ") vượt quá số lượng đặt hàng còn lại (" + remaining + ") cho mã hàng: " + item.getVariantId());
-                }
-                item.setReceivedQuantity(item.getReceivedQuantity() + quantityToReceive);
-            }
+        // 4. Gọi InventoryService TRƯỚC để áp dụng tồn kho theo idempotencyKey
+        List<PurchaseStockReceipt> appliedLines = inventoryService.receivePurchase(
+                purchaseOrder.getId(), actorId, request.getIdempotencyKey(), stockReceipts);
 
-            // Nếu có bất kỳ món nào chưa nhận đủ số lượng đặt, thì phiếu này chưa RECEIVED toàn phần
-            if (item.getReceivedQuantity() < item.getQuantity()) {
-                allFullyReceived = false;
-            }
+        // 5. Idempotent replay: không thay đổi PO items hay status
+        if (appliedLines == null || appliedLines.isEmpty()) {
+            return purchaseOrderMapper.toResponse(purchaseOrder);
         }
 
-        // 6. Cập nhật trạng thái phiếu nhập
+        // 6. Kiểm tra over-receive và cộng dồn receivedQuantity chỉ cho các dòng thực sự được áp dụng
+        for (PurchaseStockReceipt applied : appliedLines) {
+            PurchaseOrderItem item = itemsByVariantId.get(applied.getVariantId());
+            if (item == null) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_VARIANT",
+                        "Mã hàng " + applied.getVariantId() + " không thuộc phiếu nhập này.");
+            }
+            int currentReceived = item.getReceivedQuantity() == null ? 0 : item.getReceivedQuantity();
+            int remaining = item.getQuantity() - currentReceived;
+            if (applied.getQuantity() > remaining) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "OVER_RECEIVE",
+                        "Số lượng nhận (" + applied.getQuantity() + ") vượt quá số lượng đặt hàng còn lại (" + remaining + ") cho mã hàng: " + item.getVariantId());
+            }
+            item.setReceivedQuantity(currentReceived + applied.getQuantity());
+        }
+
+        // 7. Tính lại trạng thái phiếu nhập, lưu và trả về
+        boolean allFullyReceived = purchaseOrder.getItems().stream()
+                .allMatch(item -> item.getReceivedQuantity() >= item.getQuantity());
         if (allFullyReceived) {
             purchaseOrder.setStatus("RECEIVED");
             purchaseOrder.setReceivedAt(java.time.LocalDateTime.now());
@@ -224,14 +232,22 @@ private final PurchaseOrderRepository purchaseOrderRepository;
         }
 
         PurchaseOrder savedOrder = purchaseOrderRepository.save(purchaseOrder);
+        return purchaseOrderMapper.toResponse(savedOrder);
+    }
 
-        // 7. Gọi sang InventoryService để cộng tồn kho và ghi sổ cái (nằm trong cùng transaction)
-        List<PurchaseStockReceipt> stockReceipts = receiveMap.entrySet().stream()
-                .map(e -> new PurchaseStockReceipt(e.getKey(), e.getValue()))
-                .toList();
+    @Override
+    @Transactional
+    public PurchaseOrderResponse closePurchaseOrder(Long id, Long actorId) {
+        PurchaseOrder purchaseOrder = purchaseOrderRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phiếu nhập với ID: " + id));
 
-        inventoryService.receivePurchase(purchaseOrder.getId(), actorId, request.getIdempotencyKey(), stockReceipts);
+        if (!"PARTIALLY_RECEIVED".equalsIgnoreCase(purchaseOrder.getStatus())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PO_STATE",
+                    "Chỉ có thể đóng phiếu nhập đang ở trạng thái PARTIALLY_RECEIVED!");
+        }
 
+        purchaseOrder.setStatus("CLOSED");
+        PurchaseOrder savedOrder = purchaseOrderRepository.save(purchaseOrder);
         return purchaseOrderMapper.toResponse(savedOrder);
     }
 }

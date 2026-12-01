@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -83,56 +84,164 @@ public class PurchaseOrderServiceImplTest {
     }
 
     @Test
+    void cancelPurchaseOrder_ClosedPo_ShouldThrowInvalidPoState() {
+        PurchaseOrder closedOrder = PurchaseOrder.builder().id(1L).status("CLOSED").build();
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(closedOrder));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.cancelPurchaseOrder(1L, 99L));
+        assertEquals("INVALID_PO_STATE", exception.getCode());
+    }
+
+    @Test
+    void closePurchaseOrder_PartiallyReceived_ShouldSetClosed() {
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("PARTIALLY_RECEIVED").items(List.of()).build();
+        PurchaseOrderResponse expectedResponse = PurchaseOrderResponse.builder().id(1L).status("CLOSED").build();
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+        when(purchaseOrderRepository.save(po)).thenReturn(po);
+        when(purchaseOrderMapper.toResponse(po)).thenReturn(expectedResponse);
+
+        PurchaseOrderResponse actual = purchaseOrderService.closePurchaseOrder(1L, 99L);
+
+        assertEquals("CLOSED", po.getStatus());
+        assertEquals("CLOSED", actual.getStatus());
+        verify(purchaseOrderRepository).save(po);
+    }
+
+    @Test
+    void closePurchaseOrder_NotPartiallyReceived_ShouldThrowInvalidPoState() {
+        for (String invalidStatus : List.of("DRAFT", "RECEIVED", "CANCELLED", "CLOSED")) {
+            PurchaseOrder po = PurchaseOrder.builder().id(1L).status(invalidStatus).build();
+            when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+
+            BusinessException exception = assertThrows(BusinessException.class, () ->
+                    purchaseOrderService.closePurchaseOrder(1L, 99L));
+            assertEquals("INVALID_PO_STATE", exception.getCode());
+        }
+        verify(purchaseOrderRepository, never()).save(any());
+    }
+
+    @Test
     void receivePurchaseOrder_OverReceive_ShouldThrowException() {
         PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(50).receivedQuantity(10).build();
         PurchaseOrder po = PurchaseOrder.builder().id(1L).status("DRAFT").items(List.of(item)).build();
         when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
 
         ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
-        request.setIdempotencyKey(java.util.UUID.randomUUID().toString()); // Set mock key
-        request.setLines(List.of(new PurchaseStockReceipt(10L, 41)));
-/*
-*Mã lỗi: The constructor ReceivePurchaseOrderRequest(List.of(...)) is undefined
-*Nguyên nhân: Đang cố khởi tạo object bằng constructor truyền vào 1 tham số là List.
-    * Tuy nhiên, vì chúng ta vừa thêm trường String idempotencyKey vào ReceivePurchaseOrderRequest, cấu trúc của @AllArgsConstructor (nếu dùng Lombok) đã thay đổi (cần 2 tham số).
-    * Nếu class chỉ có @NoArgsConstructor, thì việc gọi new ReceivePurchaseOrderRequest(List) là hoàn toàn sai.
-→ Giải pháp: Thay vì dùng constructor 1 tham số, hãy khởi tạo object rỗng và dùng Setter để set cả lines lẫn idempotencyKey
-→ Thay đoạn code cũ: ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest(List.of(new PurchaseStockReceipt(10L, 41)));
-→ Thành đoạn code mới:
-    ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
-    request.setIdempotencyKey(java.util.UUID.randomUUID().toString()); // Set mock key
-    request.setLines(List.of(new PurchaseStockReceipt(10L, 41)));
-→ Ở phía dưới, thay đổi tương tự với những chỗ nào khai báo ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest(List.of(new PurchaseStockReceipt(.....)));
-*/
+        request.setIdempotencyKey("key-over");
+        List<PurchaseStockReceipt> lines = List.of(new PurchaseStockReceipt(10L, 41));
+        request.setLines(lines);
+        when(inventoryService.receivePurchase(eq(1L), eq(99L), eq("key-over"), anyList())).thenReturn(lines);
 
         BusinessException exception = assertThrows(BusinessException.class, () -> {
             purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
         });
         assertEquals("OVER_RECEIVE", exception.getCode());
-        verify(inventoryService, never()).receivePurchase(anyLong(), anyLong(), anyString(), anyList());
-/*
-*Bài test này đang kiểm tra trường hợp "Nhận lố số lượng hàng" (Over Receive).
-*Trong thực tế, class PurchaseOrderServiceImpl đã hoạt động ĐÚNG: nó phát hiện số lượng lố, ném ra ngoại lệ BusinessException và dừng ngay lập tức trước khi kịp chạy xuống dòng gọi inventoryService.receivePurchase(...).
-*Tuy nhiên, trong file Test ở dòng 99, lệnh verify(inventoryService).receivePurchase(...) để kỳ vọng rằng hàm này phải được gọi.
-*Do code đã văng lỗi và dừng sớm, hàm mock này không bao giờ được chạm tới (zero interactions), dẫn đến test bị fail.
-→ Giải pháp: Thay vì verify hàm được gọi, đối với kịch bản Exception, em phải verify rằng hàm KHÔNG BAO GIỜ được gọi để đảm bảo an toàn.
-    → import static org.mockito.Mockito.* → verify(inventoryService, never()).receivePurchase(...........)
-*/
+        verify(purchaseOrderRepository, never()).save(any());
     }
 
     @Test
-    void receivePurchaseOrder_AlreadyReceivedOrCancelled_ShouldThrowException() {
-        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("CANCELLED").build();
+    void receivePurchaseOrder_AlreadyReceivedOrCancelledOrClosed_ShouldThrowException() {
+        for (String state : List.of("CANCELLED", "RECEIVED", "CLOSED")) {
+            PurchaseOrder po = PurchaseOrder.builder().id(1L).status(state).build();
+            when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+
+            ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
+            request.setIdempotencyKey(java.util.UUID.randomUUID().toString());
+            request.setLines(List.of(new PurchaseStockReceipt(10L, 5)));
+
+            BusinessException exception = assertThrows(BusinessException.class, () -> {
+                purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
+            });
+            assertEquals("INVALID_PO_STATE", exception.getCode());
+        }
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void receivePurchaseOrder_BlankIdempotencyKey_ShouldThrowInvalidPayload() {
+        PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(50).receivedQuantity(0).build();
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("DRAFT").items(List.of(item)).build();
         when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
 
         ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
-        request.setIdempotencyKey(java.util.UUID.randomUUID().toString()); // Set mock key
+        request.setIdempotencyKey("   ");
         request.setLines(List.of(new PurchaseStockReceipt(10L, 5)));
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> {
-            purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
-        });
-        assertEquals("INVALID_PO_STATE", exception.getCode());
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.receivePurchaseOrder(1L, 99L, request));
+        assertEquals("INVALID_PAYLOAD", exception.getCode());
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void receivePurchaseOrder_DuplicateVariantIds_ShouldThrowInvalidPayload() {
+        PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(50).receivedQuantity(0).build();
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("DRAFT").items(List.of(item)).build();
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+
+        ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
+        request.setIdempotencyKey("key-dup");
+        request.setLines(List.of(new PurchaseStockReceipt(10L, 2), new PurchaseStockReceipt(10L, 3)));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.receivePurchaseOrder(1L, 99L, request));
+        assertEquals("INVALID_PAYLOAD", exception.getCode());
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void receivePurchaseOrder_NonPositiveQuantity_ShouldThrowInvalidQuantity() {
+        PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(50).receivedQuantity(0).build();
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("DRAFT").items(List.of(item)).build();
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+
+        ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
+        request.setIdempotencyKey("key-zero");
+        request.setLines(List.of(new PurchaseStockReceipt(10L, 0)));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.receivePurchaseOrder(1L, 99L, request));
+        assertEquals("INVALID_QUANTITY", exception.getCode());
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void receivePurchaseOrder_InvalidVariant_ShouldThrowInvalidVariant() {
+        PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(50).receivedQuantity(0).build();
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("DRAFT").items(List.of(item)).build();
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+
+        ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
+        request.setIdempotencyKey("key-bad-var");
+        request.setLines(List.of(new PurchaseStockReceipt(999L, 5)));
+
+        BusinessException exception = assertThrows(BusinessException.class, () ->
+                purchaseOrderService.receivePurchaseOrder(1L, 99L, request));
+        assertEquals("INVALID_VARIANT", exception.getCode());
+        verifyNoInteractions(inventoryService);
+    }
+
+    @Test
+    void receivePurchaseOrder_IdempotentReplay_ShouldNotMutatePoOrStatus() {
+        PurchaseOrderItem item = PurchaseOrderItem.builder().variantId(10L).quantity(10).receivedQuantity(3).build();
+        PurchaseOrder po = PurchaseOrder.builder().id(1L).status("PARTIALLY_RECEIVED").items(List.of(item)).build();
+        PurchaseOrderResponse expected = PurchaseOrderResponse.builder().id(1L).status("PARTIALLY_RECEIVED").build();
+
+        when(purchaseOrderRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(po));
+        when(inventoryService.receivePurchase(eq(1L), eq(99L), eq("replay-key"), anyList())).thenReturn(List.of());
+        when(purchaseOrderMapper.toResponse(po)).thenReturn(expected);
+
+        ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
+        request.setIdempotencyKey("replay-key");
+        request.setLines(List.of(new PurchaseStockReceipt(10L, 3)));
+
+        PurchaseOrderResponse actual = purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
+
+        assertEquals("PARTIALLY_RECEIVED", po.getStatus());
+        assertEquals(3, item.getReceivedQuantity());
+        assertEquals("PARTIALLY_RECEIVED", actual.getStatus());
+        verify(purchaseOrderRepository, never()).save(any());
     }
 
     @Test
@@ -144,27 +253,16 @@ public class PurchaseOrderServiceImplTest {
         when(purchaseOrderRepository.save(any(PurchaseOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
-        request.setIdempotencyKey(java.util.UUID.randomUUID().toString()); // Set mock key
-        request.setLines(List.of(new PurchaseStockReceipt(10L, 20)));
+        request.setIdempotencyKey("partial-key");
+        List<PurchaseStockReceipt> lines = List.of(new PurchaseStockReceipt(10L, 20));
+        request.setLines(lines);
+        when(inventoryService.receivePurchase(eq(1L), eq(99L), eq("partial-key"), anyList())).thenReturn(lines);
 
         purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
 
         assertEquals("PARTIALLY_RECEIVED", po.getStatus());
         assertEquals(20, item.getReceivedQuantity());
-        verify(inventoryService, times(1)).receivePurchase(eq(1L), eq(99L), anyString(), anyList());
-/*
-*Mã lỗi: not applicable for the arguments (Long, Long, String) (Thiếu tham số List)
-*Nguyên nhân: Interface InventoryService đã được đổi chữ ký hàm thành 4 tham số: (Long purchaseOrderId, Long actorId, String idempotencyKey, List<PurchaseStockReceipt> lines).
-    * Trong file Test, các lệnh verify(inventoryService).receivePurchase(...) hoặc doNothing().when(...) vẫn đang sử dụng cấu trúc cũ (3 tham số) khiến trình biên dịch báo lỗi truyền sai kiểu dữ liệu và thiếu tham số.
-→ Giải pháp: Tìm đến các dòng và cập nhật lại tham số truyền vào hàm Mock/Verify. → Phải chèn thêm tham số String vào vị trí thứ 3.
-    * Nếu đang dùng Mockito verify:
-        CŨ (Dòng 120, 139): verify(inventoryService).receivePurchase(eq(1L), eq(1L), anyList());
-        MỚI:
-            import static org.mockito.ArgumentMatchers.anyString;
-            import static org.mockito.ArgumentMatchers.anyList;
-            ...
-            verify(inventoryService, times(1)).receivePurchase(eq(1L), eq(1L), anyString(), anyList());
-*/
+        verify(inventoryService, times(1)).receivePurchase(eq(1L), eq(99L), eq("partial-key"), anyList());
     }
 
     @Test
@@ -176,14 +274,16 @@ public class PurchaseOrderServiceImplTest {
         when(purchaseOrderRepository.save(any(PurchaseOrder.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ReceivePurchaseOrderRequest request = new ReceivePurchaseOrderRequest();
-        request.setIdempotencyKey(java.util.UUID.randomUUID().toString()); // Set mock key
-        request.setLines(List.of(new PurchaseStockReceipt(10L, 10)));
+        request.setIdempotencyKey("full-key");
+        List<PurchaseStockReceipt> lines = List.of(new PurchaseStockReceipt(10L, 10));
+        request.setLines(lines);
+        when(inventoryService.receivePurchase(eq(1L), eq(99L), eq("full-key"), anyList())).thenReturn(lines);
 
         purchaseOrderService.receivePurchaseOrder(1L, 99L, request);
 
         assertEquals("RECEIVED", po.getStatus());
         assertEquals(50, item.getReceivedQuantity());
-        verify(inventoryService, times(1)).receivePurchase(eq(1L), eq(99L), anyString(), anyList());
-
+        assertNotNull(po.getReceivedAt());
+        verify(inventoryService, times(1)).receivePurchase(eq(1L), eq(99L), eq("full-key"), anyList());
     }
 }

@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -103,11 +104,19 @@ public class ReviewServiceImpl
     }
 
     @Override
-    public ReviewResponse setVisibility(Long reviewId, boolean isVisible) {
+    public ReviewResponse setVisibility(Long reviewId, boolean isVisible, Long actorId, String note) {
 
+        if (actorId == null || actorId <= 0) {
+            throw new ValidationException("Invalid moderator user ID");
+        }
+
+        String normalizedNote = normalizeModerationNote(note);
         Review review = findReview(reviewId);
 
         review.setVisible(isVisible);
+        review.setModeratedByUserId(actorId);
+        review.setModeratedAt(Instant.now());
+        review.setModerationNote(normalizedNote);
 
         Review saved = repository.save(review);
 
@@ -262,6 +271,14 @@ public class ReviewServiceImpl
         return trimmed.isEmpty() ? null : trimmed;
     }
 
+    private String normalizeModerationNote(String note) {
+        String normalized = normalizeComment(note);
+        if (normalized != null && normalized.length() > 500) {
+            throw new ValidationException("Moderation note must not exceed 500 characters");
+        }
+        return normalized;
+    }
+
     private ReviewResponse toResponse(Review review, OrderItemReviewInfo orderItem) {
 
         ReviewResponse.ReviewResponseBuilder builder = ReviewResponse.builder()
@@ -270,6 +287,9 @@ public class ReviewServiceImpl
                 .rating(review.getRating())
                 .comment(review.getComment())
                 .visible(review.getVisible())
+                .moderatedByUserId(review.getModeratedByUserId())
+                .moderatedAt(review.getModeratedAt())
+                .moderationNote(review.getModerationNote())
                 .createdAt(review.getCreatedAt())
                 .updatedAt(review.getUpdatedAt());
 
@@ -277,7 +297,9 @@ public class ReviewServiceImpl
             builder.productId(orderItem.getProductId())
                     .variantId(orderItem.getVariantId())
                     .productName(orderItem.getProductName())
-                    .variantName(orderItem.getVariantName());
+                    .variantName(orderItem.getVariantName())
+                    .reviewerName(orderItem.getReviewerName())
+                    .reviewerAvatarUrl(orderItem.getReviewerAvatarUrl());
         }
 
         return builder.build();

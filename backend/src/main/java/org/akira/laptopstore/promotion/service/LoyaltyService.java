@@ -13,4 +13,6 @@ public interface LoyaltyService {
     LoyaltyRedeemResponse redeemPointsForCoupon(Long userId, RedeemLoyaltyCouponRequest request);
 
     void awardPointsForDeliveredOrder(Long userId, Long orderId, String orderCode, BigDecimal totalAmount);
+
+    void reversePointsForReturnedOrder(Long userId, Long orderId, String orderCode);
 }

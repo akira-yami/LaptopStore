@@ -32,6 +32,8 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -41,6 +43,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({AdminCouponController.class, CouponUsageController.class, MeCouponController.class, MeLoyaltyController.class})
@@ -160,6 +163,37 @@ class CouponControllerSecurityTest {
         mockMvc.perform(get("/api/v1/admin/coupon-usages")
                         .with(user(principal)))
                 .andExpect(status().isForbidden());
+
+        verifyNoInteractions(couponUsageService);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/admin/coupon-usages, /{id}, /coupon/{couponId} với ROLE_ADMIN trả 200")
+    void getUsagesEndpoints_whenAdminRole_shouldReturn200() throws Exception {
+        CustomUserDetails principal = principal(1L, "ROLE_ADMIN");
+        when(couponUsageService.getAll()).thenReturn(List.of());
+        when(couponUsageService.getByCouponId(9L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/admin/coupon-usages").with(user(principal)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/coupon-usages/1").with(user(principal)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/admin/coupon-usages/coupon/9").with(user(principal)))
+                .andExpect(status().isOk());
+
+        verify(couponUsageService).getAll();
+        verify(couponUsageService).getById(1L);
+        verify(couponUsageService).getByCouponId(9L);
+    }
+
+    @Test
+    @DisplayName("PUT /api/v1/admin/coupon-usages/{id}/release đã bị gỡ (404 hoặc 405)")
+    void releaseUsageEndpoint_isRemoved() throws Exception {
+        CustomUserDetails principal = principal(1L, "ROLE_ADMIN");
+
+        mockMvc.perform(put("/api/v1/admin/coupon-usages/1/release")
+                        .with(user(principal)))
+                .andExpect(status().is(anyOf(is(404), is(405))));
 
         verifyNoInteractions(couponUsageService);
     }

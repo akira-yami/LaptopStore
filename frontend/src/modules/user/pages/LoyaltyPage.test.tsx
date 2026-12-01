@@ -102,6 +102,16 @@ const initialOverview: LoyaltyOverview = {
       description: 'Đổi 100 điểm lấy mã LYL50-ABC123',
       createdAt: '2026-11-20T10:00:00Z',
     },
+    {
+      id: 103,
+      type: 'REVERSE_ORDER',
+      pointsDelta: -50,
+      balanceAfter: 80,
+      referenceType: 'ORDER',
+      referenceId: 'ORD-20261121-02',
+      description: 'Thu hồi điểm do trả hàng #ORD-20261121-02',
+      createdAt: '2026-11-21T10:00:00Z',
+    },
   ],
 };
 
@@ -111,7 +121,7 @@ describe('LoyaltyPage', () => {
     vi.mocked(userApi.getLoyaltyOverview).mockResolvedValue(initialOverview);
   });
 
-  it('hiển thị điểm Loyalty hiện có, gói đổi Coupon, danh sách Coupon có thể dùng và lịch sử tích/đổi điểm', async () => {
+  it('hiển thị điểm Loyalty hiện có, gói đổi Coupon, danh sách Coupon có thể dùng và lịch sử tích/đổi/thu hồi điểm', async () => {
     render(
       <MemoryRouter initialEntries={['/me/loyalty']}>
         <ToastProvider>
@@ -125,6 +135,7 @@ describe('LoyaltyPage', () => {
     expect(screen.getByText('LYL50-ABC123')).toBeInTheDocument();
     expect(screen.getByText('WELCOME10')).toBeInTheDocument();
     expect(screen.getByText(/Tích điểm từ đơn hàng #ORD-20261120-01/i)).toBeInTheDocument();
+    expect(screen.getByText('Thu hồi điểm trả hàng')).toBeInTheDocument();
 
     // Gói 200 điểm vượt quá số dư 130 điểm phải bị vô hiệu hóa
     const unavailableBtn = screen.getByRole('button', { name: /Chưa đủ điểm/i });

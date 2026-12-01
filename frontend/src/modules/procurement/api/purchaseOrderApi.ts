@@ -29,5 +29,10 @@ export const purchaseOrderApi = {
     cancelPurchaseOrder: async (id: number): Promise<PurchaseOrder> => {
         const response = await apiClient.post<PurchaseOrder>(`/api/v1/staff/purchase-orders/${id}/cancel`);
         return response.data;
+    },
+
+    closePurchaseOrder: async (id: number): Promise<PurchaseOrder> => {
+        const response = await apiClient.post<PurchaseOrder>(`/api/v1/staff/purchase-orders/${id}/close`);
+        return response.data;
     }
 };

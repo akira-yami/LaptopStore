@@ -39,6 +39,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest({ReviewController.class, StaffReviewController.class})
@@ -116,31 +117,55 @@ class ReviewControllerSecurityTest {
     }
 
     @Test
-    @DisplayName("TDD RED: PATCH /api/v1/staff/reviews/{id}/visibility với ROLE_STAFF thành công 200 OK")
+    @DisplayName("TDD RED: PATCH /api/v1/staff/reviews/{id}/visibility với ROLE_STAFF truyền actorId và note")
     void updateVisibility_whenStaffRole_shouldReturn200() throws Exception {
         CustomUserDetails principal = principal(84L, "ROLE_STAFF");
         UpdateReviewVisibilityRequest request = new UpdateReviewVisibilityRequest();
         request.setVisible(false);
+        request.setNote("Vi phạm tiêu chuẩn cộng đồng");
 
+        Instant moderatedAt = Instant.now();
         ReviewResponse response = ReviewResponse.builder()
                 .id(1L)
                 .orderItemId(101L)
                 .rating(5)
                 .comment("Great product!")
                 .visible(false)
+                .moderatedByUserId(84L)
+                .moderatedAt(moderatedAt)
+                .moderationNote("Vi phạm tiêu chuẩn cộng đồng")
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
 
-        when(reviewService.setVisibility(1L, false)).thenReturn(response);
+        when(reviewService.setVisibility(1L, false, 84L, "Vi phạm tiêu chuẩn cộng đồng")).thenReturn(response);
 
         mockMvc.perform(patch("/api/v1/staff/reviews/1/visibility")
                         .with(user(principal))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.moderatedByUserId").value(84))
+                .andExpect(jsonPath("$.moderationNote").value("Vi phạm tiêu chuẩn cộng đồng"));
 
-        verify(reviewService).setVisibility(1L, false);
+        verify(reviewService).setVisibility(1L, false, 84L, "Vi phạm tiêu chuẩn cộng đồng");
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/staff/reviews/{id}/visibility với note > 500 ký tự bị @Valid chặn 400")
+    void updateVisibility_whenNoteExceeds500Chars_shouldReturn400() throws Exception {
+        CustomUserDetails principal = principal(84L, "ROLE_STAFF");
+        UpdateReviewVisibilityRequest request = new UpdateReviewVisibilityRequest();
+        request.setVisible(false);
+        request.setNote("a".repeat(501));
+
+        mockMvc.perform(patch("/api/v1/staff/reviews/1/visibility")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(reviewService);
     }
 
     @Test

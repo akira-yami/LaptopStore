@@ -233,7 +233,11 @@ export const LoyaltyPage: React.FC = () => {
                       <div className="stack" style={{ gap: 4 }}>
                         <div className="row wrap gap8">
                           <Badge tone={isPositive ? 'green' : 'orange'}>
-                            {tx.type === 'EARN_ORDER' ? 'Tích điểm mua hàng' : 'Đổi sang Coupon'}
+                            {tx.type === 'EARN_ORDER'
+                              ? 'Tích điểm mua hàng'
+                              : tx.type === 'REVERSE_ORDER'
+                                ? 'Thu hồi điểm trả hàng'
+                                : 'Đổi sang Coupon'}
                           </Badge>
                           {tx.referenceId && <span className="mono muted">#{tx.referenceId}</span>}
                         </div>
