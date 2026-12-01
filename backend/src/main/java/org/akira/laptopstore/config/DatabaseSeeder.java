@@ -49,6 +49,12 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Value("${ADMIN_BOOTSTRAP_PASSWORD:}")
     private String adminBootstrapPassword;
 
+    @Value("${STAFF_BOOTSTRAP_EMAIL:}")
+    private String staffBootstrapEmail;
+
+    @Value("${STAFF_BOOTSTRAP_PASSWORD:}")
+    private String staffBootstrapPassword;
+
     private final UserRepository userRepository;
     private final RoleRepository roleRepository; // Bổ sung kho lưu trữ Role
     private final PasswordEncoder passwordEncoder;
@@ -76,6 +82,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 }
             });
             bootstrapConfiguredAdmin();
+            bootstrapConfiguredStaff();
             return;
         }
 
@@ -98,6 +105,25 @@ public class DatabaseSeeder implements CommandLineRunner {
 
             userRepository.save(admin);
             log.info("Da khoi tao thanh cong tai khoan ADMIN mac dinh: {}", admin.getUsername());
+        }
+
+        String staffEmail = "staffdemo@laptopstore.vn";
+        if (userRepository.findByEmailIgnoreCase(staffEmail).isEmpty()) {
+            Role staffRole = roleRepository.findByName("ROLE_STAFF")
+                    .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_STAFF").build()));
+
+            User staff = User.builder()
+                    .username(newAdminUsername(staffEmail))
+                    .email(staffEmail)
+                    .passwordHash(passwordEncoder.encode("StaffDemo@2026"))
+                    .fullName("Staff Demo")
+                    .phone("0900000001")
+                    .status("ACTIVE")
+                    .roles(Set.of(staffRole))
+                    .build();
+
+            userRepository.save(staff);
+            log.info("Da khoi tao thanh cong tai khoan STAFF mac dinh: {}", staff.getUsername());
         }
         // 1. Khởi tạo Nhà cung cấp (Supplier)
         if (supplierRepository.count() == 0) {
@@ -150,19 +176,47 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private void bootstrapConfiguredAdmin() {
-        if (adminBootstrapEmail == null || adminBootstrapEmail.isBlank()
-                || adminBootstrapPassword == null || adminBootstrapPassword.isBlank()) {
+        bootstrapConfiguredUser(
+                adminBootstrapEmail,
+                adminBootstrapPassword,
+                "ROLE_ADMIN",
+                "Administrator",
+                "0900000000",
+                "ADMIN"
+        );
+    }
+
+    private void bootstrapConfiguredStaff() {
+        bootstrapConfiguredUser(
+                staffBootstrapEmail,
+                staffBootstrapPassword,
+                "ROLE_STAFF",
+                "Staff Demo",
+                "0900000001",
+                "STAFF"
+        );
+    }
+
+    private void bootstrapConfiguredUser(
+            String rawEmail,
+            String rawPassword,
+            String roleName,
+            String defaultFullName,
+            String defaultPhone,
+            String roleLabel
+    ) {
+        if (rawEmail == null || rawEmail.isBlank() || rawPassword == null || rawPassword.isBlank()) {
             return;
         }
 
-        String normalizedEmail = adminBootstrapEmail.trim().toLowerCase(Locale.ROOT);
-        Role adminRole = roleRepository.findByName("ROLE_ADMIN")
-                .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_ADMIN").build()));
+        String normalizedEmail = rawEmail.trim().toLowerCase(Locale.ROOT);
+        Role targetRole = roleRepository.findByName(roleName)
+                .orElseGet(() -> roleRepository.save(Role.builder().name(roleName).build()));
 
         userRepository.findByEmailIgnoreCase(normalizedEmail).ifPresentOrElse(existing -> {
             boolean changed = false;
-            if (!passwordEncoder.matches(adminBootstrapPassword, existing.getPasswordHash())) {
-                existing.setPasswordHash(passwordEncoder.encode(adminBootstrapPassword));
+            if (!passwordEncoder.matches(rawPassword, existing.getPasswordHash())) {
+                existing.setPasswordHash(passwordEncoder.encode(rawPassword));
                 existing.setTokenVersion(existing.getTokenVersion() + 1);
                 changed = true;
             }
@@ -171,28 +225,28 @@ public class DatabaseSeeder implements CommandLineRunner {
                 changed = true;
             }
             Set<Role> roles = existing.getRoles() == null ? new HashSet<>() : new HashSet<>(existing.getRoles());
-            boolean hasAdminRole = roles.stream().anyMatch(r -> "ROLE_ADMIN".equals(r.getName()));
-            if (!hasAdminRole) {
-                roles.add(adminRole);
+            boolean hasRole = roles.stream().anyMatch(r -> roleName.equals(r.getName()));
+            if (!hasRole) {
+                roles.add(targetRole);
                 existing.setRoles(roles);
                 changed = true;
             }
             if (changed) {
                 userRepository.save(existing);
-                log.info("Updated configured ADMIN account: {}", normalizedEmail);
+                log.info("Updated configured {} account: {}", roleLabel, normalizedEmail);
             }
         }, () -> {
-            User admin = User.builder()
+            User user = User.builder()
                     .username(newAdminUsername(normalizedEmail))
                     .email(normalizedEmail)
-                    .passwordHash(passwordEncoder.encode(adminBootstrapPassword))
-                    .fullName("Administrator")
-                    .phone("0900000000")
+                    .passwordHash(passwordEncoder.encode(rawPassword))
+                    .fullName(defaultFullName)
+                    .phone(defaultPhone)
                     .status("ACTIVE")
-                    .roles(new HashSet<>(Set.of(adminRole)))
+                    .roles(new HashSet<>(Set.of(targetRole)))
                     .build();
-            userRepository.save(admin);
-            log.info("Created configured ADMIN account: {}", admin.getUsername());
+            userRepository.save(user);
+            log.info("Created configured {} account: {}", roleLabel, user.getUsername());
         });
     }
 

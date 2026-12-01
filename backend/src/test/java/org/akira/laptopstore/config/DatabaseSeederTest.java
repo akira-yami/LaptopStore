@@ -26,6 +26,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -157,5 +158,55 @@ class DatabaseSeederTest {
         verify(userRepository).save(captor.capture());
         assertThat(passwordEncoder.matches("StrongPass!2026", captor.getValue().getPasswordHash())).isTrue();
         assertThat(captor.getValue().getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Production bootstrap tạo tài khoản STAFF mới theo STAFF_BOOTSTRAP_EMAIL và STAFF_BOOTSTRAP_PASSWORD")
+    void productionBootstrap_createsStaffFromEnvWhenMissing() throws Exception {
+        ReflectionTestUtils.setField(seeder, "adminBootstrapEmail", "");
+        ReflectionTestUtils.setField(seeder, "adminBootstrapPassword", "");
+        ReflectionTestUtils.setField(seeder, "staffBootstrapEmail", "staffdemo@laptopstore.vn");
+        ReflectionTestUtils.setField(seeder, "staffBootstrapPassword", "StaffDemo@2026");
+
+        Role staffRole = Role.builder().id(3L).name("ROLE_STAFF").build();
+        when(userRepository.findByEmailIgnoreCase("kietadmin@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("staffdemo@laptopstore.vn")).thenReturn(Optional.empty());
+        when(roleRepository.findByName("ROLE_STAFF")).thenReturn(Optional.of(staffRole));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        seeder.run();
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        User saved = captor.getValue();
+        assertThat(saved.getEmail()).isEqualTo("staffdemo@laptopstore.vn");
+        assertThat(saved.getUsername()).isEqualTo("staffdemo");
+        assertThat(saved.getStatus()).isEqualTo("ACTIVE");
+        assertThat(passwordEncoder.matches("StaffDemo@2026", saved.getPasswordHash())).isTrue();
+        assertThat(saved.getRoles()).extracting(Role::getName).contains("ROLE_STAFF");
+    }
+
+    @Test
+    @DisplayName("Dev seed tạo cả ADMIN và STAFF demo mặc định khi APP_SEED_DEMO_DATA=true")
+    void devSeed_createsDefaultAdminAndStaffWhenMissing() throws Exception {
+        ReflectionTestUtils.setField(seeder, "seedDemoData", true);
+
+        Role adminRole = Role.builder().id(1L).name("ROLE_ADMIN").build();
+        Role staffRole = Role.builder().id(3L).name("ROLE_STAFF").build();
+        when(userRepository.findByEmailIgnoreCase("kietadmin@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailIgnoreCase("staffdemo@laptopstore.vn")).thenReturn(Optional.empty());
+        when(roleRepository.findByName("ROLE_ADMIN")).thenReturn(Optional.of(adminRole));
+        when(roleRepository.findByName("ROLE_STAFF")).thenReturn(Optional.of(staffRole));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(supplierRepository.count()).thenReturn(1L);
+        when(categoryRepository.count()).thenReturn(1L);
+
+        seeder.run();
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository, atLeastOnce()).save(captor.capture());
+        assertThat(captor.getAllValues())
+                .extracting(User::getEmail)
+                .contains("kietadmin@gmail.com", "staffdemo@laptopstore.vn");
     }
 }
