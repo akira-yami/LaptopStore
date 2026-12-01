@@ -33,7 +33,7 @@ flowchart TD
 |---|---|---|---|
 | PENDING | CONFIRMED | STAFF/ADMIN; online phải PAID | History; không trừ tồn thêm |
 | PENDING_PAYMENT | CANCELLED | Chủ đơn hoặc STAFF/ADMIN khi chờ thanh toán | Hoàn tồn/coupon một lần |
-| WAITING_CONFIRMATION | CANCELLED | STAFF/ADMIN, bao gồm duyệt yêu cầu hủy COD | Hoàn tồn/coupon một lần |
+| WAITING_CONFIRMATION | CANCELLED | Chủ đơn hoặc STAFF/ADMIN | Hoàn tồn/coupon một lần |
 | CONFIRMED | PACKING | STAFF/ADMIN | History |
 | CONFIRMED | CANCELLED | STAFF/ADMIN, chưa bàn giao; online chưa PAID | Hoàn tồn/coupon một lần |
 | PACKING | SHIPPING | STAFF/ADMIN | Ghi thông tin bàn giao |
@@ -43,7 +43,7 @@ flowchart TD
 | DELIVERY_FAILED | SHIPPING | STAFF/ADMIN giao lại | Không đổi stock |
 | DELIVERY_FAILED | CANCELLED | STAFF/ADMIN; xác nhận hàng đã về kho và online chưa PAID | Hoàn tồn/coupon đúng một lần |
 
-Chủ đơn COD có thể yêu cầu hủy ở `WAITING_CONFIRMATION`, `CONFIRMED` và `PACKING`. Đơn giữ trạng thái hiện tại và tạm dừng xử lý trong lúc chờ duyệt. Khi duyệt, hệ thống ghi người duyệt và lý do của khách vào lịch sử trạng thái. Mỗi lần chuyển lưu `from_status`, `to_status`, `changed_by_user_id`, `changed_at` và `note` nếu có.
+Chủ đơn COD có thể hủy ngay ở `WAITING_CONFIRMATION`. Ở `CONFIRMED` hoặc `PACKING`, chủ đơn gửi lý do để nhân viên duyệt yêu cầu hủy. Đơn giữ trạng thái hiện tại và tạm dừng xử lý trong lúc chờ duyệt. Khi duyệt, hệ thống ghi người duyệt và lý do của khách vào lịch sử trạng thái. Mỗi lần chuyển lưu `from_status`, `to_status`, `changed_by_user_id`, `changed_at` và `note` nếu có.
 
 ## Hủy và payment callback đồng thời
 

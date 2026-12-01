@@ -48,7 +48,7 @@
 - Trạng thái đóng gói là `PACKING`; V6 chuyển dữ liệu `PACKED` cũ trong orders/history.
 - STAFF/ADMIN đọc chi tiết qua GET /api/v1/staff/orders/{orderId}.
 - PUT /api/v1/staff/orders/{orderId}/status chỉ cho bước kế tiếp hợp lệ; đơn online chỉ xác nhận sau payment đã xác minh. DELIVERY_FAILED giao lại dưới 3 lần thất bại.
-- Chủ đơn COD gửi yêu cầu qua `POST /api/v1/me/orders/{orderId}/cancel` khi đơn ở `WAITING_CONFIRMATION`, `CONFIRMED` hoặc `PACKING`. Đơn giữ nguyên trạng thái và hiển thị `cancellationRequestReason` trong danh sách và chi tiết.
+- Chủ đơn COD dùng `POST /api/v1/me/orders/{orderId}/cancel` để hủy ngay ở `WAITING_CONFIRMATION`, với lý do tùy chọn. Ở `CONFIRMED` hoặc `PACKING`, khách phải nhập lý do để gửi yêu cầu. Đơn giữ nguyên trạng thái và hiển thị `cancellationRequestReason` trong danh sách và chi tiết trong lúc chờ duyệt.
 - STAFF/ADMIN duyệt bằng `PUT /api/v1/staff/orders/{orderId}/status` với `{"status":"CANCELLED"}`. Yêu cầu đang chờ duyệt chặn các bước xử lý tiếp theo. Khi duyệt, lý do của khách và người duyệt được ghi vào lịch sử trạng thái, sau đó thực hiện hoàn kho, giải phóng lượt dùng mã giảm giá và hủy thanh toán COD đang chờ thu.
 - Flyway V11 bổ sung `orders.payment_method` và `orders.cancellation_request_reason`, đồng thời điền phương thức của đơn cũ từ bản ghi thanh toán hoặc trạng thái lúc tạo đơn.
 - Hủy và cập nhật trạng thái khóa hàng order. Lặp cùng trạng thái/hủy trả kết quả hiện tại, không ghi lại lịch sử hoặc hoàn kho/coupon.

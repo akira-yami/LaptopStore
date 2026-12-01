@@ -185,8 +185,40 @@ class OrderLifecycleE2ETest {
         assertEquals(PaymentStatus.PAID, paidPayment.getStatus());
     }
 
+    @Test
+    void codCancellationBeforeConfirmationRestoresStockAndCouponOnce() {
+        cartService.addItemToCart(userId, new AddCartItemRequest(variantId, 3));
+        var created = orderService.createOrder(userId, CreateOrderRequest.builder()
+                .addressId(addressId)
+                .paymentMethod("COD")
+                .couponCode(couponCode)
+                .build());
+        assertEquals(OrderStatus.WAITING_CONFIRMATION, created.getStatus());
+        assertEquals(7, currentStock(variantId));
+        assertEquals("ACTIVE", couponUsageStatus(created.getId()));
+        assertEquals("PENDING", paymentStatus(created.getId()));
+        assertThrows(ResourceNotFoundException.class, () -> orderService.cancelOrder(staffId, created.getId(), null));
+
+        var cancelled = orderService.cancelOrder(userId, created.getId(), null);
+        assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+        assertNull(cancelled.getCancellationRequestReason());
+        var history = cancelled.getStatusHistories().getFirst();
+        assertEquals(OrderStatus.WAITING_CONFIRMATION, history.getFromStatus());
+        assertEquals(OrderStatus.CANCELLED, history.getToStatus());
+        assertEquals(userId, history.getChangedBy());
+        assertEquals(10, currentStock(variantId));
+        assertEquals("RELEASED", couponUsageStatus(created.getId()));
+        assertEquals("CANCELLED", paymentStatus(created.getId()));
+
+        var replayed = orderService.cancelOrder(userId, created.getId(), null);
+        assertEquals(OrderStatus.CANCELLED, replayed.getStatus());
+        assertEquals(cancelled.getStatusHistories().size(), replayed.getStatusHistories().size());
+        assertEquals(10, currentStock(variantId));
+        assertEquals("RELEASED", couponUsageStatus(created.getId()));
+    }
+
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"WAITING_CONFIRMATION", "CONFIRMED", "PACKING"})
+    @EnumSource(value = OrderStatus.class, names = {"CONFIRMED", "PACKING"})
     void codCancellationWaitsForApprovalAndRestoresStockAndCouponOnce(OrderStatus status) {
         cartService.addItemToCart(userId, new AddCartItemRequest(variantId, 3));
         var created = orderService.createOrder(userId, CreateOrderRequest.builder()
@@ -194,9 +226,7 @@ class OrderLifecycleE2ETest {
                 .paymentMethod("COD")
                 .couponCode(couponCode)
                 .build());
-        if (status == OrderStatus.CONFIRMED || status == OrderStatus.PACKING) {
-            orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.CONFIRMED, null));
-        }
+        orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.CONFIRMED, null));
         var approval = new UpdateOrderStatusRequest(OrderStatus.CANCELLED, null);
         if (status == OrderStatus.PACKING) {
             orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.PACKING, null));
@@ -213,7 +243,6 @@ class OrderLifecycleE2ETest {
         assertEquals("PENDING", paymentStatus(created.getId()));
 
         var nextStatus = switch (status) {
-            case WAITING_CONFIRMATION -> OrderStatus.CONFIRMED;
             case CONFIRMED -> OrderStatus.PACKING;
             case PACKING -> OrderStatus.SHIPPING;
             default -> throw new AssertionError(status);

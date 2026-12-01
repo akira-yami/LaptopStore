@@ -93,7 +93,7 @@ Retry cùng key/payload trả order cũ với 200; cùng key khác payload trả
 
 ## Yêu cầu hủy đơn COD
 
-`POST /api/v1/me/orders/{id}/cancel` nhận query `reason` tùy chọn, tối đa 500 ký tự với đơn COD. Phản hồi `200` trả chi tiết đơn với trạng thái hiện tại và `cancellationRequestReason`. Gửi lại yêu cầu đang chờ duyệt trả về lý do đã lưu. API trả `404` nếu đơn nằm ngoài quyền sở hữu và `400` nếu trạng thái chưa đủ điều kiện. Đơn VNPay ở `PENDING_PAYMENT` vẫn được hủy ngay qua endpoint này.
+`POST /api/v1/me/orders/{id}/cancel` hủy ngay đơn COD ở `WAITING_CONFIRMATION` hoặc đơn VNPay ở `PENDING_PAYMENT`, với query `reason` tùy chọn. Với đơn COD ở `CONFIRMED` hoặc `PACKING`, `reason` là bắt buộc và tối đa 500 ký tự. Phản hồi `200` cho yêu cầu chờ duyệt trả chi tiết đơn với trạng thái hiện tại và `cancellationRequestReason`. Gửi lại yêu cầu đang chờ duyệt trả về lý do đã lưu. API trả `404` nếu đơn nằm ngoài quyền sở hữu và `400` nếu trạng thái hoặc lý do không hợp lệ.
 
 STAFF/ADMIN duyệt qua `PUT /api/v1/staff/orders/{id}/status` với `{"status":"CANCELLED"}`. Phản hồi `200` trả chi tiết đơn đã hủy và xóa lý do khỏi trường chờ duyệt. Lịch sử trạng thái lưu lý do của khách và ID người duyệt. API trả `409 CANCELLATION_REQUEST_PENDING` nếu cố chuyển sang bước xử lý tiếp theo trong lúc chờ duyệt.
 

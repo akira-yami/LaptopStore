@@ -533,17 +533,24 @@ export async function setupMockBackend(page: Page, state: MockBackendState = cre
     if (cancelOrderMatch && method === 'POST') {
       const order = state.orders.find((o) => o.id === Number(cancelOrderMatch[1]));
       if (!order) return json(route, { message: 'Order not found' }, 404);
-      if (order.paymentMethod === 'COD') {
-        if (!['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING'].includes(order.status)) {
-          return json(route, { message: 'Đơn COD không ở trạng thái có thể yêu cầu hủy' }, 400);
+      if (order.status === 'CANCELLED') return json(route, order);
+      if (order.paymentMethod === 'COD' && ['CONFIRMED', 'PACKING'].includes(order.status)) {
+        const reason = url.searchParams.get('reason')?.trim();
+        if (!reason || reason.length > 500) {
+          return json(route, { message: 'Lý do hủy đơn hàng phải có từ 1 đến 500 ký tự' }, 400);
         }
-        order.cancellationRequestReason ??= url.searchParams.get('reason')?.trim() || 'Khách hàng yêu cầu hủy';
+        order.cancellationRequestReason ??= reason;
         order.updatedAt = new Date().toISOString();
         return json(route, order);
+      }
+      if (!['WAITING_CONFIRMATION', 'PENDING_PAYMENT'].includes(order.status)) {
+        return json(route, { message: 'Không thể hủy đơn hàng ở trạng thái hiện tại' }, 400);
       }
       const previousStatus = order.status;
       order.status = 'CANCELLED';
       order.updatedAt = new Date().toISOString();
+      const payment = state.payments.find((p) => p.orderId === order.id && p.status === 'PENDING');
+      if (payment) payment.status = 'CANCELLED';
       order.statusHistories.unshift({
         id: Date.now(),
         fromStatus: previousStatus,

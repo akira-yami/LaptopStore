@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createInitialMockState, setupMockBackend } from './helpers/mockBackend';
 
 test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
-  test('Đăng nhập → Giỏ hàng → Preview Coupon → Đặt đơn COD → Gửi yêu cầu hủy', async ({ page }) => {
+  test('Đăng nhập → Giỏ hàng → Preview Coupon → Đặt và hủy ngay đơn COD', async ({ page }) => {
     const state = createInitialMockState();
     await setupMockBackend(page, state);
 
@@ -29,7 +29,23 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
     await expect(page).toHaveURL(/\/orders\/300$/);
     await expect(page.getByText(/Đơn #ORD-E2E-300/i)).toBeVisible();
 
-    // 5. Khách hàng gửi yêu cầu hủy để nhân viên duyệt
+    // 5. Khách hàng hủy ngay khi đơn chưa được xác nhận
+    await page.getByRole('button', { name: 'Hủy đơn hàng', exact: true }).click();
+    await page.getByRole('button', { name: 'Xác nhận hủy đơn' }).click();
+
+    await expect(page.getByText('Đã hủy thanh toán', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Hủy đơn hàng', exact: true })).toHaveCount(0);
+    expect(state.orders.find((o) => o.id === 300)).toMatchObject({ status: 'CANCELLED' });
+  });
+
+  test('Đơn COD đã xác nhận → Gửi yêu cầu hủy cho nhân viên duyệt', async ({ page }) => {
+    const state = createInitialMockState();
+    state.currentUser = state.users[0];
+    const order = state.orders.find((o) => o.id === 202)!;
+    order.status = 'CONFIRMED';
+    await setupMockBackend(page, state);
+
+    await page.goto(`/orders/${order.id}`);
     await page.getByRole('button', { name: 'Yêu cầu hủy đơn hàng' }).click();
     await page.getByPlaceholder(/Đổi cấu hình/i).fill('Muốn nâng cấp bản 1TB');
     await page.getByRole('button', { name: 'Gửi yêu cầu hủy' }).click();
@@ -37,8 +53,8 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
     const cancellationNotice = page.getByRole('status').filter({ hasText: 'Yêu cầu hủy đơn hàng đang chờ duyệt' });
     await expect(cancellationNotice).toContainText('Muốn nâng cấp bản 1TB');
     await expect(page.getByRole('button', { name: 'Yêu cầu hủy đơn hàng' })).toHaveCount(0);
-    expect(state.orders.find((o) => o.id === 300)).toMatchObject({
-      status: 'WAITING_CONFIRMATION',
+    expect(order).toMatchObject({
+      status: 'CONFIRMED',
       cancellationRequestReason: 'Muốn nâng cấp bản 1TB',
     });
   });
