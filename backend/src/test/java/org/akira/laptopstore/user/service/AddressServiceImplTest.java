@@ -3,6 +3,7 @@ package org.akira.laptopstore.user.service;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.user.dto.AddressResponse;
 import org.akira.laptopstore.user.dto.CreateAddressRequest;
+import org.akira.laptopstore.user.dto.UpdateAddressRequest;
 import org.akira.laptopstore.user.entity.Address;
 import org.akira.laptopstore.user.repository.AddressRepository;
 import org.akira.laptopstore.user.service.impl.AddressServiceImpl;
@@ -106,6 +107,61 @@ class AddressServiceImplTest {
         assertThat(response.getRecipientName()).isEqualTo("Le Thi B");
         assertThat(response.getCity()).isEqualTo("Ha Noi");
         verify(addressRepository).save(any(Address.class));
+    }
+
+    @Test
+    @DisplayName("updateAddress: cập nhật thông tin địa chỉ và đặt mặc định mới sẽ bỏ mặc định cũ")
+    void updateAddress_whenSwitchingToDefault_updatesFieldsAndResetsOldDefault() {
+        Address secondaryAddress = Address.builder()
+                .id(2L)
+                .userId(10L)
+                .recipientName("Old Name")
+                .phone("0900000000")
+                .street("Old Street")
+                .city("Da Nang")
+                .isDefault(false)
+                .build();
+
+        UpdateAddressRequest request = new UpdateAddressRequest();
+        request.setRecipientName("  Tran Van C  ");
+        request.setPhone(" 0911222333 ");
+        request.setStreet(" 789 Vo Van Tan ");
+        request.setWard(" Phuong 6 ");
+        request.setDistrict(" Quan 3 ");
+        request.setCity(" TP Ho Chi Minh ");
+        request.setPostalCode(" 700001 ");
+        request.setIsDefault(true);
+
+        when(addressRepository.findByIdAndUserId(2L, 10L)).thenReturn(Optional.of(secondaryAddress));
+        when(addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(10L))
+                .thenReturn(List.of(sampleAddress, secondaryAddress));
+        when(addressRepository.save(any(Address.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AddressResponse response = addressService.updateAddress(10L, 2L, request);
+
+        assertThat(response.getRecipientName()).isEqualTo("Tran Van C");
+        assertThat(response.getPhone()).isEqualTo("0911222333");
+        assertThat(response.getStreet()).isEqualTo("789 Vo Van Tan");
+        assertThat(response.getWard()).isEqualTo("Phuong 6");
+        assertThat(response.getDistrict()).isEqualTo("Quan 3");
+        assertThat(response.getCity()).isEqualTo("TP Ho Chi Minh");
+        assertThat(response.getIsDefault()).isTrue();
+        assertThat(sampleAddress.getIsDefault()).isFalse();
+    }
+
+    @Test
+    @DisplayName("updateAddress: địa chỉ không tồn tại hoặc không thuộc user trả ResourceNotFoundException")
+    void updateAddress_whenNotFound_shouldThrowException() {
+        UpdateAddressRequest request = new UpdateAddressRequest();
+        request.setRecipientName("Tran Van C");
+        request.setPhone("0911222333");
+        request.setStreet("789 Vo Van Tan");
+        request.setCity("TP Ho Chi Minh");
+
+        when(addressRepository.findByIdAndUserId(99L, 10L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> addressService.updateAddress(10L, 99L, request))
+                .isInstanceOf(ResourceNotFoundException.class);
     }
 
     @Test

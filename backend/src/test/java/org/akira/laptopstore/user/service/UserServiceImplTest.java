@@ -3,13 +3,16 @@ package org.akira.laptopstore.user.service;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.user.dto.AvatarBinary;
 import org.akira.laptopstore.user.dto.ChangeUserRolesRequest;
 import org.akira.laptopstore.user.dto.ChangeUserStatusRequest;
 import org.akira.laptopstore.user.dto.UpdateProfileRequest;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
 import org.akira.laptopstore.user.entity.Role;
 import org.akira.laptopstore.user.entity.User;
+import org.akira.laptopstore.user.entity.UserAvatar;
 import org.akira.laptopstore.user.repository.RoleRepository;
+import org.akira.laptopstore.user.repository.UserAvatarRepository;
 import org.akira.laptopstore.user.repository.UserRepository;
 import org.akira.laptopstore.user.service.impl.UserServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +23,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 
 import java.util.HashSet;
 import java.util.Optional;
@@ -38,6 +47,9 @@ class UserServiceImplTest {
 
     @Mock
     private RoleRepository roleRepository;
+
+    @Mock
+    private UserAvatarRepository userAvatarRepository;
 
     @InjectMocks
     private UserServiceImpl userService;
@@ -289,6 +301,58 @@ class UserServiceImplTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("uploadAvatar: ảnh PNG hợp lệ lưu vào DB và cập nhật avatarUrl")
+    void uploadAvatar_validPng_savesAvatarAndUpdatesProfile() throws IOException {
+        when(userRepository.findById(100L)).thenReturn(Optional.of(sampleUser));
+        when(userAvatarRepository.findById(100L)).thenReturn(Optional.empty());
+        when(userAvatarRepository.save(any(UserAvatar.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        byte[] pngBytes = createSamplePngBytes();
+        MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", pngBytes);
+
+        UserProfileResponse response = userService.uploadAvatar(100L, file);
+
+        assertThat(response.getAvatarUrl()).startsWith("/api/v1/users/100/avatar?v=");
+        verify(userAvatarRepository).save(any(UserAvatar.class));
+        verify(userRepository).save(sampleUser);
+    }
+
+    @Test
+    @DisplayName("uploadAvatar: từ chối tệp rỗng hoặc không phải ảnh hợp lệ")
+    void uploadAvatar_invalidFile_throwsValidationException() {
+        MockMultipartFile textFile = new MockMultipartFile("file", "hack.txt", "text/plain", "not-an-image".getBytes());
+
+        assertThatThrownBy(() -> userService.uploadAvatar(100L, textFile))
+                .isInstanceOf(ValidationException.class);
+
+        verify(userAvatarRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getAvatar: trả về dữ liệu nhị phân khi người dùng đã có avatar")
+    void getAvatar_whenExists_returnsBinary() {
+        UserAvatar avatar = UserAvatar.builder()
+                .userId(100L)
+                .contentType("image/png")
+                .content(new byte[]{1, 2, 3})
+                .build();
+        when(userAvatarRepository.findById(100L)).thenReturn(Optional.of(avatar));
+
+        AvatarBinary binary = userService.getAvatar(100L);
+
+        assertThat(binary.contentType()).isEqualTo("image/png");
+        assertThat(binary.content()).containsExactly(1, 2, 3);
+    }
+
+    private byte[] createSamplePngBytes() throws IOException {
+        BufferedImage img = new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", out);
+        return out.toByteArray();
     }
 
     private ChangeUserRolesRequest rolesRequest(String... roleNames) {

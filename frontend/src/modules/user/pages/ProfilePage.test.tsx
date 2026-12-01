@@ -1,0 +1,178 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ProfilePage } from './ProfilePage';
+import { userApi } from '../api/userApi';
+import type { Address, UserProfile } from '../types';
+
+const mockRefreshProfile = vi.fn();
+const mockLogout = vi.fn();
+const mockToast = vi.fn();
+
+let mockUser: UserProfile = {
+  id: 10,
+  username: 'phunv_user',
+  email: null,
+  fullName: 'Phú Nguyễn',
+  phone: '0901234567',
+  avatarUrl: null,
+  status: 'ACTIVE',
+  roles: ['ROLE_USER'],
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
+vi.mock('@/app/providers/AuthProvider', () => ({
+  useAuth: () => ({
+    user: mockUser,
+    isAuthenticated: true,
+    isLoading: false,
+    logout: mockLogout,
+    refreshProfile: mockRefreshProfile,
+  }),
+}));
+
+vi.mock('@/components/ui', async () => {
+  const actual = await vi.importActual<typeof import('@/components/ui')>('@/components/ui');
+  return {
+    ...actual,
+    useToast: () => mockToast,
+  };
+});
+
+vi.mock('../api/userApi', () => ({
+  userApi: {
+    getProfile: vi.fn(),
+    updateProfile: vi.fn(),
+    uploadAvatar: vi.fn(),
+    sendEmailOtp: vi.fn(),
+    verifyEmailOtp: vi.fn(),
+    getAddresses: vi.fn(),
+    createAddress: vi.fn(),
+    updateAddress: vi.fn(),
+    deleteAddress: vi.fn(),
+  },
+}));
+
+const renderAt = (path: string) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <ProfilePage />
+    </MemoryRouter>
+  );
+
+describe('ProfilePage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUser = {
+      id: 10,
+      username: 'phunv_user',
+      email: null,
+      fullName: 'Phú Nguyễn',
+      phone: '0901234567',
+      avatarUrl: null,
+      status: 'ACTIVE',
+      roles: ['ROLE_USER'],
+      createdAt: '2026-01-01T00:00:00Z',
+    };
+  });
+
+  it('cho phép người dùng tải lên ảnh đại diện mới', async () => {
+    vi.mocked(userApi.uploadAvatar).mockResolvedValue({
+      ...mockUser,
+      avatarUrl: '/api/v1/users/10/avatar?v=999',
+    });
+    mockRefreshProfile.mockResolvedValue(undefined);
+
+    renderAt('/profile');
+
+    const input = screen.getByLabelText(/tải ảnh đại diện/i) as HTMLInputElement;
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'avatar.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(userApi.uploadAvatar).toHaveBeenCalledWith(file);
+    });
+    expect(mockRefreshProfile).toHaveBeenCalled();
+  });
+
+  it('cho phép người dùng thêm email và xác thực bằng mã OTP gửi qua Gmail', async () => {
+    vi.mocked(userApi.sendEmailOtp).mockResolvedValue({
+      email: 'phunv@gmail.com',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+      message: 'Đã gửi mã xác thực',
+    });
+    vi.mocked(userApi.verifyEmailOtp).mockResolvedValue({
+      ...mockUser,
+      email: 'phunv@gmail.com',
+    });
+    mockRefreshProfile.mockResolvedValue(undefined);
+
+    renderAt('/profile');
+
+    const emailInput = screen.getByLabelText(/địa chỉ gmail/i);
+    fireEvent.change(emailInput, { target: { value: 'phunv@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /gửi mã xác thực/i }));
+
+    await waitFor(() => {
+      expect(userApi.sendEmailOtp).toHaveBeenCalledWith('phunv@gmail.com');
+    });
+
+    const otpInput = await screen.findByLabelText(/mã xác thực 6 chữ số/i);
+    fireEvent.change(otpInput, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /xác nhận email/i }));
+
+    await waitFor(() => {
+      expect(userApi.verifyEmailOtp).toHaveBeenCalledWith('phunv@gmail.com', '123456');
+    });
+    expect(mockRefreshProfile).toHaveBeenCalled();
+  });
+
+  it('cho phép người dùng chỉnh sửa địa chỉ trong sổ địa chỉ', async () => {
+    const existingAddress: Address = {
+      id: 42,
+      userId: 10,
+      recipientName: 'Nguyễn Văn Cũ',
+      phone: '0901112222',
+      street: '100 Đường Cũ',
+      ward: 'Phường 1',
+      district: 'Quận 1',
+      city: 'TP. Hồ Chí Minh',
+      postalCode: '700000',
+      isDefault: false,
+      createdAt: '2026-01-02T00:00:00Z',
+    };
+    vi.mocked(userApi.getAddresses).mockResolvedValue([existingAddress]);
+    vi.mocked(userApi.updateAddress).mockResolvedValue({
+      ...existingAddress,
+      recipientName: 'Nguyễn Văn Mới',
+      street: '200 Đường Mới',
+      isDefault: true,
+    });
+
+    renderAt('/me/addresses');
+
+    const editBtn = await screen.findByRole('button', { name: /chỉnh sửa/i });
+    fireEvent.click(editBtn);
+
+    const recipientInput = screen.getByLabelText(/họ tên người nhận/i) as HTMLInputElement;
+    expect(recipientInput.value).toBe('Nguyễn Văn Cũ');
+
+    fireEvent.change(recipientInput, { target: { value: 'Nguyễn Văn Mới' } });
+    fireEvent.change(screen.getByLabelText(/số nhà, tên đường/i), { target: { value: '200 Đường Mới' } });
+    fireEvent.click(screen.getByLabelText(/đặt làm địa chỉ mặc định/i));
+    fireEvent.click(screen.getByRole('button', { name: /cập nhật địa chỉ/i }));
+
+    await waitFor(() => {
+      expect(userApi.updateAddress).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({
+          recipientName: 'Nguyễn Văn Mới',
+          street: '200 Đường Mới',
+          isDefault: true,
+        })
+      );
+    });
+    expect(userApi.createAddress).not.toHaveBeenCalled();
+  });
+});

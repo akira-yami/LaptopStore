@@ -5,6 +5,8 @@ import {
   CreateAddressRequest,
   LoyaltyOverview,
   LoyaltyRedeemResponse,
+  SendEmailOtpResponse,
+  UpdateAddressRequest,
   UpdateProfileRequest,
   UserProfile,
 } from '../types';
@@ -20,6 +22,25 @@ export const userApi = {
     return response.data;
   },
 
+  uploadAvatar: async (file: File): Promise<UserProfile> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await apiClient.post<UserProfile>('/me/avatar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+
+  sendEmailOtp: async (email: string): Promise<SendEmailOtpResponse> => {
+    const response = await apiClient.post<SendEmailOtpResponse>('/me/email/send-otp', { email });
+    return response.data;
+  },
+
+  verifyEmailOtp: async (email: string, otp: string): Promise<UserProfile> => {
+    const response = await apiClient.post<UserProfile>('/me/email/verify-otp', { email, otp });
+    return response.data;
+  },
+
   getAddresses: async (): Promise<Address[]> => {
     const response = await apiClient.get<Address[]>('/me/addresses');
     return response.data;
@@ -27,6 +48,11 @@ export const userApi = {
 
   createAddress: async (data: CreateAddressRequest): Promise<Address> => {
     const response = await apiClient.post<Address>('/me/addresses', data);
+    return response.data;
+  },
+
+  updateAddress: async (id: number, data: UpdateAddressRequest): Promise<Address> => {
+    const response = await apiClient.patch<Address>(`/me/addresses/${id}`, data);
     return response.data;
   },
 

@@ -4,9 +4,17 @@ export interface UserProfile {
   email?: string | null;
   fullName?: string;
   phone?: string;
+  avatarUrl?: string | null;
   status: string;
   roles: string[];
   createdAt: string;
+}
+
+export interface SendEmailOtpResponse {
+  email: string;
+  expiresInSeconds: number;
+  resendCooldownSeconds: number;
+  message: string;
 }
 
 export interface Address {
@@ -38,6 +46,8 @@ export interface CreateAddressRequest {
   postalCode?: string;
   isDefault?: boolean;
 }
+
+export type UpdateAddressRequest = CreateAddressRequest;
 
 export type LoyaltyDiscountType = 'PERCENT' | 'FIXED';
 export type LoyaltyTransactionType = 'EARN_ORDER' | 'REDEEM_COUPON';

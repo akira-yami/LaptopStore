@@ -6,6 +6,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { ROLES } from '@/constants/roles';
 import { useHeaderScrolled } from '@/layouts/useHeaderScrolled';
 import { SmartSearchDropdown } from '@/modules/catalog/components/SmartSearchDropdown';
+import { resolveAvatarUrl } from '@/utils/image';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
@@ -111,8 +112,16 @@ export const Header: React.FC = () => {
                                 aria-label="Tài khoản"
                                 onClick={() => setMenuOpen((v) => !v)}
                             >
-                                <span className="avatar" style={{ width: 30, height: 30, borderRadius: 9, fontSize: 11 }}>
-                                    {initials(user?.fullName, user?.username)}
+                                <span className="avatar" style={{ width: 30, height: 30, borderRadius: 9, fontSize: 11, overflow: 'hidden' }}>
+                                    {user?.avatarUrl ? (
+                                        <img
+                                            src={resolveAvatarUrl(user.avatarUrl)}
+                                            alt={user.fullName || user.username}
+                                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                                        />
+                                    ) : (
+                                        initials(user?.fullName, user?.username)
+                                    )}
                                 </span>
                             </button>
                             {menuOpen && (

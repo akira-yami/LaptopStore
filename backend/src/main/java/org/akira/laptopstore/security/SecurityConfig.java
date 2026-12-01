@@ -133,9 +133,9 @@ public class SecurityConfig {
                         auth.requestMatchers(HttpMethod.HEAD, "/v3/api-docs", "/v3/api-docs/**",
                                 "/swagger-ui.html", "/swagger-ui/**").permitAll();
                     }
-                    // Ảnh sản phẩm tĩnh: thẻ <img> không gửi JWT nên phải public (GET/HEAD)
-                    auth.requestMatchers(HttpMethod.GET, "/uploads/**").permitAll();
-                    auth.requestMatchers(HttpMethod.HEAD, "/uploads/**").permitAll();
+                    // Ảnh sản phẩm tĩnh và avatar người dùng: thẻ <img> không gửi JWT nên phải public (GET/HEAD)
+                    auth.requestMatchers(HttpMethod.GET, "/uploads/**", "/api/v1/users/*/avatar").permitAll();
+                    auth.requestMatchers(HttpMethod.HEAD, "/uploads/**", "/api/v1/users/*/avatar").permitAll();
                     // VNPay không có JWT của user trong hệ thống
                     auth.requestMatchers(
                             "/api/v1/payments/vnpay/ipn",

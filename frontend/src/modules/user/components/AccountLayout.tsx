@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/providers/AuthProvider';
 import { Icon, PageHeading, useToast } from '@/components/ui';
+import { resolveAvatarUrl } from '@/utils/image';
 
 const initials = (name?: string, username?: string) => {
   const parts = (name?.trim() || username || 'LS').split(/\s+/);
@@ -35,7 +36,17 @@ export const AccountLayout: React.FC<{ title: string; sub?: string; actions?: Re
       <div className="account-layout">
         <aside className="account-nav">
           <div className="account-id">
-            <div className="avatar">{initials(user?.fullName, user?.username)}</div>
+            <div className="avatar" style={{ overflow: 'hidden' }}>
+              {user?.avatarUrl ? (
+                <img
+                  src={resolveAvatarUrl(user.avatarUrl)}
+                  alt={user.fullName || user.username}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                initials(user?.fullName, user?.username)
+              )}
+            </div>
             <strong style={{ display: 'block', overflowWrap: 'anywhere' }}>{user?.fullName || 'Khách hàng'}</strong>
             <small className="muted" style={{ display: 'block', marginTop: 4, overflowWrap: 'anywhere' }}>{user?.username}</small>
           </div>

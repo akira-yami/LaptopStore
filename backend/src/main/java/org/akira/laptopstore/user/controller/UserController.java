@@ -5,11 +5,14 @@ import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.akira.laptopstore.user.dto.*;
 import org.akira.laptopstore.user.service.AddressService;
+import org.akira.laptopstore.user.service.UserEmailVerificationService;
 import org.akira.laptopstore.user.service.UserService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -20,6 +23,7 @@ public class UserController {
 
     private final UserService userService;
     private final AddressService addressService;
+    private final UserEmailVerificationService emailVerificationService;
 
     @GetMapping
     public ResponseEntity<UserProfileResponse> getProfile(@AuthenticationPrincipal CustomUserDetails userDetails) {
@@ -32,6 +36,30 @@ public class UserController {
             @Valid @RequestBody UpdateProfileRequest request
     ) {
         return ResponseEntity.ok(userService.updateProfile(userDetails.getId(), request));
+    }
+
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UserProfileResponse> uploadAvatar(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestPart("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(userService.uploadAvatar(userDetails.getId(), file));
+    }
+
+    @PostMapping("/email/send-otp")
+    public ResponseEntity<SendEmailOtpResponse> sendEmailOtp(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody SendEmailOtpRequest request
+    ) {
+        return ResponseEntity.ok(emailVerificationService.sendEmailOtp(userDetails.getId(), request));
+    }
+
+    @PostMapping("/email/verify-otp")
+    public ResponseEntity<UserProfileResponse> verifyEmailOtp(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody VerifyEmailOtpRequest request
+    ) {
+        return ResponseEntity.ok(emailVerificationService.verifyEmailOtp(userDetails.getId(), request));
     }
 
     @GetMapping("/addresses")

@@ -5,18 +5,28 @@ import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.UnauthenticatedException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.user.dto.AvatarBinary;
 import org.akira.laptopstore.user.dto.ChangeUserRolesRequest;
 import org.akira.laptopstore.user.dto.ChangeUserStatusRequest;
 import org.akira.laptopstore.user.dto.UpdateProfileRequest;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
 import org.akira.laptopstore.user.entity.Role;
 import org.akira.laptopstore.user.entity.User;
+import org.akira.laptopstore.user.entity.UserAvatar;
 import org.akira.laptopstore.user.repository.RoleRepository;
+import org.akira.laptopstore.user.repository.UserAvatarRepository;
 import org.akira.laptopstore.user.repository.UserRepository;
 import org.akira.laptopstore.user.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.time.Instant;
 
 import java.util.HashSet;
 import java.util.List;
@@ -36,9 +46,12 @@ public class UserServiceImpl implements UserService {
     );
 
     private static final Set<String> ALLOWED_STATUSES = Set.of("ACTIVE", "LOCKED", "SUSPENDED");
+    private static final long MAX_AVATAR_BYTES = 2L * 1024 * 1024;
+    private static final long MAX_AVATAR_PIXELS = 16_000_000L;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final UserAvatarRepository userAvatarRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -61,6 +74,33 @@ public class UserServiceImpl implements UserService {
 
         User updated = userRepository.save(user);
         return toProfileResponse(updated);
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse uploadAvatar(Long userId, MultipartFile file) {
+        AvatarBinary parsed = readAndValidateAvatar(file);
+        User user = findUserOrThrow(userId);
+        Instant now = Instant.now();
+
+        UserAvatar avatar = userAvatarRepository.findById(userId)
+                .orElseGet(() -> UserAvatar.builder().userId(userId).build());
+        avatar.setContentType(parsed.contentType());
+        avatar.setContent(parsed.content());
+        avatar.setUpdatedAt(now);
+        userAvatarRepository.save(avatar);
+
+        user.setAvatarUrl("/api/v1/users/" + userId + "/avatar?v=" + now.toEpochMilli());
+        User updated = userRepository.save(user);
+        return toProfileResponse(updated);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AvatarBinary getAvatar(Long userId) {
+        UserAvatar avatar = userAvatarRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Avatar not found for user: " + userId));
+        return new AvatarBinary(avatar.getContentType(), avatar.getContent());
     }
 
     @Override
@@ -199,6 +239,53 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
     }
 
+    private AvatarBinary readAndValidateAvatar(MultipartFile file) {
+        if (file == null || file.isEmpty() || file.getSize() > MAX_AVATAR_BYTES) {
+            throw new ValidationException("Ảnh đại diện phải là tệp ảnh hợp lệ với dung lượng tối đa 2 MB");
+        }
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException ex) {
+            throw new ValidationException("Không đọc được tệp ảnh đại diện");
+        }
+        if (isWebp(bytes)) {
+            return new AvatarBinary("image/webp", bytes);
+        }
+        try (var stream = new ByteArrayInputStream(bytes);
+             var input = new MemoryCacheImageInputStream(stream)) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new ValidationException("Ảnh đại diện phải có định dạng JPEG, PNG hoặc WebP hợp lệ");
+            }
+            var reader = readers.next();
+            try {
+                String contentType = switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
+                    case "jpeg" -> "image/jpeg";
+                    case "png" -> "image/png";
+                    case "webp" -> "image/webp";
+                    default -> throw new ValidationException("Ảnh đại diện phải có định dạng JPEG, PNG hoặc WebP hợp lệ");
+                };
+                reader.setInput(input, true, true);
+                if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_AVATAR_PIXELS) {
+                    throw new ValidationException("Kích thước ảnh đại diện vượt quá giới hạn cho phép");
+                }
+                reader.read(0);
+                return new AvatarBinary(contentType, bytes);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException ex) {
+            throw new ValidationException("Ảnh đại diện không hợp lệ hoặc bị hỏng");
+        }
+    }
+
+    private boolean isWebp(byte[] bytes) {
+        return bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P';
+    }
+
     private UserProfileResponse toProfileResponse(User user) {
         return UserProfileResponse.builder()
                 .id(user.getId())
@@ -206,6 +293,7 @@ public class UserServiceImpl implements UserService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .phone(user.getPhone())
+                .avatarUrl(user.getAvatarUrl())
                 .status(user.getStatus())
                 .roles(user.getRoles().stream().map(Role::getName).collect(Collectors.toSet()))
                 .createdAt(user.getCreatedAt())

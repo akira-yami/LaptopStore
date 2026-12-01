@@ -1,5 +1,6 @@
 import { useAuth } from '@/app/providers/AuthProvider';
 import { apiErrorMessage, Badge, EmptyState, Icon, Modal, Spinner, useToast } from '@/components/ui';
+import { resolveAvatarUrl } from '@/utils/image';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { userApi } from '../api/userApi';
@@ -8,6 +9,12 @@ import { Address, CreateAddressRequest } from '../types';
 
 const ROLE_LABEL: Record<string, string> = { ROLE_USER: 'Khách hàng', ROLE_STAFF: 'Nhân viên', ROLE_ADMIN: 'Quản trị viên' };
 const EMPTY_ADDRESS: CreateAddressRequest = { recipientName: '', phone: '', street: '', ward: '', district: '', city: '', postalCode: '', isDefault: false };
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+
+const initials = (name?: string, username?: string) => {
+  const parts = (name?.trim() || username || 'LS').split(/\s+/);
+  return (parts.length > 1 ? parts[parts.length - 2][0] + parts[parts.length - 1][0] : parts[0].slice(0, 2)).toUpperCase();
+};
 
 const ProfileForm: React.FC = () => {
   const { user, refreshProfile } = useAuth();
@@ -16,10 +23,31 @@ const ProfileForm: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
 
+  // Avatar upload state
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
+  // Email binding + Gmail OTP state
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [otpInput, setOtpInput] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [emailError, setEmailError] = useState<string | null>(null);
+
   useEffect(() => {
     setFullName(user?.fullName || '');
     setPhone(user?.phone || '');
   }, [user]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,39 +67,253 @@ const ProfileForm: React.FC = () => {
     }
   };
 
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > MAX_AVATAR_BYTES) {
+      toast('Ảnh đại diện phải có dung lượng tối đa 2 MB.', { tone: 'error' });
+      return;
+    }
+    try {
+      setUploadingAvatar(true);
+      await userApi.uploadAvatar(file);
+      await refreshProfile();
+      toast('Đã cập nhật ảnh đại diện.');
+    } catch (err) {
+      toast(apiErrorMessage(err, 'Không thể tải ảnh đại diện. Vui lòng thử ảnh JPEG, PNG hoặc WebP.'), { tone: 'error' });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleSendOtp = async () => {
+    const normalized = emailInput.trim();
+    setEmailError(null);
+    if (!normalized) {
+      setEmailError('Vui lòng nhập địa chỉ Gmail của bạn.');
+      return;
+    }
+    try {
+      setSendingOtp(true);
+      const res = await userApi.sendEmailOtp(normalized);
+      setPendingEmail(res.email);
+      setOtpInput('');
+      setCooldown(res.resendCooldownSeconds || 60);
+      toast(res.message || `Đã gửi mã xác thực tới ${res.email}.`);
+    } catch (err) {
+      const msg = apiErrorMessage(err, 'Không thể gửi mã xác thực tới Gmail. Vui lòng thử lại.');
+      setEmailError(msg);
+      toast(msg, { tone: 'error' });
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    if (!pendingEmail) return;
+    const otp = otpInput.trim();
+    setEmailError(null);
+    if (!/^\d{6}$/.test(otp)) {
+      setEmailError('Mã xác thực phải gồm đúng 6 chữ số.');
+      return;
+    }
+    try {
+      setVerifyingOtp(true);
+      await userApi.verifyEmailOtp(pendingEmail, otp);
+      await refreshProfile();
+      setPendingEmail(null);
+      setOtpInput('');
+      setEmailInput('');
+      setEditingEmail(false);
+      setCooldown(0);
+      toast('Đã xác thực và liên kết email thành công.');
+    } catch (err) {
+      const msg = apiErrorMessage(err, 'Mã xác thực không chính xác hoặc đã hết hạn.');
+      setEmailError(msg);
+      toast(msg, { tone: 'error' });
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  const showEmailVerificationForm = !user?.email || editingEmail;
+
   return (
-    <form className="panel stack" onSubmit={handleSubmit}>
-      <div className="row wrap">
-        <div>
-          <h3>{user?.fullName || 'Khách hàng LaptopStore'}</h3>
-          <small className="muted">Thành viên từ {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('vi-VN') : '—'}</small>
+    <div className="stack" style={{ gap: 18 }}>
+      <form className="panel stack" onSubmit={handleSubmit}>
+        <div className="row wrap" style={{ gap: 16 }}>
+          <div className="row" style={{ gap: 14, alignItems: 'center' }}>
+            <div className="avatar" style={{ width: 64, height: 64, fontSize: 22, overflow: 'hidden', flexShrink: 0 }}>
+              {user?.avatarUrl ? (
+                <img
+                  src={resolveAvatarUrl(user.avatarUrl)}
+                  alt={user.fullName || user.username}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                initials(user?.fullName, user?.username)
+              )}
+            </div>
+            <div>
+              <h3>{user?.fullName || 'Khách hàng LaptopStore'}</h3>
+              <small className="muted" style={{ display: 'block' }}>
+                Thành viên từ {user?.createdAt ? new Date(user.createdAt).toLocaleDateString('vi-VN') : '—'}
+              </small>
+              <div style={{ marginTop: 8 }}>
+                <label className="btn sm" style={{ cursor: uploadingAvatar ? 'wait' : 'pointer' }}>
+                  <Icon name="user" />
+                  <span>{uploadingAvatar ? 'Đang tải ảnh...' : 'Tải ảnh đại diện'}</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={(e) => void handleAvatarChange(e)}
+                    disabled={uploadingAvatar}
+                    style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+          <div className="row wrap push gap8">
+            {user?.roles.map((r) => <Badge key={r} tone={r === 'ROLE_USER' ? 'neutral' : 'orange'}>{ROLE_LABEL[r] ?? r}</Badge>)}
+            <Badge tone="green">{user?.status === 'ACTIVE' || !user?.status ? 'Đang hoạt động' : user.status}</Badge>
+          </div>
         </div>
-        <div className="row wrap push gap8">
-          {user?.roles.map((r) => <Badge key={r} tone={r === 'ROLE_USER' ? 'neutral' : 'orange'}>{ROLE_LABEL[r] ?? r}</Badge>)}
-          <Badge tone="green">{user?.status === 'ACTIVE' || !user?.status ? 'Đang hoạt động' : user.status}</Badge>
+        <hr className="divider" style={{ margin: 0 }} />
+        <div className="field-row">
+          <label className="field"><span>Họ và tên</span>
+            <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+          </label>
+          <label className="field"><span>Số điện thoại</span>
+            <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="0901234567" />
+          </label>
         </div>
-      </div>
-      <hr className="divider" style={{ margin: 0 }} />
-      <div className="field-row">
-        <label className="field"><span>Họ và tên</span>
-          <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+        <label className="field"><span>Tên đăng nhập</span>
+          <input value={user?.username || ''} readOnly />
         </label>
-        <label className="field"><span>Số điện thoại</span>
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="0901234567" />
-        </label>
-      </div>
-      <label className="field"><span>Tên đăng nhập</span>
-        <input value={user?.username || ''} readOnly />
-      </label>
-      {user?.email && (
-        <label className="field"><span>Email</span>
-          <input type="email" value={user.email} readOnly />
-        </label>
-      )}
-      <div className="form-actions">
-        <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu hồ sơ'}</button>
-      </div>
-    </form>
+        <div className="form-actions">
+          <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu hồ sơ'}</button>
+        </div>
+      </form>
+
+      <section className="panel stack">
+        <div className="row between wrap" style={{ gap: 12 }}>
+          <div>
+            <h4>Liên kết &amp; xác thực Email (Gmail)</h4>
+            <small className="muted">
+              {user?.email
+                ? 'Email của bạn đã được xác thực để nhận thông báo đơn hàng và khôi phục tài khoản.'
+                : 'Tài khoản đăng ký bằng tên đăng nhập chưa có email. Thêm Gmail và nhập mã OTP 6 chữ số để xác thực.'}
+            </small>
+          </div>
+          {user?.email && !editingEmail && (
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                setEditingEmail(true);
+                setEmailInput('');
+                setPendingEmail(null);
+                setEmailError(null);
+              }}
+            >
+              <Icon name="edit" /> Đổi email
+            </button>
+          )}
+        </div>
+
+        {user?.email && !editingEmail ? (
+          <div className="row wrap gap8" style={{ alignItems: 'center' }}>
+            <strong>{user.email}</strong>
+            <Badge tone="green"><Icon name="check" /> Đã xác thực</Badge>
+          </div>
+        ) : (
+          showEmailVerificationForm && (
+            <div className="stack" style={{ gap: 12 }}>
+              {emailError && (
+                <div className="notice red">
+                  <Icon name="alert" />
+                  <div>{emailError}</div>
+                </div>
+              )}
+              <div className="field-row" style={{ alignItems: 'flex-end' }}>
+                <label className="field" style={{ flex: 1 }}>
+                  <span>Địa chỉ Gmail</span>
+                  <input
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="tenban@gmail.com"
+                    autoComplete="email"
+                    disabled={sendingOtp || verifyingOtp}
+                  />
+                </label>
+                <div className="row gap8">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    onClick={() => void handleSendOtp()}
+                    disabled={sendingOtp || cooldown > 0}
+                  >
+                    <Icon name="send" />
+                    {sendingOtp
+                      ? 'Đang gửi...'
+                      : cooldown > 0
+                        ? `Gửi lại sau ${cooldown}s`
+                        : pendingEmail
+                          ? 'Gửi lại mã'
+                          : 'Gửi mã xác thực'}
+                  </button>
+                  {user?.email && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        setEditingEmail(false);
+                        setPendingEmail(null);
+                        setEmailError(null);
+                      }}
+                    >
+                      Hủy
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {pendingEmail && (
+                <div className="stack" style={{ gap: 10, paddingTop: 6 }}>
+                  <small className="muted">
+                    Mã xác thực 6 chữ số đã được gửi tới <strong>{pendingEmail}</strong> (hiệu lực 5 phút).
+                  </small>
+                  <div className="field-row" style={{ alignItems: 'flex-end' }}>
+                    <label className="field" style={{ maxWidth: 260 }}>
+                      <span>Mã xác thực 6 chữ số</span>
+                      <input
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="123456"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => void handleVerifyOtp()}
+                      disabled={verifyingOtp || otpInput.trim().length !== 6}
+                    >
+                      <Icon name="shield" />
+                      {verifyingOtp ? 'Đang xác thực...' : 'Xác nhận email'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        )}
+      </section>
+    </div>
   );
 };
 
@@ -80,8 +322,10 @@ const AddressBook: React.FC = () => {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editing, setEditing] = useState<Address | null>(null);
   const [form, setForm] = useState<CreateAddressRequest>(EMPTY_ADDRESS);
   const [saving, setSaving] = useState(false);
+  const [settingDefaultId, setSettingDefaultId] = useState<number | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Address | null>(null);
 
@@ -101,7 +345,30 @@ const AddressBook: React.FC = () => {
   const set = (key: keyof CreateAddressRequest) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [key]: key === 'isDefault' ? e.target.checked : e.target.value }));
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setEditing(null);
+    setForm(EMPTY_ADDRESS);
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (addr: Address) => {
+    setEditing(addr);
+    setForm({
+      recipientName: addr.recipientName || '',
+      phone: addr.phone || '',
+      street: addr.street || '',
+      ward: addr.ward || '',
+      district: addr.district || '',
+      city: addr.city || '',
+      postalCode: addr.postalCode || '',
+      isDefault: !!addr.isDefault,
+    });
+    setFormError(null);
+    setModalOpen(true);
+  };
+
+  const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
     if (!form.recipientName.trim() || !form.phone.trim() || !form.street.trim() || !form.city.trim()) {
@@ -109,26 +376,55 @@ const AddressBook: React.FC = () => {
       return;
     }
     const trimmed = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+    const payload: CreateAddressRequest = {
+      recipientName: form.recipientName.trim(),
+      phone: form.phone.trim(),
+      street: form.street.trim(),
+      city: form.city.trim(),
+      ward: trimmed(form.ward),
+      district: trimmed(form.district),
+      postalCode: trimmed(form.postalCode),
+      isDefault: editing ? !!form.isDefault : (form.isDefault || addresses.length === 0),
+    };
     try {
       setSaving(true);
-      await userApi.createAddress({
-        recipientName: form.recipientName.trim(),
-        phone: form.phone.trim(),
-        street: form.street.trim(),
-        city: form.city.trim(),
-        ward: trimmed(form.ward),
-        district: trimmed(form.district),
-        postalCode: trimmed(form.postalCode),
-        isDefault: form.isDefault || addresses.length === 0,
-      });
+      if (editing) {
+        await userApi.updateAddress(editing.id, payload);
+        toast('Đã cập nhật địa chỉ.');
+      } else {
+        await userApi.createAddress(payload);
+        toast('Đã lưu địa chỉ.');
+      }
       setModalOpen(false);
+      setEditing(null);
       setForm(EMPTY_ADDRESS);
-      toast('Đã lưu địa chỉ.');
       await load();
     } catch (err) {
-      setFormError(apiErrorMessage(err, 'Lỗi khi thêm địa chỉ. Vui lòng thử lại.'));
+      setFormError(apiErrorMessage(err, editing ? 'Lỗi khi cập nhật địa chỉ. Vui lòng thử lại.' : 'Lỗi khi thêm địa chỉ. Vui lòng thử lại.'));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSetDefault = async (addr: Address) => {
+    try {
+      setSettingDefaultId(addr.id);
+      await userApi.updateAddress(addr.id, {
+        recipientName: addr.recipientName,
+        phone: addr.phone,
+        street: addr.street,
+        ward: addr.ward,
+        district: addr.district,
+        city: addr.city,
+        postalCode: addr.postalCode,
+        isDefault: true,
+      });
+      toast('Đã đặt làm địa chỉ mặc định.');
+      await load();
+    } catch (err) {
+      toast(apiErrorMessage(err, 'Không thể đặt địa chỉ mặc định.'), { tone: 'error' });
+    } finally {
+      setSettingDefaultId(null);
     }
   };
 
@@ -149,14 +445,14 @@ const AddressBook: React.FC = () => {
     <>
       <div className="row between" style={{ marginBottom: 16 }}>
         <span className="muted small">{addresses.length} địa chỉ đã lưu</span>
-        <button type="button" className="btn primary sm" onClick={() => { setForm(EMPTY_ADDRESS); setFormError(null); setModalOpen(true); }}>
+        <button type="button" className="btn primary sm" onClick={openCreateModal}>
           <Icon name="plus" /> Thêm địa chỉ
         </button>
       </div>
 
       {loading ? <Spinner /> : addresses.length === 0 ? (
         <EmptyState icon="home" title="Chưa có địa chỉ nhận hàng" copy="Thêm địa chỉ để thanh toán nhanh hơn trong lần mua tiếp theo.">
-          <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>Thêm địa chỉ đầu tiên</button>
+          <button type="button" className="btn primary" onClick={openCreateModal}>Thêm địa chỉ đầu tiên</button>
         </EmptyState>
       ) : (
         <div className="stack" style={{ gap: 14 }}>
@@ -172,9 +468,24 @@ const AddressBook: React.FC = () => {
                   {[addr.street, addr.ward, addr.district, addr.city, addr.postalCode].filter(Boolean).join(', ')}
                 </p>
               </div>
-              <button type="button" className="btn sm danger" onClick={() => setDeleting(addr)}>
-                <Icon name="trash" /> Xóa
-              </button>
+              <div className="row wrap gap8">
+                {!addr.isDefault && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={settingDefaultId === addr.id}
+                    onClick={() => void handleSetDefault(addr)}
+                  >
+                    <Icon name="check" /> {settingDefaultId === addr.id ? 'Đang đặt...' : 'Đặt mặc định'}
+                  </button>
+                )}
+                <button type="button" className="btn sm" onClick={() => openEditModal(addr)}>
+                  <Icon name="edit" /> Chỉnh sửa
+                </button>
+                <button type="button" className="btn sm danger" onClick={() => setDeleting(addr)}>
+                  <Icon name="trash" /> Xóa
+                </button>
+              </div>
             </article>
           ))}
         </div>
@@ -182,15 +493,17 @@ const AddressBook: React.FC = () => {
 
       <Modal
         open={modalOpen}
-        title="Thêm địa chỉ nhận hàng"
-        onClose={() => setModalOpen(false)}
+        title={editing ? 'Chỉnh sửa địa chỉ' : 'Thêm địa chỉ nhận hàng'}
+        onClose={() => { setModalOpen(false); setEditing(null); }}
         wide
         actions={<>
-          <button type="button" className="btn" onClick={() => setModalOpen(false)}>Hủy</button>
-          <button type="submit" form="address-form" className="btn primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu địa chỉ'}</button>
+          <button type="button" className="btn" onClick={() => { setModalOpen(false); setEditing(null); }}>Hủy</button>
+          <button type="submit" form="address-form" className="btn primary" disabled={saving}>
+            {saving ? 'Đang lưu...' : editing ? 'Cập nhật địa chỉ' : 'Lưu địa chỉ'}
+          </button>
         </>}
       >
-        <form id="address-form" className="stack" onSubmit={handleCreate}>
+        <form id="address-form" className="stack" onSubmit={handleSaveAddress}>
           {formError && <div className="notice red"><Icon name="alert" /><div>{formError}</div></div>}
           <div className="field-row">
             <label className="field"><span>Họ tên người nhận *</span><input required value={form.recipientName} onChange={set('recipientName')} autoComplete="name" /></label>

@@ -10,9 +10,14 @@ import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.akira.laptopstore.security.principal.CustomUserDetailsService;
 import org.akira.laptopstore.user.dto.AddressResponse;
 import org.akira.laptopstore.user.dto.CreateAddressRequest;
+import org.akira.laptopstore.user.dto.SendEmailOtpRequest;
+import org.akira.laptopstore.user.dto.SendEmailOtpResponse;
+import org.akira.laptopstore.user.dto.UpdateAddressRequest;
 import org.akira.laptopstore.user.dto.UpdateProfileRequest;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
+import org.akira.laptopstore.user.dto.VerifyEmailOtpRequest;
 import org.akira.laptopstore.user.service.AddressService;
+import org.akira.laptopstore.user.service.UserEmailVerificationService;
 import org.akira.laptopstore.user.service.UserService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -36,6 +42,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -56,6 +63,9 @@ class UserControllerTest {
 
     @MockitoBean
     private AddressService addressService;
+
+    @MockitoBean
+    private UserEmailVerificationService emailVerificationService;
 
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
@@ -194,6 +204,107 @@ class UserControllerTest {
                 .andExpect(jsonPath("$[0]").doesNotExist());
 
         verify(addressService).createAddress(eq(10L), any(CreateAddressRequest.class));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/avatar - Tải lên ảnh đại diện trả về 200 OK")
+    void uploadAvatar_authenticated_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        MockMultipartFile file = new MockMultipartFile("file", "avatar.png", "image/png", new byte[]{1, 2, 3});
+        UserProfileResponse response = UserProfileResponse.builder()
+                .id(10L)
+                .avatarUrl("/api/v1/users/10/avatar?v=123")
+                .build();
+
+        when(userService.uploadAvatar(eq(10L), any())).thenReturn(response);
+
+        mockMvc.perform(multipart("/api/v1/me/avatar").file(file).with(user(principal)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value("/api/v1/users/10/avatar?v=123"));
+
+        verify(userService).uploadAvatar(eq(10L), any());
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/email/send-otp - Gửi mã xác thực Gmail trả về 200 OK")
+    void sendEmailOtp_authenticated_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        SendEmailOtpRequest request = new SendEmailOtpRequest();
+        request.setEmail("phunv@gmail.com");
+
+        SendEmailOtpResponse response = SendEmailOtpResponse.builder()
+                .email("phunv@gmail.com")
+                .expiresInSeconds(300)
+                .resendCooldownSeconds(60)
+                .message("Đã gửi mã xác thực")
+                .build();
+
+        when(emailVerificationService.sendEmailOtp(eq(10L), any(SendEmailOtpRequest.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/me/email/send-otp")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("phunv@gmail.com"))
+                .andExpect(jsonPath("$.expiresInSeconds").value(300));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/email/verify-otp - Xác thực OTP Gmail trả về 200 OK cùng hồ sơ mới")
+    void verifyEmailOtp_authenticated_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        VerifyEmailOtpRequest request = new VerifyEmailOtpRequest();
+        request.setEmail("phunv@gmail.com");
+        request.setOtp("123456");
+
+        UserProfileResponse response = UserProfileResponse.builder()
+                .id(10L)
+                .email("phunv@gmail.com")
+                .build();
+
+        when(emailVerificationService.verifyEmailOtp(eq(10L), any(VerifyEmailOtpRequest.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/me/email/verify-otp")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("phunv@gmail.com"));
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/me/addresses/{id} - Chỉnh sửa địa chỉ trả về 200 OK")
+    void updateAddress_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        UpdateAddressRequest request = new UpdateAddressRequest();
+        request.setRecipientName("Tran Van Moi");
+        request.setPhone("0912345678");
+        request.setStreet("456 Le Loi");
+        request.setCity("TP. Ho Chi Minh");
+        request.setIsDefault(true);
+
+        AddressResponse addr = AddressResponse.builder()
+                .id(2L)
+                .userId(10L)
+                .recipientName("Tran Van Moi")
+                .phone("0912345678")
+                .street("456 Le Loi")
+                .city("TP. Ho Chi Minh")
+                .isDefault(true)
+                .build();
+
+        when(addressService.updateAddress(eq(10L), eq(2L), any(UpdateAddressRequest.class))).thenReturn(addr);
+
+        mockMvc.perform(patch("/api/v1/me/addresses/2")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientName").value("Tran Van Moi"))
+                .andExpect(jsonPath("$.isDefault").value(true));
+
+        verify(addressService).updateAddress(eq(10L), eq(2L), any(UpdateAddressRequest.class));
     }
 
     @Test
