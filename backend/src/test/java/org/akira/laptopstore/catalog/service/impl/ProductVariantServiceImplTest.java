@@ -5,6 +5,7 @@ import org.akira.laptopstore.catalog.dto.request.UpdateVariantRequest;
 import org.akira.laptopstore.catalog.dto.response.VariantSnapshot;
 import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.entity.ProductVariant;
+import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
@@ -14,8 +15,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.math.BigDecimal;
@@ -203,5 +206,52 @@ class ProductVariantServiceImplTest {
                 () -> productVariantService.updateVariant(1L, 10L, updateReq));
         assertEquals(HttpStatus.BAD_REQUEST, updateEx.getStatus());
         assertEquals("INVALID_VARIANT_STATUS", updateEx.getCode());
+    }
+
+    @Test
+    @DisplayName("Tạo, sửa và đổi trạng thái biến thể phát CatalogProductChangedEvent cho productId cha")
+    void variantMutationsPublishCatalogProductChangedEvent() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ProductVariantServiceImpl publishingService = new ProductVariantServiceImpl(
+                productVariantRepository,
+                productRepository,
+                productMapper,
+                publisher
+        );
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productVariantRepository.existsBySkuNative("XPS-16-512")).thenReturn(false);
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productMapper.toVariantSnapshot(any(ProductVariant.class))).thenReturn(VariantSnapshot.builder().id(10L).sku("XPS-16-512").build());
+
+        publishingService.createVariant(1L, CreateVariantRequest.builder()
+                .productId(1L)
+                .sku("XPS-16-512")
+                .variantName("16GB - 512GB")
+                .price(BigDecimal.valueOf(30_000_000))
+                .ram("16GB")
+                .storage("512GB")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build());
+
+        ProductVariant existing = ProductVariant.builder()
+                .id(10L).product(sampleProduct).sku("XPS-16-512").price(BigDecimal.valueOf(30_000_000))
+                .active(true).status("ACTIVE").build();
+        when(productVariantRepository.findByIdNative(10L)).thenReturn(Optional.of(existing));
+        publishingService.updateVariant(1L, 10L, UpdateVariantRequest.builder()
+                .sku("XPS-16-512").variantName("16GB - 512GB").price(BigDecimal.valueOf(29_000_000))
+                .ram("16GB").storage("512GB").color("Bạc").status("ACTIVE").build());
+
+        when(productVariantRepository.updateActiveStatusAndStatus(1L, 10L, false, "INACTIVE")).thenReturn(1);
+        publishingService.updateVariantActiveStatus(1L, 10L, false);
+
+        ArgumentCaptor<CatalogProductChangedEvent> captor = ArgumentCaptor.forClass(CatalogProductChangedEvent.class);
+        verify(publisher, times(3)).publishEvent(captor.capture());
+        assertEquals(List.of(
+                new CatalogProductChangedEvent(1L, CatalogProductChangedEvent.ChangeType.UPSERT),
+                new CatalogProductChangedEvent(1L, CatalogProductChangedEvent.ChangeType.UPSERT),
+                new CatalogProductChangedEvent(1L, CatalogProductChangedEvent.ChangeType.STATUS_CHANGED)
+        ), captor.getAllValues());
     }
 }

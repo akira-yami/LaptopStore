@@ -1,8 +1,10 @@
 package org.akira.laptopstore.catalog.service.impl;
 
 // 1. Import các thư viện của Spring Framework và Lombok
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
@@ -28,7 +30,6 @@ import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.BusinessException;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j // Dùng để ghi log nếu cần
 public class ProductVariantServiceImpl implements ProductVariantService {
 
@@ -36,6 +37,28 @@ public class ProductVariantServiceImpl implements ProductVariantService {
     private final ProductVariantRepository productVariantRepository;
     private final ProductRepository productRepository; // Cần cái này để tìm Product cha
     private final ProductMapper productMapper;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public ProductVariantServiceImpl(
+            ProductVariantRepository productVariantRepository,
+            ProductRepository productRepository,
+            ProductMapper productMapper
+    ) {
+        this(productVariantRepository, productRepository, productMapper, null);
+    }
+
+    @Autowired
+    public ProductVariantServiceImpl(
+            ProductVariantRepository productVariantRepository,
+            ProductRepository productRepository,
+            ProductMapper productMapper,
+            ApplicationEventPublisher eventPublisher
+    ) {
+        this.productVariantRepository = productVariantRepository;
+        this.productRepository = productRepository;
+        this.productMapper = productMapper;
+        this.eventPublisher = eventPublisher;
+    }
 
     @Override
     @Transactional
@@ -72,6 +95,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         // 4. Lưu xuống Database
         ProductVariant savedVariant = productVariantRepository.save(newVariant);
+        publishProductChanged(productId, CatalogProductChangedEvent.ChangeType.UPSERT);
 
         // 5. Trả về kết quả qua Mapper
         return productMapper.toVariantSnapshot(savedVariant);
@@ -118,6 +142,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         // 5. Lưu lại xuống database
         ProductVariant updatedVariant = productVariantRepository.save(variant);
+        publishProductChanged(productId, CatalogProductChangedEvent.ChangeType.UPSERT);
 
         // 6. Map và trả về kết quả
         return productMapper.toVariantSnapshot(updatedVariant);
@@ -134,6 +159,13 @@ public class ProductVariantServiceImpl implements ProductVariantService {
             throw new ResourceNotFoundException(
                 "Lỗi: Không tìm thấy Variant với ID: " + variantId + " thuộc về Product ID: " + productId
             );
+        }
+        publishProductChanged(productId, CatalogProductChangedEvent.ChangeType.STATUS_CHANGED);
+    }
+
+    private void publishProductChanged(Long productId, CatalogProductChangedEvent.ChangeType changeType) {
+        if (eventPublisher != null && productId != null) {
+            eventPublisher.publishEvent(new CatalogProductChangedEvent(productId, changeType));
         }
     }
 

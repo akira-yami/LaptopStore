@@ -1,9 +1,14 @@
 package org.akira.laptopstore.catalog.service.impl;
 
+import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
 import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
+import org.akira.laptopstore.catalog.entity.Brand;
+import org.akira.laptopstore.catalog.entity.Category;
 import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.entity.ProductImage;
+import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.*;
 import org.akira.laptopstore.exception.BusinessException;
@@ -15,6 +20,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
 import java.util.Collections;
@@ -192,5 +198,64 @@ class ProductServiceImplTest {
         assertEquals("https://example.com/macbook.png", result.get(0).getImageUrl());
         verify(productImageRepository, times(1)).deleteAllInBatch(List.of(oldImage));
         verify(productImageRepository, times(1)).saveAll(anyList());
+    }
+
+    @Test
+    @DisplayName("Tạo, cập nhật và đổi trạng thái sản phẩm đều phát CatalogProductChangedEvent")
+    void productMutationsPublishCatalogProductChangedEvent() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ProductServiceImpl publishingService = new ProductServiceImpl(
+                productRepository,
+                categoryRepository,
+                brandRepository,
+                productVariantRepository,
+                productMapper,
+                productImageRepository,
+                productSpecificationRepository,
+                publisher
+        );
+
+        Category category = Category.builder().id(2L).name("Ultrabook").build();
+        Brand brand = Brand.builder().id(3L).name("Apple").build();
+        when(productVariantRepository.existsBySku("MBP-16")).thenReturn(false);
+        when(brandRepository.existsById(3L)).thenReturn(true);
+        when(categoryRepository.existsById(2L)).thenReturn(true);
+        when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
+        when(brandRepository.findById(3L)).thenReturn(Optional.of(brand));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            if (p.getId() == null) p.setId(55L);
+            return p;
+        });
+
+        publishingService.createProduct(CreateProductRequest.builder()
+                .name("MacBook Pro 16")
+                .description("M3 Max")
+                .sku("MBP-16")
+                .price(java.math.BigDecimal.valueOf(60_000_000))
+                .categoryId(2L)
+                .brandId(3L)
+                .build());
+
+        when(productRepository.findById(55L)).thenReturn(Optional.of(sampleProduct));
+        sampleProduct.setId(55L);
+        publishingService.updateProduct(55L, UpdateProductRequest.builder()
+                .id(55L)
+                .name("MacBook Pro 16 M3")
+                .description("Updated")
+                .price(java.math.BigDecimal.valueOf(60_000_000))
+                .isActive(true)
+                .categoryId(2L)
+                .brandId(3L)
+                .build());
+        publishingService.toggleProductStatus(55L, "INACTIVE");
+
+        ArgumentCaptor<CatalogProductChangedEvent> captor = ArgumentCaptor.forClass(CatalogProductChangedEvent.class);
+        verify(publisher, times(3)).publishEvent(captor.capture());
+        assertEquals(List.of(
+                new CatalogProductChangedEvent(55L, CatalogProductChangedEvent.ChangeType.UPSERT),
+                new CatalogProductChangedEvent(55L, CatalogProductChangedEvent.ChangeType.UPSERT),
+                new CatalogProductChangedEvent(55L, CatalogProductChangedEvent.ChangeType.STATUS_CHANGED)
+        ), captor.getAllValues());
     }
 }

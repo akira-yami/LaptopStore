@@ -11,8 +11,8 @@ import org.springframework.context.annotation.Configuration;
 @Setter
 public class AIProperties {
     private boolean enabled = true;
-    private String provider = "gemini";
-    private String apiKey = "mock-key";
-    private String model = "gemini-1.5-flash";
+    private String provider = "deepseek";
+    private String apiKey;
+    private String model = "deepseek-flash";
     private long timeoutMs = 10000;
 }

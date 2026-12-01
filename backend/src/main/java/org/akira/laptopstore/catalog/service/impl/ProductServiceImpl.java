@@ -1,11 +1,11 @@
 package org.akira.laptopstore.catalog.service.impl;
 
-import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
 
 import org.akira.laptopstore.catalog.entity.Brand;
 import org.akira.laptopstore.catalog.entity.Category;
 import org.akira.laptopstore.catalog.entity.Product;
+import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
 import org.akira.laptopstore.catalog.repository.CategoryRepository;
@@ -20,6 +20,8 @@ import org.akira.laptopstore.catalog.service.ProductService;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -46,7 +48,6 @@ import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
 import java.util.List;
 
 @Service
-@RequiredArgsConstructor
 public class ProductServiceImpl implements ProductService {
 
     private final ProductRepository productRepository;
@@ -59,6 +60,41 @@ public class ProductServiceImpl implements ProductService {
 
     private final ProductImageRepository productImageRepository;
     private final ProductSpecificationRepository productSpecificationRepository;
+    private final ApplicationEventPublisher eventPublisher;
+
+    public ProductServiceImpl(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            BrandRepository brandRepository,
+            ProductVariantRepository productVariantRepository,
+            ProductMapper productMapper,
+            ProductImageRepository productImageRepository,
+            ProductSpecificationRepository productSpecificationRepository
+    ) {
+        this(productRepository, categoryRepository, brandRepository, productVariantRepository,
+                productMapper, productImageRepository, productSpecificationRepository, null);
+    }
+
+    @Autowired
+    public ProductServiceImpl(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            BrandRepository brandRepository,
+            ProductVariantRepository productVariantRepository,
+            ProductMapper productMapper,
+            ProductImageRepository productImageRepository,
+            ProductSpecificationRepository productSpecificationRepository,
+            ApplicationEventPublisher eventPublisher
+    ) {
+        this.productRepository = productRepository;
+        this.categoryRepository = categoryRepository;
+        this.brandRepository = brandRepository;
+        this.productVariantRepository = productVariantRepository;
+        this.productMapper = productMapper;
+        this.productImageRepository = productImageRepository;
+        this.productSpecificationRepository = productSpecificationRepository;
+        this.eventPublisher = eventPublisher;
+    }
 
     @Override
     @Transactional
@@ -92,7 +128,9 @@ public class ProductServiceImpl implements ProductService {
                 .status("ACTIVE") // Lưu dưới dạng String theo chuẩn của Entity
                 .build();
 
-        return productRepository.save(product);
+        Product saved = productRepository.save(product);
+        publishProductChanged(saved.getId(), CatalogProductChangedEvent.ChangeType.UPSERT);
+        return saved;
     }
 
     @Override
@@ -130,7 +168,9 @@ public class ProductServiceImpl implements ProductService {
         // }
 
         // 5. Lưu đè thông tin mới xuống Database và trả về
-        return productRepository.save(existingProduct);
+        Product saved = productRepository.save(existingProduct);
+        publishProductChanged(saved.getId(), CatalogProductChangedEvent.ChangeType.UPSERT);
+        return saved;
     }
 
     // NGHIỆP VỤ ACTIVATE / DEACTIVATE
@@ -144,6 +184,13 @@ public class ProductServiceImpl implements ProductService {
         product.setStatus(status);
 
         productRepository.save(product);
+        publishProductChanged(product.getId(), CatalogProductChangedEvent.ChangeType.STATUS_CHANGED);
+    }
+
+    private void publishProductChanged(Long productId, CatalogProductChangedEvent.ChangeType changeType) {
+        if (eventPublisher != null && productId != null) {
+            eventPublisher.publishEvent(new CatalogProductChangedEvent(productId, changeType));
+        }
     }
 
     @Override
