@@ -16,7 +16,7 @@ Caddy proxies `/api/v1`, `/oauth2`, `/login/oauth2` and legacy `/uploads` URLs t
 **web**
 
 - `BACKEND_UPSTREAM=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:8081`
-- Optional build variable `VITE_ASSET_BASE_URL` for a custom media hostname.
+- Optional build and runtime variable `VITE_ASSET_BASE_URL` for a custom media hostname. Caddy uses it to redirect legacy `/images/` and favicon URLs.
 
 **api**
 

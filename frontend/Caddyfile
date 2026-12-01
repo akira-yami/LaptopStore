@@ -6,6 +6,9 @@
         respond "ok" 200
     }
 
+    @legacy_media path /images/* /favicon.svg
+    redir @legacy_media {$VITE_ASSET_BASE_URL:https://laptopstore-media.ladux-media.workers.dev}{uri} 307
+
     @backend path /api/* /uploads/* /oauth2/* /login/oauth2/*
     handle @backend {
         reverse_proxy {$BACKEND_UPSTREAM}
