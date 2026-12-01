@@ -1,6 +1,6 @@
 # Dữ liệu demo (chỉ môi trường dev)
 
-`R__seed_demo_catalog.sql` thêm 30 laptop mẫu (thương hiệu, danh mục, biến thể, thông số và ảnh trong `backend/uploads/products`). Thư mục này **không** nằm trong `db/migration` nên production không chạy.
+`R__seed_demo_catalog.sql` thêm 30 laptop mẫu cùng 104 biến thể cấu hình/màu sắc chuẩn thị trường Việt Nam (thương hiệu, danh mục, biến thể, thông số và ảnh trong `backend/uploads/products`). Thư mục này **không** nằm trong `db/migration` nên production không chạy.
 
 Bật trong `backend/.env`:
 

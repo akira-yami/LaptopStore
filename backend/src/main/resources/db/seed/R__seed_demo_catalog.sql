@@ -65,40 +65,121 @@ CREATE TEMP TABLE seed_variant (
 ) ON COMMIT DROP;
 
 INSERT INTO seed_variant (product_name, sku, ram, storage, color, price, quantity) VALUES
-('Dell Inspiron 14 5430', 'DEL-INS14-16-512', '16GB', '512GB SSD', 'Bạc', 18990000, 12),
-('Dell Latitude 5440', 'DEL-LAT5440-16-512', '16GB', '512GB SSD', 'Xám', 24490000, 8),
-('Dell G15 5530', 'DEL-G15-16-512', '16GB', '512GB SSD', 'Đen', 32990000, 6),
-('Dell G15 5530', 'DEL-G15-32-1TB', '32GB', '1TB SSD', 'Đen', 37490000, 3),
-('Dell XPS 15 9530', 'DEL-XPS15-16-1TB', '16GB', '1TB SSD', 'Bạc', 52990000, 4),
-('Dell Vostro 14 3430', 'DEL-VOS14-8-512', '8GB', '512GB SSD', 'Xám', 15490000, 15),
-('HP Pavilion 14', 'HP-PAV14-16-512', '16GB', '512GB SSD', 'Bạc', 17490000, 10),
-('HP ProBook 440 G10', 'HP-PB440-16-512', '16GB', '512GB SSD', 'Bạc', 19990000, 9),
-('HP Victus 16', 'HP-VIC16-16-512', '16GB', '512GB SSD', 'Đen', 25990000, 7),
-('HP Envy 16', 'HP-ENVY16-16-1TB', '16GB', '1TB SSD', 'Bạc', 42990000, 3),
-('HP Laptop 15s', 'HP-15S-8-256', '8GB', '256GB SSD', 'Bạc', 10990000, 20),
-('Lenovo ThinkPad E14 Gen 5', 'LEN-E14G5-16-512', '16GB', '512GB SSD', 'Đen', 21990000, 8),
-('Lenovo IdeaPad Slim 5 14', 'LEN-SLIM5-16-512', '16GB', '512GB SSD', 'Xám', 18490000, 11),
-('Lenovo LOQ 15', 'LEN-LOQ15-16-512', '16GB', '512GB SSD', 'Xám', 22990000, 10),
-('Lenovo Legion 5 16', 'LEN-LEG5-16-1TB', '16GB', '1TB SSD', 'Xám', 36990000, 5),
-('Lenovo Legion 5 16', 'LEN-LEG5-32-1TB', '32GB', '1TB SSD', 'Xám', 41990000, 2),
-('Lenovo Yoga Pro 7', 'LEN-YOGA7-16-1TB', '16GB', '1TB SSD', 'Xám', 29990000, 4),
+-- Dell (5 dòng, 17 biến thể)
+('Dell Vostro 14 3430', 'DEL-VOS14-8-256', '8GB', '256GB SSD', 'Xám', 13490000, 10),
+('Dell Vostro 14 3430', 'DEL-VOS14-8-512', '8GB', '512GB SSD', 'Xám', 14490000, 15),
+('Dell Vostro 14 3430', 'DEL-VOS14-16-512', '16GB', '512GB SSD', 'Xám', 15990000, 12),
+('Dell Vostro 14 3430', 'DEL-VOS14-16-512-BLK', '16GB', '512GB SSD', 'Đen', 15990000, 8),
+('Dell Inspiron 14 5430', 'DEL-INS14-16-512', '16GB', '512GB SSD', 'Bạc', 17990000, 12),
+('Dell Inspiron 14 5430', 'DEL-INS14-16-512-GRY', '16GB', '512GB SSD', 'Xám', 17990000, 6),
+('Dell Inspiron 14 5430', 'DEL-INS14-16-1TB', '16GB', '1TB SSD', 'Bạc', 19990000, 8),
+('Dell Latitude 5440', 'DEL-LAT5440-16-256', '16GB', '256GB SSD', 'Xám', 21990000, 6),
+('Dell Latitude 5440', 'DEL-LAT5440-16-512', '16GB', '512GB SSD', 'Xám', 23490000, 8),
+('Dell Latitude 5440', 'DEL-LAT5440-32-512', '32GB', '512GB SSD', 'Xám', 26490000, 5),
+('Dell Latitude 5440', 'DEL-LAT5440-32-1TB', '32GB', '1TB SSD', 'Xám', 28990000, 4),
+('Dell G15 5530', 'DEL-G15-16-512', '16GB', '512GB SSD', 'Đen', 29490000, 6),
+('Dell G15 5530', 'DEL-G15-16-1TB', '16GB', '1TB SSD', 'Đen', 31490000, 5),
+('Dell G15 5530', 'DEL-G15-32-1TB', '32GB', '1TB SSD', 'Đen', 34490000, 3),
+('Dell XPS 15 9530', 'DEL-XPS15-16-512', '16GB', '512GB SSD', 'Bạc', 43990000, 5),
+('Dell XPS 15 9530', 'DEL-XPS15-16-1TB', '16GB', '1TB SSD', 'Bạc', 46990000, 4),
+('Dell XPS 15 9530', 'DEL-XPS15-32-1TB', '32GB', '1TB SSD', 'Bạc', 51990000, 3),
+
+-- HP (5 dòng, 17 biến thể)
+('HP Laptop 15s', 'HP-15S-8-256', '8GB', '256GB SSD', 'Bạc', 9490000, 20),
+('HP Laptop 15s', 'HP-15S-8-512', '8GB', '512GB SSD', 'Bạc', 10490000, 16),
+('HP Laptop 15s', 'HP-15S-16-512', '16GB', '512GB SSD', 'Bạc', 11990000, 12),
+('HP Pavilion 14', 'HP-PAV14-8-512', '8GB', '512GB SSD', 'Bạc', 15490000, 10),
+('HP Pavilion 14', 'HP-PAV14-16-512', '16GB', '512GB SSD', 'Bạc', 16990000, 10),
+('HP Pavilion 14', 'HP-PAV14-16-512-GLD', '16GB', '512GB SSD', 'Vàng', 16990000, 7),
+('HP Pavilion 14', 'HP-PAV14-16-1TB', '16GB', '1TB SSD', 'Bạc', 18990000, 6),
+('HP ProBook 440 G10', 'HP-PB440-8-512', '8GB', '512GB SSD', 'Bạc', 17490000, 8),
+('HP ProBook 440 G10', 'HP-PB440-16-512', '16GB', '512GB SSD', 'Bạc', 19490000, 9),
+('HP ProBook 440 G10', 'HP-PB440-16-1TB', '16GB', '1TB SSD', 'Bạc', 21490000, 5),
+('HP Victus 16', 'HP-VIC16-16-512', '16GB', '512GB SSD', 'Đen', 23990000, 7),
+('HP Victus 16', 'HP-VIC16-16-512-BLU', '16GB', '512GB SSD', 'Xanh', 23990000, 6),
+('HP Victus 16', 'HP-VIC16-16-1TB', '16GB', '1TB SSD', 'Đen', 25990000, 5),
+('HP Victus 16', 'HP-VIC16-32-1TB', '32GB', '1TB SSD', 'Đen', 28990000, 4),
+('HP Envy 16', 'HP-ENVY16-16-512', '16GB', '512GB SSD', 'Bạc', 37990000, 5),
+('HP Envy 16', 'HP-ENVY16-16-1TB', '16GB', '1TB SSD', 'Bạc', 40490000, 3),
+('HP Envy 16', 'HP-ENVY16-32-1TB', '32GB', '1TB SSD', 'Bạc', 44490000, 3),
+
+-- Lenovo (5 dòng, 17 biến thể)
+('Lenovo IdeaPad Slim 5 14', 'LEN-SLIM5-16-512', '16GB', '512GB SSD', 'Xám', 17490000, 11),
+('Lenovo IdeaPad Slim 5 14', 'LEN-SLIM5-16-512-BLU', '16GB', '512GB SSD', 'Xanh', 17490000, 9),
+('Lenovo IdeaPad Slim 5 14', 'LEN-SLIM5-16-1TB', '16GB', '1TB SSD', 'Xám', 19490000, 6),
+('Lenovo ThinkPad E14 Gen 5', 'LEN-E14G5-8-512', '8GB', '512GB SSD', 'Đen', 18490000, 8),
+('Lenovo ThinkPad E14 Gen 5', 'LEN-E14G5-16-512', '16GB', '512GB SSD', 'Đen', 20490000, 8),
+('Lenovo ThinkPad E14 Gen 5', 'LEN-E14G5-16-1TB', '16GB', '1TB SSD', 'Đen', 22490000, 5),
+('Lenovo LOQ 15', 'LEN-LOQ15-12-512', '12GB', '512GB SSD', 'Xám', 20990000, 9),
+('Lenovo LOQ 15', 'LEN-LOQ15-16-512', '16GB', '512GB SSD', 'Xám', 22490000, 10),
+('Lenovo LOQ 15', 'LEN-LOQ15-24-512', '24GB', '512GB SSD', 'Xám', 24490000, 7),
+('Lenovo LOQ 15', 'LEN-LOQ15-24-1TB', '24GB', '1TB SSD', 'Xám', 26490000, 5),
+('Lenovo Yoga Pro 7', 'LEN-YOGA7-16-512', '16GB', '512GB SSD', 'Xám', 27490000, 5),
+('Lenovo Yoga Pro 7', 'LEN-YOGA7-16-1TB', '16GB', '1TB SSD', 'Xám', 29490000, 4),
+('Lenovo Yoga Pro 7', 'LEN-YOGA7-16-1TB-GRN', '16GB', '1TB SSD', 'Xanh ngọc', 29490000, 4),
+('Lenovo Yoga Pro 7', 'LEN-YOGA7-32-1TB', '32GB', '1TB SSD', 'Xám', 33490000, 3),
+('Lenovo Legion 5 16', 'LEN-LEG5-16-512', '16GB', '512GB SSD', 'Xám', 33990000, 6),
+('Lenovo Legion 5 16', 'LEN-LEG5-16-1TB', '16GB', '1TB SSD', 'Xám', 35990000, 5),
+('Lenovo Legion 5 16', 'LEN-LEG5-32-1TB', '32GB', '1TB SSD', 'Xám', 39490000, 3),
+
+-- ASUS (5 dòng, 17 biến thể)
+('ASUS Vivobook 15 OLED', 'ASU-VIVO15-8-512', '8GB', '512GB SSD', 'Bạc', 15490000, 10),
 ('ASUS Vivobook 15 OLED', 'ASU-VIVO15-16-512', '16GB', '512GB SSD', 'Bạc', 16990000, 14),
-('ASUS Zenbook 14 OLED', 'ASU-ZEN14-16-1TB', '16GB', '1TB SSD', 'Xanh', 27990000, 6),
+('ASUS Vivobook 15 OLED', 'ASU-VIVO15-16-512-BLK', '16GB', '512GB SSD', 'Đen', 16990000, 9),
+('ASUS Vivobook 15 OLED', 'ASU-VIVO15-16-1TB', '16GB', '1TB SSD', 'Bạc', 18990000, 7),
 ('ASUS TUF Gaming A15', 'ASU-TUFA15-16-512', '16GB', '512GB SSD', 'Xám', 23490000, 9),
-('ASUS ROG Strix G16', 'ASU-ROGG16-16-512', '16GB', '512GB SSD', 'Xám', 35990000, 5),
+('ASUS TUF Gaming A15', 'ASU-TUFA15-16-1TB', '16GB', '1TB SSD', 'Xám', 25490000, 6),
+('ASUS TUF Gaming A15', 'ASU-TUFA15-32-1TB', '32GB', '1TB SSD', 'Xám', 28490000, 4),
+('ASUS Zenbook 14 OLED', 'ASU-ZEN14-16-512', '16GB', '512GB SSD', 'Xanh', 26990000, 7),
+('ASUS Zenbook 14 OLED', 'ASU-ZEN14-16-1TB', '16GB', '1TB SSD', 'Xanh', 28990000, 6),
+('ASUS Zenbook 14 OLED', 'ASU-ZEN14-16-1TB-SLV', '16GB', '1TB SSD', 'Bạc', 28990000, 5),
+('ASUS Zenbook 14 OLED', 'ASU-ZEN14-32-1TB', '32GB', '1TB SSD', 'Xanh', 32990000, 4),
+('ASUS ROG Strix G16', 'ASU-ROGG16-16-512', '16GB', '512GB SSD', 'Xám', 35490000, 5),
+('ASUS ROG Strix G16', 'ASU-ROGG16-16-1TB', '16GB', '1TB SSD', 'Xám', 37490000, 4),
 ('ASUS ROG Strix G16', 'ASU-ROGG16-32-1TB', '32GB', '1TB SSD', 'Xám', 40990000, 3),
+('ASUS ProArt Studiobook 16', 'ASU-PROART16-16-1TB', '16GB', '1TB SSD', 'Đen', 49990000, 3),
 ('ASUS ProArt Studiobook 16', 'ASU-PROART16-32-1TB', '32GB', '1TB SSD', 'Đen', 54990000, 2),
+('ASUS ProArt Studiobook 16', 'ASU-PROART16-64-2TB', '64GB', '2TB SSD', 'Đen', 64990000, 2),
+
+-- Acer (5 dòng, 16 biến thể)
 ('Acer Aspire 5 15', 'ACE-ASP5-8-512', '8GB', '512GB SSD', 'Bạc', 13990000, 16),
-('Acer Swift Go 14 OLED', 'ACE-SWGO14-16-512', '16GB', '512GB SSD', 'Bạc', 20990000, 7),
-('Acer Nitro V 15', 'ACE-NITV15-16-512', '16GB', '512GB SSD', 'Đen', 21490000, 12),
-('Acer Predator Helios Neo 16', 'ACE-HELNEO16-16-1TB', '16GB', '1TB SSD', 'Đen', 37990000, 4),
+('Acer Aspire 5 15', 'ACE-ASP5-16-512', '16GB', '512GB SSD', 'Bạc', 15490000, 12),
+('Acer Aspire 5 15', 'ACE-ASP5-16-512-GRY', '16GB', '512GB SSD', 'Xám', 15490000, 8),
+('Acer Aspire 5 15', 'ACE-ASP5-16-1TB', '16GB', '1TB SSD', 'Xám', 17490000, 6),
+('Acer TravelMate P2', 'ACE-TMP2-8-512', '8GB', '512GB SSD', 'Đen', 15990000, 8),
 ('Acer TravelMate P2', 'ACE-TMP2-16-512', '16GB', '512GB SSD', 'Đen', 17990000, 8),
-('MacBook Air 13 M2', 'APL-MBA13M2-8-256', '8GB', '256GB SSD', 'Xám', 24990000, 10),
-('MacBook Air 13 M2', 'APL-MBA13M2-16-512', '16GB', '512GB SSD', 'Xám', 31990000, 4),
-('MacBook Air 15 M3', 'APL-MBA15M3-16-512', '16GB', '512GB SSD', 'Bạc', 36990000, 5),
-('MacBook Pro 14 M3 Pro', 'APL-MBP14M3P-18-512', '18GB', '512GB SSD', 'Đen', 49990000, 3),
-('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-18-512', '18GB', '512GB SSD', 'Đen', 62990000, 2),
-('MacBook Air 13 M3', 'APL-MBA13M3-16-256', '16GB', '256GB SSD', 'Xanh đen', 27990000, 8);
+('Acer TravelMate P2', 'ACE-TMP2-16-1TB', '16GB', '1TB SSD', 'Đen', 19990000, 5),
+('Acer Swift Go 14 OLED', 'ACE-SWGO14-16-512', '16GB', '512GB SSD', 'Bạc', 21490000, 7),
+('Acer Swift Go 14 OLED', 'ACE-SWGO14-16-1TB', '16GB', '1TB SSD', 'Bạc', 23490000, 5),
+('Acer Swift Go 14 OLED', 'ACE-SWGO14-32-1TB', '32GB', '1TB SSD', 'Xám', 26990000, 4),
+('Acer Nitro V 15', 'ACE-NITV15-16-512', '16GB', '512GB SSD', 'Đen', 21490000, 12),
+('Acer Nitro V 15', 'ACE-NITV15-16-1TB', '16GB', '1TB SSD', 'Đen', 23490000, 8),
+('Acer Nitro V 15', 'ACE-NITV15-32-1TB', '32GB', '1TB SSD', 'Đen', 26490000, 5),
+('Acer Predator Helios Neo 16', 'ACE-HELNEO16-16-512', '16GB', '512GB SSD', 'Đen', 34990000, 5),
+('Acer Predator Helios Neo 16', 'ACE-HELNEO16-16-1TB', '16GB', '1TB SSD', 'Đen', 36990000, 4),
+('Acer Predator Helios Neo 16', 'ACE-HELNEO16-32-1TB', '32GB', '1TB SSD', 'Đen', 40490000, 3),
+
+-- Apple (5 dòng, 20 biến thể)
+('MacBook Air 13 M2', 'APL-MBA13M2-8-256', '8GB', '256GB SSD', 'Xám', 18990000, 10),
+('MacBook Air 13 M2', 'APL-MBA13M2-16-256', '16GB', '256GB SSD', 'Xám', 20490000, 9),
+('MacBook Air 13 M2', 'APL-MBA13M2-16-256-MID', '16GB', '256GB SSD', 'Xanh đen', 20490000, 8),
+('MacBook Air 13 M2', 'APL-MBA13M2-16-512', '16GB', '512GB SSD', 'Xám', 23990000, 4),
+('MacBook Air 13 M3', 'APL-MBA13M3-16-256', '16GB', '256GB SSD', 'Xanh đen', 23490000, 8),
+('MacBook Air 13 M3', 'APL-MBA13M3-16-256-STR', '16GB', '256GB SSD', 'Vàng ánh sao', 23490000, 7),
+('MacBook Air 13 M3', 'APL-MBA13M3-16-512', '16GB', '512GB SSD', 'Xanh đen', 27490000, 6),
+('MacBook Air 13 M3', 'APL-MBA13M3-24-512', '24GB', '512GB SSD', 'Bạc', 31990000, 4),
+('MacBook Air 15 M3', 'APL-MBA15M3-16-256', '16GB', '256GB SSD', 'Bạc', 28490000, 6),
+('MacBook Air 15 M3', 'APL-MBA15M3-16-512', '16GB', '512GB SSD', 'Bạc', 32990000, 5),
+('MacBook Air 15 M3', 'APL-MBA15M3-16-512-MID', '16GB', '512GB SSD', 'Xanh đen', 32990000, 5),
+('MacBook Air 15 M3', 'APL-MBA15M3-24-512', '24GB', '512GB SSD', 'Bạc', 37490000, 3),
+('MacBook Pro 14 M3 Pro', 'APL-MBP14M3P-18-512', '18GB', '512GB SSD', 'Đen không gian', 46990000, 3),
+('MacBook Pro 14 M3 Pro', 'APL-MBP14M3P-18-512-SLV', '18GB', '512GB SSD', 'Bạc', 46990000, 3),
+('MacBook Pro 14 M3 Pro', 'APL-MBP14M3P-18-1TB', '18GB', '1TB SSD', 'Đen không gian', 52490000, 3),
+('MacBook Pro 14 M3 Pro', 'APL-MBP14M3P-36-1TB', '36GB', '1TB SSD', 'Đen không gian', 59990000, 2),
+('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-18-512', '18GB', '512GB SSD', 'Đen không gian', 59990000, 2),
+('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-18-512-SLV', '18GB', '512GB SSD', 'Bạc', 59990000, 2),
+('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-36-512', '36GB', '512GB SSD', 'Đen không gian', 67990000, 2),
+('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-36-1TB', '36GB', '1TB SSD', 'Đen không gian', 73990000, 2);
 
 -- 1. Thương hiệu và danh mục (so khớp không phân biệt hoa thường để dùng lại dữ liệu sẵn có)
 INSERT INTO brands (name, description, active)
@@ -164,6 +245,19 @@ SELECT i.id, 'IN', i.quantity, 0, i.quantity,
 FROM inserted i
 WHERE i.quantity > 0
 ON CONFLICT (operation_key) DO NOTHING;
+
+-- 5b. Đồng bộ giá bán và thông số cấu hình chuẩn cho các SKU demo đã tồn tại (không ghi đè quantity để giữ chuẩn sổ cái tồn kho)
+UPDATE product_variants pv
+SET price   = v.price,
+    ram     = v.ram,
+    storage = v.storage,
+    color   = v.color
+FROM seed_variant v
+WHERE pv.sku = v.sku
+  AND (pv.price IS DISTINCT FROM v.price
+       OR pv.ram IS DISTINCT FROM v.ram
+       OR pv.storage IS DISTINCT FROM v.storage
+       OR pv.color IS DISTINCT FROM v.color);
 
 -- 6. Dữ liệu mẫu cũ dùng status 'AVAILABLE' nhưng giỏ hàng/checkout chỉ bán 'ACTIVE'.
 UPDATE products SET status = 'ACTIVE' WHERE upper(status) = 'AVAILABLE';
