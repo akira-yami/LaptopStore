@@ -49,5 +49,7 @@ public class VnPayReturnResponse {
 
     private String transactionNo;
 
+    private Long orderId;
+
     private String message;
 }

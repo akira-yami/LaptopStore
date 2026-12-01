@@ -1,11 +1,15 @@
 package org.akira.laptopstore.payment.service;
 
+import org.akira.laptopstore.common.exception.InvalidPaymentStatusException;
 import org.akira.laptopstore.common.exception.PaymentAlreadyExistsException;
 import org.akira.laptopstore.order.service.OrderQueryService;
 import org.akira.laptopstore.payment.dto.request.StartPaymentRequest;
 import org.akira.laptopstore.payment.entity.Payment;
+import org.akira.laptopstore.payment.entity.PaymentTransaction;
 import org.akira.laptopstore.payment.enums.PaymentMethod;
+import org.akira.laptopstore.payment.enums.PaymentProvider;
 import org.akira.laptopstore.payment.enums.PaymentStatus;
+import org.akira.laptopstore.payment.enums.PaymentTransactionStatus;
 import org.akira.laptopstore.payment.integration.VnPayGateway;
 import org.akira.laptopstore.payment.repository.PaymentRepository;
 import org.akira.laptopstore.payment.repository.PaymentTransactionRepository;
@@ -95,5 +99,57 @@ class PaymentImplTest {
         assertEquals(2, result.size());
         assertEquals(PaymentMethod.COD, result.get(0).getMethod());
         assertEquals(PaymentStatus.PAID, result.get(1).getStatus());
+    }
+
+    @Test
+    void createVnpaySessionSupersedesAbandonedPendingTransactionAndCreatesNewSession() {
+        Instant deadline = Instant.now().plusSeconds(600);
+        Payment payment = Payment.builder()
+                .id(55L)
+                .orderId(200L)
+                .method(PaymentMethod.VNPAY)
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentStatus.PENDING)
+                .expiresAt(deadline)
+                .build();
+        PaymentTransaction abandonedTx = PaymentTransaction.builder()
+                .id(901L)
+                .payment(payment)
+                .provider(PaymentProvider.VNPAY)
+                .providerReference("old-ref")
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentTransactionStatus.PENDING)
+                .createdAt(Instant.now().minusSeconds(120))
+                .build();
+
+        when(paymentRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(payment));
+        when(paymentTransactionRepository.findByPaymentId(55L)).thenReturn(List.of(abandonedTx));
+        when(vnPayGateway.createPaymentUrl(eq(new BigDecimal("25000000")), anyString(), eq("127.0.0.1"), eq(deadline)))
+                .thenReturn("https://sandbox.vnpayment.vn/pay/new");
+
+        var session = paymentService.createVnpaySession(42L, 55L, "127.0.0.1");
+
+        assertEquals(PaymentTransactionStatus.FAILED, abandonedTx.getStatus());
+        verify(paymentTransactionRepository).save(abandonedTx);
+        verify(paymentTransactionService).createPendingTransaction(eq(55L), eq(PaymentProvider.VNPAY), isNull(), anyString());
+        assertEquals("https://sandbox.vnpayment.vn/pay/new", session.getPaymentUrl());
+    }
+
+    @Test
+    void createVnpaySessionThrowsWhenPaidCancelledOrExpired() {
+        Payment paid = Payment.builder().id(60L).orderId(201L).method(PaymentMethod.VNPAY)
+                .status(PaymentStatus.PAID).expiresAt(Instant.now().plusSeconds(300)).build();
+        when(paymentRepository.findByIdForUpdate(60L)).thenReturn(Optional.of(paid));
+        assertThrows(InvalidPaymentStatusException.class, () -> paymentService.createVnpaySession(42L, 60L, "127.0.0.1"));
+
+        Payment expired = Payment.builder().id(61L).orderId(202L).method(PaymentMethod.VNPAY)
+                .status(PaymentStatus.PENDING).expiresAt(Instant.now().minusSeconds(10)).build();
+        when(paymentRepository.findByIdForUpdate(61L)).thenReturn(Optional.of(expired));
+        assertThrows(InvalidPaymentStatusException.class, () -> paymentService.createVnpaySession(42L, 61L, "127.0.0.1"));
+
+        Payment cancelled = Payment.builder().id(62L).orderId(203L).method(PaymentMethod.VNPAY)
+                .status(PaymentStatus.CANCELLED).expiresAt(Instant.now().plusSeconds(300)).build();
+        when(paymentRepository.findByIdForUpdate(62L)).thenReturn(Optional.of(cancelled));
+        assertThrows(InvalidPaymentStatusException.class, () -> paymentService.createVnpaySession(42L, 62L, "127.0.0.1"));
     }
 }

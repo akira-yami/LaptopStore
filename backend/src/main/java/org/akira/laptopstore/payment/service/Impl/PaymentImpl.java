@@ -11,6 +11,7 @@ import org.akira.laptopstore.payment.dto.request.StartPaymentRequest;
 import org.akira.laptopstore.payment.dto.response.PaymentResponse;
 import org.akira.laptopstore.payment.dto.response.PaymentSessionResponse;
 import org.akira.laptopstore.payment.entity.Payment;
+import org.akira.laptopstore.payment.entity.PaymentTransaction;
 import org.akira.laptopstore.payment.enums.PaymentMethod;
 import org.akira.laptopstore.payment.enums.PaymentProvider;
 import org.akira.laptopstore.payment.enums.PaymentStatus;
@@ -234,24 +235,17 @@ public class PaymentImpl implements PaymentService {
                                         "Payment is cancelled");
                 }
 
-                if (paymentTransactionRepository
-                                .existsByPaymentIdAndStatus(
-                                                paymentId,
-                                                PaymentTransactionStatus.PENDING)) {
-
-                        throw new InvalidPaymentStatusException(
-                                        "A payment attempt is already pending");
+                List<PaymentTransaction> existingTxs = paymentTransactionRepository.findByPaymentId(paymentId);
+                boolean hasSuccessTx = existingTxs.stream()
+                                .anyMatch(tx -> tx.getStatus() == PaymentTransactionStatus.SUCCESS);
+                if (hasSuccessTx) {
+                        throw new InvalidPaymentStatusException("Thanh toán đã hoàn tất");
                 }
-
-                var latest = paymentTransactionRepository
-                                .findTopByPaymentIdOrderByCreatedAtDesc(
-                                                paymentId);
-
-                if (latest.isPresent()
-                                && latest.get().getStatus() != PaymentTransactionStatus.FAILED) {
-
-                        throw new InvalidPaymentStatusException(
-                                        "Payment cannot be retried");
+                for (PaymentTransaction staleTx : existingTxs) {
+                        if (staleTx.getStatus() == PaymentTransactionStatus.PENDING) {
+                                staleTx.setStatus(PaymentTransactionStatus.FAILED);
+                                paymentTransactionRepository.save(staleTx);
+                        }
                 }
 
                 String reference = UUID.randomUUID()

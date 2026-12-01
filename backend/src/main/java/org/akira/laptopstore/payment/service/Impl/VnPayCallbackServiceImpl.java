@@ -217,6 +217,13 @@ public class VnPayCallbackServiceImpl
                                                 params.get(
                                                                 "vnp_TransactionStatus"));
 
+                String txnRef = params.get("vnp_TxnRef");
+                Long orderId = StringUtils.hasText(txnRef)
+                                ? paymentTransactionRepository.findByProviderReference(txnRef)
+                                                .map(tx -> tx.getPayment() != null ? tx.getPayment().getOrderId() : null)
+                                                .orElse(null)
+                                : null;
+
                 return VnPayReturnResponse
                                 .builder()
                                 .signatureValid(
@@ -224,8 +231,7 @@ public class VnPayCallbackServiceImpl
                                 .successful(
                                                 successful)
                                 .transactionRef(
-                                                params.get(
-                                                                "vnp_TxnRef"))
+                                                txnRef)
                                 .responseCode(
                                                 params.get(
                                                                 "vnp_ResponseCode"))
@@ -235,10 +241,11 @@ public class VnPayCallbackServiceImpl
                                 .transactionNo(
                                                 params.get(
                                                                 "vnp_TransactionNo"))
+                                .orderId(orderId)
                                 .message(
                                                 successful
-                                                                ? "Payment successful"
-                                                                : "Payment was not confirmed")
+                                                                ? "Thanh toán VNPay thành công."
+                                                                : "Giao dịch chưa được xác nhận hoặc đã bị hủy.")
                                 .build();
         }
 
