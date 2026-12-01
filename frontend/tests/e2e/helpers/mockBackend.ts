@@ -45,6 +45,7 @@ interface MockOrder {
 export interface MockBackendState {
   currentUser: {
     id: number;
+    username: string;
     email: string;
     fullName: string;
     phone: string;
@@ -78,6 +79,7 @@ export interface MockBackendState {
   }>;
   users: Array<{
     id: number;
+    username: string;
     email: string;
     fullName: string;
     phone: string;
@@ -257,6 +259,7 @@ export function createInitialMockState(): MockBackendState {
     users: [
       {
         id: 42,
+        username: 'customer',
         email: 'customer@laptopstore.vn',
         fullName: 'Phan Anh Khang',
         phone: '0901234567',
@@ -266,6 +269,7 @@ export function createInitialMockState(): MockBackendState {
       },
       {
         id: 99,
+        username: 'admin',
         email: 'admin@laptopstore.vn',
         fullName: 'Quản Trị Viên',
         phone: '0909999999',
@@ -275,6 +279,7 @@ export function createInitialMockState(): MockBackendState {
       },
       {
         id: 100,
+        username: 'admin2',
         email: 'admin2@laptopstore.vn',
         fullName: 'Quản Trị Viên 2',
         phone: '0908888888',
@@ -337,8 +342,8 @@ export async function setupMockBackend(page: Page, state: MockBackendState = cre
       return json(route, { accessToken: 'e2e-access-token' });
     }
     if (path === '/auth/login' && method === 'POST') {
-      const body = req.postDataJSON() as { email: string };
-      const found = state.users.find((u) => u.email === body.email);
+      const body = req.postDataJSON() as { username: string };
+      const found = state.users.find((u) => u.username === body.username);
       if (!found) return json(route, { message: 'Sai thông tin đăng nhập' }, 401);
       state.currentUser = found;
       return json(route, { accessToken: 'e2e-access-token', user: found });

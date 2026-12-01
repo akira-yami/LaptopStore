@@ -11,6 +11,21 @@ services:
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/seed}
+      VNPAY_TMN_CODE:
+      VNPAY_HASH_SECRET:
+      VNPAY_PAY_URL:
+      VNPAY_RETURN_URL:
+      VNPAY_IPN_URL:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-disabled-google-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-disabled-google-client-secret}
+      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-http://localhost:5173/login/oauth2/code/google}
+      OAUTH2_SUCCESS_REDIRECT: ${OAUTH2_SUCCESS_REDIRECT:-http://localhost:5173/auth/oauth2/success}
+      OAUTH2_FAILURE_REDIRECT: ${OAUTH2_FAILURE_REDIRECT:-http://localhost:5173/login?oauth2Error=true}
+      AI_ENABLED: ${AI_ENABLED:-true}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_CHAT_MODEL: ${DEEPSEEK_CHAT_MODEL:-deepseek-flash}
+      GOOGLE_GENAI_API_KEY: ${GOOGLE_GENAI_API_KEY:-}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
 
     volumes:
       - ./uploads:/app/uploads
@@ -24,7 +39,7 @@ services:
 
 
   postgres:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:pg17
 
     environment:
       POSTGRES_DB: ${DB_NAME:-laptop_store}

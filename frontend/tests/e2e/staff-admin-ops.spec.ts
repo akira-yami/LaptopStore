@@ -8,9 +8,9 @@ test.describe('Luồng vận hành E2E của Staff / Admin', () => {
 
     // 1. Đăng nhập Admin -> tự điều hướng tới /admin/dashboard
     await page.goto('/login');
-    await page.getByPlaceholder('ban@example.com').fill('admin@laptopstore.vn');
+    await page.getByLabel('Tên đăng nhập').fill('admin');
     await page.getByPlaceholder('••••••••').fill('Admin123!');
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
     await expect(page).toHaveURL('/admin/dashboard');
     await expect(page.getByText('Tổng quan quản trị')).toBeVisible();
@@ -62,7 +62,7 @@ test.describe('Luồng vận hành E2E của Staff / Admin', () => {
     await page.getByLabel(/Nhân viên \(ROLE_STAFF\)/i).check();
     await page.getByRole('button', { name: 'Lưu vai trò' }).click();
 
-    await expect(page.getByText(/Đã cập nhật vai trò cho customer@laptopstore.vn/i)).toBeVisible();
+    await expect(page.getByText('Đã cập nhật vai trò cho customer.')).toBeVisible();
     expect(state.users[0].roles).toContain('ROLE_STAFF');
 
     // 2. Tạo mã giảm giá mới trên /admin/promotions (API thật, không còn mockStore)

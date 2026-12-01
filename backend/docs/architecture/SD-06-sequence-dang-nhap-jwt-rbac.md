@@ -26,19 +26,19 @@ sequenceDiagram
     %% Giai đoạn 1: Đăng nhập
     rect rgb(240, 248, 255)
     note right of User: Giai đoạn 1: Đăng nhập & Cấp phát Token
-    User->>FE: Nhập email, password & bấm "Đăng nhập"
-    FE->>FE: Validate email & password không được để trống
+    User->>FE: Nhập tên đăng nhập, mật khẩu & bấm "Đăng nhập"
+    FE->>FE: Kiểm tra tên đăng nhập và mật khẩu đã được nhập
     FE->>AC: POST /api/v1/auth/login (LoginRequest)
     AC->>AS: login(LoginRequest)
-    AS->>UCS: findByEmail(email)
-    UCS->>DB: userRepository.findByEmailIgnoreCase(email)
-    alt Email không tồn tại trong DB
+    AS->>UCS: findByUsername(username)
+    UCS->>DB: userRepository.findByUsername(normalizedUsername)
+    alt Tên đăng nhập không tồn tại
         DB-->>UCS: Optional.empty()
         UCS-->>AS: empty
         AS-->>AC: throw BusinessException(401, "INVALID_CREDENTIALS")
-        AC-->>FE: 401 Unauthorized ("Email hoặc mật khẩu không chính xác")
+        AC-->>FE: 401 Unauthorized ("Tên đăng nhập hoặc mật khẩu không đúng")
         FE-->>User: Thông báo lỗi thông tin đăng nhập sai
-    else Email tồn tại
+    else Tên đăng nhập tồn tại
         DB-->>UCS: User entity
         UCS-->>AS: UserCredentialDto
         alt Trạng thái tài khoản != ACTIVE (bị khóa hoặc suspend)
@@ -50,7 +50,7 @@ sequenceDiagram
             alt Mật khẩu không khớp
                 PE-->>AS: false
                 AS-->>AC: throw BusinessException(401, "INVALID_CREDENTIALS")
-                AC-->>FE: 401 Unauthorized ("Email hoặc mật khẩu không chính xác")
+                AC-->>FE: 401 Unauthorized ("Tên đăng nhập hoặc mật khẩu không đúng")
                 FE-->>User: Thông báo lỗi thông tin đăng nhập sai
             else Mật khẩu khớp chính xác
                 PE-->>AS: true
@@ -101,7 +101,7 @@ sequenceDiagram
 
 ## 2. Nguyên tắc xác thực & RBAC
 
-1. **Phòng chống Account Enumeration:** Cả hai trường hợp sai email hoặc sai mật khẩu đều trả về cùng mã lỗi `401 UNAUTHORIZED` với message chung "Invalid email or password" (`INVALID_CREDENTIALS`).
+1. **Phòng chống Account Enumeration**. Tên đăng nhập hoặc mật khẩu sai đều trả về `401 INVALID_CREDENTIALS` với thông báo "Tên đăng nhập hoặc mật khẩu không đúng".
 2. **Kiểm tra trạng thái tài khoản thời gian thực:** Kiểm tra `status == 'ACTIVE'` khi đăng nhập và đối chiếu `tokenVersion` khi lọc JWT để vô hiệu hóa ngay phiên làm việc khi tài khoản bị khóa.
 3. **Phân quyền đa vai trò (Multi-Role):**
    - User có thể sở hữu đồng thời nhiều role: `ROLE_USER`, `ROLE_STAFF`, `ROLE_ADMIN`.

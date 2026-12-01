@@ -16,12 +16,16 @@ Mũi tên A → B nghĩa là service A gọi contract service/DTO của B. “Kh
 | inventory | catalog | Khóa variant, đọc và cập nhật `product_variants.quantity` qua contract; không sửa metadata/giá |
 | procurement | catalog, inventory | Kiểm tra SKU/variant và nhận hàng |
 | review | order, catalog | Kiểm tra đã mua/giao và thông tin public |
+| ai | catalog, order, promotion | Spring AI RAG (PgVector), SmartFit và Tool Calling (sản phẩm, thương hiệu, danh mục, đơn hàng chính chủ, khuyến mãi) |
 
 Không có cạnh `catalog → inventory`, `order → payment`, `cart → order` hoặc `catalog → review`. ERD đặt tồn tại `product_variants.quantity`; catalog cung cấp contract nội bộ có phạm vi hẹp để inventory khóa và cập nhật đúng cột này.
 
 ## Hạ tầng chung
 
-- `security → user.service` để nạp principal/role/trạng thái; không gọi auth. `auth → security` chỉ cho JwtService/PasswordEncoder, nên không tạo vòng.
+- `security → user.service` để nạp principal/role/trạng thái; không gọi auth. `auth → security` chỉ cho JwtService/PasswordEncoder và các marker handler OAuth2 (`security.oauth2.OAuth2LoginSuccessHandler`, `OAuth2LoginFailureHandler`), nên không tạo vòng.
+- `ai → catalog, order, promotion`: chatbot dùng DeepSeek để trả lời kèm Spring AI Tool Calling (`ChatbotTools`) và Gemini embeddings cho tra cứu PgVector khi đã cấu hình. Khi không có vector store, chatbot tra cứu theo tên qua `DiscoveryService` và các tool đọc catalog. Chatbot và SmartFit đọc dữ liệu sản phẩm qua các contract đọc của catalog và xác thực lại cấu hình bằng DTO snapshot.
+- `catalog.event.CatalogProductChangedEvent` được phát từ `catalog` khi sản phẩm/biến thể thay đổi và được `ai` lắng nghe sau commit (`AFTER_COMMIT`) theo cơ chế best-effort để đồng bộ embedding (một chiều `ai → catalog`, không tạo vòng phụ thuộc).
+- `ai.controller → security.principal.CustomUserDetails`: `ChatbotController` trích xuất `userId` (`null` nếu chưa đăng nhập) từ `@AuthenticationPrincipal` và truyền qua service vào Spring AI `ToolContext`; các tầng service/tool của `ai` không phụ thuộc `security`.
 - Controller các module có thể dùng principal/annotation từ security. Service nhận actorId/actor context rõ, không nhận `HttpServletRequest`.
 - ArchUnit kiểm tra code production, không áp dụng ranh giới module cho fixture tích hợp. Rule vòng phụ thuộc bỏ qua cạnh controller → security đã cho phép ở trên; các cạnh service vẫn được kiểm tra. Enum dùng trong DTO contract được phép chia sẻ, nhưng JPA entity/repository vẫn bị cấm.
 - `cart.controller → security.principal.CustomUserDetails`: các API `/api/v1/me/cart` lấy `userDetails.getId()` qua `@AuthenticationPrincipal` và truyền ID cho `CartService`; các tầng khác của cart không phụ thuộc security.
@@ -39,7 +43,7 @@ Tên dưới đây là thiết kế để owner triển khai, chưa có Java cla
 | Bên cung cấp | Method định hướng | Đầu vào và kết quả | Ràng buộc |
 |---|---|---|---|
 | user | `getOwnedAddress(userId, addressId)` | ID → AddressSnapshot | Không thuộc user: 404; order sao chép snapshot |
-| user | `findCredentialByEmail(email)` | email chuẩn hóa → credential nội bộ | Chỉ auth/security dùng; không HTTP serialize |
+| user | `findByUsername(username)` | tên đăng nhập chuẩn hóa → credential nội bộ | Chỉ auth/security dùng; không HTTP serialize |
 | cart | `lockAndGetCheckoutCart(userId)` | user → CartSnapshot | Cùng transaction; khóa cart như thao tác sửa giỏ |
 | cart | `clearPurchasedItems(userId, itemIds)` | mục đã đặt → void | Không xóa toàn bộ giỏ ngoài transaction |
 | catalog | `getSellableVariants(ids)` | ids → VariantSnapshot[] | Dùng cho đọc/giỏ; kiểm tra active, lấy giá mới, không trả entity |

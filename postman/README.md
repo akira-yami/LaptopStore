@@ -80,7 +80,7 @@ flowchart TD
    - Chạy: `00. System & Health Check -> 01. Ping API (Liveness Probe)` -> Kiểm tra phản hồi `200 OK` và `{"status": "UP", "message": "pong"}`.
    - Chạy: `00. System & Health Check -> 02. Health Check (Readiness Probe & Database)` -> Kiểm tra `200 OK`, `{"status": "UP", "database": "UP"}` xác nhận kết nối PostgreSQL đã thông suốt.
 1. **Bước 1 — Đăng nhập Admin:**
-   Chạy request: `01. Authentication -> 02. Login - Admin` (Email: `kietadmin@gmail.com`, Pass: `password123`).
+   Chạy request `01. Authentication -> 02. Login - Admin` với tên đăng nhập `kietadmin` và mật khẩu `password123`.
 2. **Bước 2 — Nhập kho tăng tồn kho:**
    - Chạy: `10. Procurement -> 08. Staff - Create Purchase Order`
    - Chạy: `10. Procurement -> 09. Staff - Receive Purchase Order` (Tồn kho sản phẩm 1 sẽ tăng lên 20 máy).

@@ -5,11 +5,13 @@ UPLOAD_DIR="${UPLOAD_DIR:-/app/uploads}"
 mkdir -p "$UPLOAD_DIR/products"
 
 if [ -d /app/seed-uploads/products ]; then
-  for f in /app/seed-uploads/products/*; do
-    [ -f "$f" ] || continue
-    base="$(basename "$f")"
-    [ -e "$UPLOAD_DIR/products/$base" ] || cp "$f" "$UPLOAD_DIR/products/$base"
-  done
+  find /app/seed-uploads/products -type f \( -name '*.jpg' -o -name '*.jpeg' -o -name '*.png' -o -name '*.webp' \) |
+    while IFS= read -r source; do
+      relative="${source#/app/seed-uploads/products/}"
+      destination="$UPLOAD_DIR/products/$relative"
+      mkdir -p "$(dirname "$destination")"
+      [ -e "$destination" ] || cp "$source" "$destination"
+    done
 fi
 
 chown -R spring:spring "$UPLOAD_DIR"

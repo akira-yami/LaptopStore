@@ -42,9 +42,20 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 
 Các path trong bảng đều nối với `/api/v1`; `{id}` của user roles là `/admin/users/{id}/roles`. Đây là danh sách khởi đầu, không tuyên bố đầy đủ tất cả CRUD.
 
+## Đăng ký và đăng nhập bằng mật khẩu
+
+| Endpoint | JSON gửi lên | Phản hồi thành công |
+|---|---|---|
+| `POST /api/v1/auth/register` | `username`, `password`, `fullName`, `phone` tùy chọn | `201 Created` |
+| `POST /api/v1/auth/login` | `username`, `password` | `200 OK` |
+
+Tên đăng nhập mới dài 3–40 ký tự, bắt đầu bằng chữ cái không dấu hoặc số. Các ký tự còn lại có thể thêm dấu chấm, gạch dưới hoặc gạch ngang. Tên đăng nhập được lưu bằng chữ thường và khi đăng nhập không phân biệt hoa thường. Tên đã được sử dụng trả `409 DUPLICATE_RESOURCE`. Thông tin đăng nhập sai trả `401 INVALID_CREDENTIALS`.
+
+Phản hồi xác thực và `GET /api/v1/me` có `username`. `email` có thể là `null` với tài khoản mới tạo bằng mật khẩu. Email đã lưu tiếp tục xuất hiện trong hồ sơ và được dùng khi liên kết tài khoản Google.
+
 ## Thông tin thẻ sản phẩm
 
-`GET /api/v1/products/search` trả trang kết quả công khai. Mỗi phần tử `content` có thể chứa `cpu` và `screenSize` từ thông số sản phẩm. `availableConfiguration` chứa `ram`, `storage` và `price` của cấu hình đang bán, còn tồn và có giá thấp nhất. Nếu không có cấu hình như vậy, trường này là `null`. `startingPrice` tiếp tục biểu thị giá thấp nhất trong các biến thể của sản phẩm.
+`GET /api/v1/products/search` trả trang kết quả công khai. Mỗi phần tử `content` có thể chứa `cpu`, `gpu`, `screenSize` và `battery` từ thông số sản phẩm. `availableConfiguration` chứa `ram`, `storage` và `price` của cấu hình đang bán, còn tồn và có giá thấp nhất. Nếu không có cấu hình như vậy, trường này là `null`. `startingPrice` tiếp tục biểu thị giá thấp nhất trong các biến thể của sản phẩm.
 
 Khi mở hộp thoại thêm vào giỏ, frontend tải cấu hình hiện tại bằng `GET /api/v1/products/{id}`. `POST /api/v1/me/cart/items` nhận `productVariantId` và `quantity` rồi kiểm tra lại trạng thái và tồn kho của cấu hình.
 

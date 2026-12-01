@@ -6,7 +6,7 @@
         respond "ok" 200
     }
 
-    @backend path /api/* /uploads/*
+    @backend path /api/* /uploads/* /oauth2/* /login/oauth2/*
     handle @backend {
         reverse_proxy {$BACKEND_UPSTREAM}
     }

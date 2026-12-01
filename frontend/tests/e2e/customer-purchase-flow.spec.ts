@@ -8,9 +8,9 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
 
     // 1. Đăng nhập khách hàng
     await page.goto('/login');
-    await page.getByPlaceholder('ban@example.com').fill('customer@laptopstore.vn');
+    await page.getByLabel('Tên đăng nhập').fill('customer');
     await page.getByPlaceholder('••••••••').fill('Password123!');
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
     await expect(page).toHaveURL('/');
 
     // 2. Mở giỏ hàng và đi sang Checkout

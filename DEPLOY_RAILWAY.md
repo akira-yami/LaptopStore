@@ -9,10 +9,9 @@
 
 ## Networking
 
-The browser uses relative URLs `/api/v1` and `/uploads`. Caddy proxies these routes
-to `BACKEND_UPSTREAM` over Railway's private network. Only `web` needs a public
-domain for ordinary users. `api` also has a public HTTPS domain only for payment
-provider callbacks (VNPay IPN).
+The browser uses relative URLs `/api/v1`, `/uploads`, `/oauth2` and `/login/oauth2`.
+Caddy proxies these routes to `BACKEND_UPSTREAM` over Railway's private network. VNPay can reach the IPN
+endpoint through the public `web` domain using the same proxy.
 
 ## Required service variables
 
@@ -32,14 +31,24 @@ provider callbacks (VNPay IPN).
 - `SPRING_PROFILES_ACTIVE=prod`
 - `SPRING_JPA_SHOW_SQL=false`
 - `AUTH_COOKIE_SECURE=true`
+- Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on `api` for Google sign-in.
+- `GOOGLE_OAUTH_REDIRECT_URI=https://<web-domain>/login/oauth2/code/google` must match an authorized redirect URI on the Google OAuth client.
+- `OAUTH2_SUCCESS_REDIRECT=https://<web-domain>/auth/oauth2/success`
+- `OAUTH2_FAILURE_REDIRECT=https://<web-domain>/login?oauth2Error=true`
 - `CORS_ALLOWED_ORIGIN_PATTERNS=https://${{web.RAILWAY_PUBLIC_DOMAIN}},https://${{api.RAILWAY_PUBLIC_DOMAIN}},http://localhost:5173,http://localhost:3000,http://127.0.0.1:*`
 - `UPLOAD_DIR=/app/uploads`
-- `AI_ENABLED=false` until an API key is provisioned
+- Set `DEEPSEEK_API_KEY` privately and `AI_ENABLED=true` to enable chat with `deepseek-flash`. Set `AI_ENABLED=false` to disable chat.
+- Set `GOOGLE_GENAI_API_KEY` privately to enable Gemini embeddings for PgVector search.
 - `SWAGGER_ENABLED=true` for demo/review (serves `/swagger-ui.html` and `/v3/api-docs` publicly); set `SWAGGER_ENABLED=false` to disable/lock API docs in production
 - `APP_SEED_DEMO_DATA=false` on production, paired with `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` for the initial admin account
+- `VNPAY_PAY_URL=https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` for sandbox payments
 - `VNPAY_RETURN_URL=https://<web-domain>/payment/vnpay-return`
-- `VNPAY_IPN_URL=https://<api-domain>/api/v1/payments/vnpay/ipn`
-- `VNPAY_TMN_CODE` and `VNPAY_HASH_SECRET`: enter privately for real sandbox/production payments.
+- `VNPAY_IPN_URL=https://<web-domain>/api/v1/payments/vnpay/ipn`
+- Set `VNPAY_TMN_CODE` and `VNPAY_HASH_SECRET` from the same VNPay merchant account.
+
+Configure the same IPN URL with VNPay for the merchant. The app sends the Return
+URL when it creates a payment link. VNPay uses the merchant's registered IPN
+URL to send payment notifications to the API.
 
 Do not enable real payment until the correct merchant settings and full callback
 flow have been tested. Never put secrets in Git.

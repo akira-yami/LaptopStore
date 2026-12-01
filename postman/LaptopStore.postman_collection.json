@@ -133,7 +133,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"user@example.com\",\n  \"password\": \"password123\",\n  \"fullName\": \"Nguyen Van A\",\n  \"phone\": \"0912345678\"\n}",
+              "raw": "{\n  \"username\": \"{{userUsername}}\",\n  \"password\": \"{{userPassword}}\",\n  \"fullName\": \"Nguyen Van A\",\n  \"phone\": \"0912345678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -183,13 +183,13 @@
                 "login"
               ]
             },
-            "description": "Đăng nhập tài khoản Admin mặc định (kietadmin@gmail.com). Tự động lưu adminAccessToken và accessToken.",
+            "description": "Đăng nhập tài khoản Admin mặc định (kietadmin). Tự động lưu adminAccessToken và accessToken.",
             "auth": {
               "type": "noauth"
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -246,7 +246,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}",
+              "raw": "{\n  \"username\": \"{{userUsername}}\",\n  \"password\": \"{{userPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5397,8 +5397,8 @@
       "type": "string"
     },
     {
-      "key": "adminEmail",
-      "value": "kietadmin@gmail.com",
+      "key": "adminUsername",
+      "value": "kietadmin",
       "type": "string"
     },
     {
@@ -5407,8 +5407,8 @@
       "type": "string"
     },
     {
-      "key": "userEmail",
-      "value": "user@example.com",
+      "key": "userUsername",
+      "value": "user",
       "type": "string"
     },
     {
