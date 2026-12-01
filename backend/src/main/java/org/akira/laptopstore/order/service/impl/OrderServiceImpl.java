@@ -29,6 +29,7 @@ import org.akira.laptopstore.order.entity.enums.CheckoutPaymentMethod;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.event.OrderCancelledEvent;
 import org.akira.laptopstore.order.event.OrderCreatedEvent;
+import org.akira.laptopstore.order.event.OrderStatusChangedEvent;
 import org.akira.laptopstore.order.mapper.OrderMapper;
 import org.akira.laptopstore.order.repository.OrderItemRepository;
 import org.akira.laptopstore.order.repository.OrderRepository;
@@ -348,6 +349,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         // 13. Module payment tạo bản ghi thanh toán và trừ StoreCredit nếu được chọn, trong cùng transaction.
         eventPublisher.publishEvent(new OrderCreatedEvent(
                 order.getId(),
+                order.getOrderCode(),
                 userId,
                 paymentMethod,
                 order.getTotalAmount(),
@@ -538,16 +540,27 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private void recordStatusChange(Order order, OrderStatus targetStatus, Long actorId, String note) {
         OrderStatus previousStatus = order.getStatus();
+        Instant changedAt = Instant.now();
         order.setStatus(targetStatus);
         orderRepository.save(order);
         orderStatusHistoryRepository.save(OrderStatusHistory.builder()
                 .order(order)
                 .fromStatus(previousStatus)
                 .toStatus(targetStatus)
-                .changedAt(Instant.now())
+                .changedAt(changedAt)
                 .changedByUserId(actorId)
                 .note(note)
                 .build());
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(
+                order.getId(),
+                order.getOrderCode(),
+                order.getUserId(),
+                previousStatus,
+                targetStatus,
+                order.getTotalAmount(),
+                note,
+                changedAt
+        ));
     }
 
     @Override
@@ -598,6 +611,16 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
         handleOrderCancellationSideEffects(order, userId);
         eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), false));
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(
+                order.getId(),
+                order.getOrderCode(),
+                order.getUserId(),
+                currentStatus,
+                OrderStatus.CANCELLED,
+                order.getTotalAmount(),
+                normalizedReason,
+                Instant.now()
+        ));
 
         log.info("Khách hàng đã hủy đơn hàng: orderId={}, từ [{}] sang [CANCELLED], userId={}, lý do={}",
                 orderId, currentStatus, userId, normalizedReason);

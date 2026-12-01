@@ -20,6 +20,7 @@ import org.akira.laptopstore.order.entity.OrderStatusHistory;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.event.OrderCancelledEvent;
 import org.akira.laptopstore.order.event.OrderCreatedEvent;
+import org.akira.laptopstore.order.event.OrderStatusChangedEvent;
 import org.akira.laptopstore.order.mapper.OrderMapper;
 import org.akira.laptopstore.order.repository.OrderItemRepository;
 import org.akira.laptopstore.order.repository.OrderRepository;
@@ -308,6 +309,12 @@ class OrderServiceImplTest {
         ArgumentCaptor<OrderStatusHistory> historyCaptor = ArgumentCaptor.forClass(OrderStatusHistory.class);
         verify(histories).save(historyCaptor.capture());
         assertEquals("Packed by staff", historyCaptor.getValue().getNote());
+
+        ArgumentCaptor<OrderStatusChangedEvent> statusEventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(statusEventCaptor.capture());
+        assertEquals(OrderStatus.CONFIRMED, statusEventCaptor.getValue().fromStatus());
+        assertEquals(OrderStatus.PACKING, statusEventCaptor.getValue().toStatus());
+        assertEquals("Packed by staff", statusEventCaptor.getValue().note());
     }
 
     @Test
@@ -329,6 +336,10 @@ class OrderServiceImplTest {
         verify(inventoryService).restoreForOrder(eq(10L), eq(42L), any());
         verify(couponService).releaseForOrder(10L);
         verify(eventPublisher).publishEvent(new OrderCancelledEvent(10L, false));
+        ArgumentCaptor<OrderStatusChangedEvent> statusEventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(statusEventCaptor.capture());
+        assertEquals(OrderStatus.PENDING_PAYMENT, statusEventCaptor.getValue().fromStatus());
+        assertEquals(OrderStatus.CANCELLED, statusEventCaptor.getValue().toStatus());
     }
 
     @Test
@@ -355,6 +366,9 @@ class OrderServiceImplTest {
         verify(inventoryService).restoreForOrder(eq(101L), isNull(), any());
         verify(couponService).releaseForOrder(101L);
         verify(eventPublisher).publishEvent(new OrderCancelledEvent(101L, true));
+        ArgumentCaptor<OrderStatusChangedEvent> statusEventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(statusEventCaptor.capture());
+        assertEquals(OrderStatus.CANCELLED, statusEventCaptor.getValue().toStatus());
     }
 
     @Test
@@ -741,6 +755,10 @@ class OrderServiceImplTest {
         verify(inventoryService, never()).restoreForOrder(any(), any(), any());
         verify(couponService, never()).releaseForOrder(any());
         verify(eventPublisher, never()).publishEvent(any(OrderCancelledEvent.class));
+        ArgumentCaptor<OrderStatusChangedEvent> statusEventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
+        verify(eventPublisher).publishEvent(statusEventCaptor.capture());
+        assertEquals(OrderStatus.DELIVERED, statusEventCaptor.getValue().fromStatus());
+        assertEquals(OrderStatus.RETURNED, statusEventCaptor.getValue().toStatus());
     }
 
     @Test

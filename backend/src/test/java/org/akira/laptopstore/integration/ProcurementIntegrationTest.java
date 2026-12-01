@@ -26,10 +26,13 @@ import org.akira.laptopstore.procurement.service.PurchaseOrderService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -37,10 +40,18 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@SpringBootTest
-@ActiveProfiles("test") // Chạy với profile test (thường dùng H2 database)
+@EnabledIfSystemProperty(named = "cart.test.jdbc-url", matches = ".+")
+@SpringBootTest(properties = "app.ai.enabled=false")
+@ActiveProfiles("test") // Chạy với profile test khi có cấu hình DB tích hợp (cart.test.jdbc-url)
 @Transactional // Đảm bảo test xong tự động rollback data, không làm rác DB
 public class ProcurementIntegrationTest {
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", () -> System.getProperty("cart.test.jdbc-url"));
+        properties.add("spring.datasource.username", () -> System.getProperty("cart.test.username", "postgres"));
+        properties.add("spring.datasource.password", () -> System.getProperty("cart.test.password", "postgres"));
+    }
 
     @Autowired
     private PurchaseOrderService purchaseOrderService;
