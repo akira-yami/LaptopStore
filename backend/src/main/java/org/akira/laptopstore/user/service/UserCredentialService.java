@@ -4,10 +4,18 @@ import org.akira.laptopstore.user.dto.UserCredentialDto;
 
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 public interface UserCredentialService {
     Optional<UserCredentialDto> findByEmail(String email);
     Optional<UserCredentialDto> findById(Long id);
     UserCredentialDto createUser(String email, String passwordHash, String fullName, String phone, Set<String> roleNames);
+    UserCredentialDto loginOrRegisterGoogleUser(
+            String googleSubject,
+            String email,
+            boolean emailVerified,
+            String fullName,
+            Supplier<String> randomPasswordHashSupplier
+    );
     void incrementTokenVersion(Long userId);
 }

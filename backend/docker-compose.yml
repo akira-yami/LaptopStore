@@ -11,6 +11,11 @@ services:
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/seed}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-disabled-google-client-id}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-disabled-google-client-secret}
+      GOOGLE_OAUTH_REDIRECT_URI: ${GOOGLE_OAUTH_REDIRECT_URI:-http://localhost:5173/login/oauth2/code/google}
+      OAUTH2_SUCCESS_REDIRECT: ${OAUTH2_SUCCESS_REDIRECT:-http://localhost:5173/auth/oauth2/success}
+      OAUTH2_FAILURE_REDIRECT: ${OAUTH2_FAILURE_REDIRECT:-http://localhost:5173/login?oauth2Error=true}
 
     volumes:
       - ./uploads:/app/uploads
