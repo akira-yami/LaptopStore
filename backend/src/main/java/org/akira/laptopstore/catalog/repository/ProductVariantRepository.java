@@ -14,9 +14,11 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.List;
+import org.springframework.data.domain.Pageable;
 
 @Repository
 public interface ProductVariantRepository extends JpaRepository<ProductVariant, Long> {
@@ -85,4 +87,27 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM ProductVariant p WHERE p.id = :id")
     Optional<ProductVariant> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("""
+            SELECT v FROM ProductVariant v
+            JOIN FETCH v.product p
+            LEFT JOIN FETCH p.specification
+            WHERE v.active = true
+              AND v.status = 'ACTIVE'
+              AND v.quantity > 0
+              AND v.price > 0
+              AND v.price <= :budgetMax
+              AND p.active = true
+              AND p.status = 'ACTIVE'
+            ORDER BY v.price ASC, v.id ASC
+            """)
+    List<ProductVariant> findEligibleSmartFitCandidates(@Param("budgetMax") BigDecimal budgetMax, Pageable pageable);
+
+    @Query("""
+            SELECT v FROM ProductVariant v
+            JOIN FETCH v.product p
+            LEFT JOIN FETCH p.specification
+            WHERE v.id IN :variantIds
+            """)
+    List<ProductVariant> findAllByIdInWithProductAndSpec(@Param("variantIds") Collection<Long> variantIds);
 }

@@ -1,3 +1,4 @@
+import assistantAvatar from '@/assets/icons/assistant-avatar.svg';
 import { EmptyState, Icon, IconName } from '@/components/ui';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -127,7 +128,7 @@ export const HomeUser: React.FC = () => {
             </section>
 
             <section className="ai-banner" aria-labelledby="ai-banner-title">
-                <div className="ai-symbol"><Icon name="sparkles" /></div>
+                <img className="assistant-avatar" src={assistantAvatar} alt="" width={56} height={56} />
                 <div>
                     <h2 id="ai-banner-title">Tìm laptop cùng AI</h2>
                     <p>Cho AI biết nhu cầu và ngân sách để nhận gợi ý cấu hình phù hợp.</p>

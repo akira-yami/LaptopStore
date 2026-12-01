@@ -39,7 +39,9 @@ export interface ProductSummaryResponse {
   active: boolean;
   startingPrice: number | null; // BigDecimal bên Java; null khi chưa có biến thể
   cpu?: string | null;
+  gpu?: string | null;
   screenSize?: string | null;
+  battery?: string | null;
   availableConfiguration?: { ram: string | null; storage: string | null; price: number } | null;
 }
 

@@ -4,13 +4,15 @@ import { apiErrorMessage, Badge, EmptyState, formatMoney, Icon, ProductImage, Sp
 import { reviewApi } from '@/modules/review/api/reviewApi';
 import { Review, ReviewSummary } from '@/modules/review/types';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
 import { ProductResponse, VariantSnapshot } from '../../types/catalog';
 import { isSellableVariant } from '../../utils/variants';
 
 const ProductDetailPage: React.FC = () => {
     const { productId } = useParams<{ productId: string }>();
+    const [searchParams] = useSearchParams();
+    const requestedVariantId = Number(searchParams.get('variantId') ?? '');
     const { isAuthenticated } = useAuth();
     const { addItem } = useCart();
     const toast = useToast();
@@ -42,10 +44,10 @@ const ProductDetailPage: React.FC = () => {
                 if (cancelled) return;
                 setProduct(data);
                 const variants = data.variants ?? [];
-                setSelectedVariant(variants.find(isSellableVariant) ?? variants[0] ?? null);
-                const images = data.images ?? [];
-                const primary = images.findIndex((img) => img.isPrimary);
-                setImageIndex(primary > 0 ? primary : 0);
+                const deepLinked = Number.isSafeInteger(requestedVariantId) && requestedVariantId > 0
+                    ? variants.find((v) => v.id === requestedVariantId && v.active !== false)
+                    : undefined;
+                setSelectedVariant(deepLinked ?? variants.find(isSellableVariant) ?? variants[0] ?? null);
             })
             .catch(() => !cancelled && setError('Không thể tải thông tin sản phẩm. Sản phẩm có thể không tồn tại hoặc đã ngừng kinh doanh.'))
             .finally(() => !cancelled && setLoading(false));
@@ -54,9 +56,11 @@ const ProductDetailPage: React.FC = () => {
         reviewApi.getProductReviewSummary(id).then((s) => !cancelled && setSummary(s)).catch(() => setSummary(null));
         reviewApi.getProductReviews(id, 0, 3).then((p) => !cancelled && setReviews(p.content)).catch(() => setReviews([]));
         return () => { cancelled = true; };
-    }, [productId]);
+    }, [productId, requestedVariantId]);
 
-    const images = useMemo(() => product?.images ?? [], [product]);
+    const images = useMemo(() => [...(product?.images ?? [])].sort(
+        (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || (a.id ?? 0) - (b.id ?? 0),
+    ), [product]);
     const currentImage = images[imageIndex]?.imageUrl ?? null;
     const variants = product?.variants ?? [];
     const canBuy = !!selectedVariant && isSellableVariant(selectedVariant);
@@ -94,13 +98,20 @@ const ProductDetailPage: React.FC = () => {
     }
 
     const spec = product.specification;
+    const descriptionParagraphs = product.description?.trim().split(/\r?\n[ \t]*\r?\n/).filter(
+        (paragraph) => paragraph.trim().length > 0,
+    ) ?? [];
+    const display = [spec?.screenSize, spec?.screenResolution, spec?.refreshRate].filter(Boolean).join(' · ');
+    const detailImage = images.find((image) => !image.isPrimary && image.imageUrl !== currentImage);
+    const highlights = [
+        { heading: 'Hiệu năng', rows: [['CPU', spec?.cpu], ['GPU', spec?.gpu]] },
+        { heading: 'Màn hình', rows: [['Kích thước', spec?.screenSize], ['Độ phân giải', spec?.screenResolution], ['Tần số quét', spec?.refreshRate]] },
+        { heading: 'Pin và trọng lượng', rows: [['Dung lượng pin', spec?.battery], ['Trọng lượng', spec?.weight]] },
+    ].map(({ heading, rows }) => ({ heading, rows: rows.filter(([, value]) => value?.trim()) }))
+        .filter(({ rows }) => rows.length > 0);
     const specRows: [string, string | undefined][] = [
-        ['Vi xử lý', spec?.cpu],
-        ['Đồ họa', spec?.gpu],
-        ['Màn hình', [spec?.screenSize, spec?.screenResolution, spec?.refreshRate].filter(Boolean).join(' · ')],
-        ['Bộ nhớ', selectedVariant ? `RAM ${selectedVariant.ram} · ${selectedVariant.storage}` : undefined],
-        ['Pin', spec?.battery],
-        ['Trọng lượng', spec?.weight],
+        ['RAM', selectedVariant?.ram],
+        ['Ổ cứng', selectedVariant?.storage],
         ['Hệ điều hành', spec?.os],
     ];
     const ratingText = summary && summary.totalReviews > 0
@@ -108,7 +119,7 @@ const ProductDetailPage: React.FC = () => {
         : 'Chưa có đánh giá';
 
     return (
-        <div className="ls-container section">
+        <div className="ls-container section product-showcase">
             <div className="breadcrumb">
                 <Link to="/">Trang chủ</Link><span>/</span>
                 <Link to="/products">Laptop</Link><span>/</span>
@@ -116,20 +127,21 @@ const ProductDetailPage: React.FC = () => {
                 <span>{product.name}</span>
             </div>
 
-            <section className="product-detail">
-                <div>
+            <section className="product-detail" data-enter>
+                <div className="detail-gallery">
                     <div className="main-product-image">
                         <ProductImage src={currentImage} alt={product.name} hint={`${product.categoryName} ${product.name}`} loading="eager" />
                     </div>
                     {images.length > 1 && (
-                        <div className="thumbs">
+                        <div className="thumbs" role="group" aria-label="Chọn góc nhìn sản phẩm">
                             {images.map((img, i) => (
                                 <button
-                                    key={img.id}
+                                    key={img.id ?? img.imageUrl}
                                     type="button"
                                     className={`thumb ${i === imageIndex ? 'active' : ''}`}
                                     onClick={() => setImageIndex(i)}
                                     aria-label={`Hình sản phẩm ${i + 1}`}
+                                    aria-pressed={i === imageIndex}
                                 >
                                     <ProductImage src={img.imageUrl} alt="" hint={product.name} />
                                 </button>
@@ -144,10 +156,16 @@ const ProductDetailPage: React.FC = () => {
                 </div>
 
                 <div className="detail-info">
-                    <div className="eyebrow">{product.brandName}{product.categoryName ? ` / ${product.categoryName}` : ''}</div>
                     <h1>{product.name}</h1>
-                    <span className="rating"><span className="star">★★★★★</span> {ratingText}</span>
-                    {product.description && <p className="muted">{product.description}</p>}
+                    <span className="rating">
+                        {summary && summary.totalReviews > 0 && (
+                            <span className="star" aria-hidden="true">{'★'.repeat(Math.round(summary.averageRating))} </span>
+                        )}
+                        {ratingText}
+                    </span>
+                    {(display || spec?.battery) && (
+                        <p className="detail-quick-spec">{[display, spec?.battery && `Pin ${spec.battery}`].filter(Boolean).join(' / ')}</p>
+                    )}
 
                     {variants.length > 0 ? (
                         <>
@@ -188,20 +206,45 @@ const ProductDetailPage: React.FC = () => {
                         </button>
                     </div>
 
-                    <div className="notice">
-                        <Icon name="tag" />
-                        <div>
-                            <strong>Có mã giảm giá?</strong>
-                            <p>Nhập mã ở bước thanh toán, hệ thống sẽ kiểm tra điều kiện và trừ trực tiếp vào đơn.</p>
-                        </div>
-                    </div>
                 </div>
             </section>
 
-            <section className="section">
+            {(descriptionParagraphs.length > 0 || highlights.length > 0) && (
+                <section className="product-overview" aria-labelledby="product-overview-heading" data-moment>
+                    <div className="overview-intro">
+                        <h2 id="product-overview-heading">Tổng quan sản phẩm</h2>
+                        {descriptionParagraphs.map((paragraph, index) => (
+                            <p key={index}>{paragraph}</p>
+                        ))}
+                    </div>
+                    <div className={detailImage ? "overview-body with-photo" : "overview-body"}>
+                        {detailImage && (
+                            <div className="overview-photo">
+                                <ProductImage src={detailImage.imageUrl} alt={`Góc nhìn khác của ${product.name}`} hint={product.name} />
+                            </div>
+                        )}
+                        {highlights.length > 0 && (
+                            <div className="overview-highlights">
+                                {highlights.map(({ heading, rows }) => (
+                                    <div className="overview-highlight" key={heading}>
+                                        <h3>{heading}</h3>
+                                        <dl>
+                                            {rows.map(([label, value]) => (
+                                                <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+                                            ))}
+                                        </dl>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </section>
+            )}
+
+            <section className="product-detail-footer">
                 <div className="grid2">
                     <div className="panel">
-                        <h3 className="panel-title">Hiểu rõ chiếc máy của bạn</h3>
+                        <h2 className="panel-title">Bộ nhớ và hệ điều hành</h2>
                         <table className="spec-table">
                             <tbody>
                                 {specRows.map(([label, value]) => (
@@ -212,7 +255,7 @@ const ProductDetailPage: React.FC = () => {
                     </div>
                     <div className="panel">
                         <div className="row between">
-                            <h3>Trải nghiệm từ người dùng</h3>
+                            <h2>Đánh giá của khách hàng</h2>
                             <span className="rating-large">{summary && summary.totalReviews > 0 ? summary.averageRating.toFixed(1) : '–'}</span>
                         </div>
                         {reviews.length > 0 ? reviews.map((r) => (

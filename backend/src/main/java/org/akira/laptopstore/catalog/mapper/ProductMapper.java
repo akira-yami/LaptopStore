@@ -25,7 +25,9 @@ public interface ProductMapper {
     @Mapping(target = "thumbnailImage", expression = "java(this.getThumbnail(product))")
     @Mapping(target = "startingPrice", expression = "java(this.getStartingPrice(product))")
     @Mapping(source = "specification.cpu", target = "cpu")
+    @Mapping(source = "specification.gpu", target = "gpu")
     @Mapping(source = "specification.screenSize", target = "screenSize")
+    @Mapping(source = "specification.battery", target = "battery")
     @Mapping(target = "availableConfiguration", expression = "java(this.getAvailableConfiguration(product))")
     ProductSummaryResponse toProductSummaryResponse(Product product);
 

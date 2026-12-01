@@ -20,9 +20,9 @@ const ProductCard: React.FC<Props> = ({ product }) => {
     const price = configuration?.price ?? product.startingPrice;
     const specs = [
         ['CPU', product.cpu],
+        ['GPU', product.gpu],
         ['Màn hình', product.screenSize],
-        ['RAM', configuration?.ram],
-        ['Ổ cứng', configuration?.storage],
+        ['Pin', product.battery],
     ].filter(([, value]) => value?.trim());
 
     const chooseConfiguration = () => {

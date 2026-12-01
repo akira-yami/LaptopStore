@@ -9,7 +9,7 @@ public class ProductSummaryResponse {
     private String name, brandName, categoryName, status, thumbnailImage;
     private boolean active;
     private BigDecimal startingPrice;
-    private String cpu, screenSize;
+    private String cpu, gpu, screenSize, battery;
     private AvailableConfiguration availableConfiguration;
 
     public record AvailableConfiguration(String ram, String storage, BigDecimal price) {}

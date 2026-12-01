@@ -2,6 +2,8 @@
 
 These images are intended as development/mock data. Verify licensing/usage rights before production use.
 
+The per-model galleries are recorded in [gallery-sources.json](gallery-sources.json). Each folder contains a WebP cover and two additional views. The flat seed filenames below are retained for older records.
+
 | # | Product | Local file | Source | Image URL |
 |---:|---|---|---|---|
 | 1 | Dell Inspiron 14 5430 | `product-01.jpg` | TechNave | https://technave.com/data/files/article/202304040323288959.jpg |
