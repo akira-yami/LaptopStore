@@ -1,0 +1,86 @@
+.chatbot-message {
+  min-width: 0;
+  max-width: 100%;
+  color: inherit;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.chatbot-message > * + * {
+  margin-top: 0.65rem;
+}
+
+.chatbot-message :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+}
+
+.chatbot-message :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.chatbot-message strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.chatbot-message :is(ul, ol) {
+  padding-left: 1.2rem;
+}
+
+.chatbot-message ul {
+  list-style: disc;
+}
+
+.chatbot-message ol {
+  list-style: decimal;
+}
+
+.chatbot-message li + li {
+  margin-top: 0.3rem;
+}
+
+.chatbot-message a {
+  color: var(--orange);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.chatbot-message .chatbot-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.chatbot-message table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.chatbot-message :is(th, td) {
+  min-width: 6.5rem;
+  max-width: 14rem;
+  padding: 0.5rem 0.65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.chatbot-message :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--line);
+}
+
+.chatbot-message th {
+  background: var(--soft);
+  color: var(--orange);
+  font-weight: 650;
+}
+
+.chatbot-message tbody tr:last-child td {
+  border-bottom: 0;
+}
