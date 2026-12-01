@@ -5,9 +5,13 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.akira.laptopstore.security.filter.JwtAuthenticationFilter;
+import org.akira.laptopstore.security.oauth2.OAuth2LoginFailureHandler;
+import org.akira.laptopstore.security.oauth2.OAuth2LoginSuccessHandler;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -17,6 +21,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -39,6 +44,8 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint authenticationEntryPoint;
     private final CustomAccessDeniedHandler accessDeniedHandler;
+    private final ObjectProvider<OAuth2LoginSuccessHandler> oAuth2SuccessHandlerProvider;
+    private final ObjectProvider<OAuth2LoginFailureHandler> oAuth2FailureHandlerProvider;
 
     @Value("${app.cors.allowed-origin-patterns:http://localhost:5173,http://localhost:3000,http://127.0.0.1:*}")
     private String allowedOriginPatterns;
@@ -61,7 +68,40 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
+    /** OAuth2 Authorization Code flow: chỉ dùng session tạm thời cho state/authorization request. */
     @Bean
+    @Order(1)
+    public SecurityFilterChain oauth2SecurityFilterChain(
+            HttpSecurity http, ObjectProvider<ClientRegistrationRepository> clientRegistrations) throws Exception {
+        http.securityMatcher("/oauth2/**", "/login/oauth2/**")
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .csrf(csrf -> csrf.disable());
+
+        ClientRegistrationRepository registrations = clientRegistrations.getIfAvailable();
+        if (registrations == null) {
+            return http.authorizeHttpRequests(auth -> auth.anyRequest().denyAll())
+                    .exceptionHandling(errors -> errors.authenticationEntryPoint(authenticationEntryPoint))
+                    .build();
+        }
+
+        OAuth2LoginSuccessHandler successHandler = oAuth2SuccessHandlerProvider.getIfAvailable();
+        OAuth2LoginFailureHandler failureHandler = oAuth2FailureHandlerProvider.getIfAvailable();
+        return http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .oauth2Login(oauth2 -> {
+                    oauth2.clientRegistrationRepository(registrations);
+                    if (successHandler != null) {
+                        oauth2.successHandler(successHandler);
+                    }
+                    if (failureHandler != null) {
+                        oauth2.failureHandler(failureHandler);
+                    }
+                })
+                .build();
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -74,8 +114,18 @@ public class SecurityConfig {
                     // Public endpoints
                     auth.requestMatchers("/api/v1/auth/**", "/api/v1/ai/**", "/api/v1/ping", "/api/v1/health").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/brands/**",
-                            "/api/v1/categories/**", "/api/v1/reviews/**")
+                            "/api/v1/categories/**", "/api/v1/reviews/**", "/api/v1/discovery/**")
                             .permitAll();
+                    auth.requestMatchers(HttpMethod.POST,
+                            "/api/v1/chatbot/chat",
+                            "/api/v1/chatbot/contextual-chat",
+                            "/api/v1/smartfit/recommend")
+                            .permitAll();
+                    auth.requestMatchers(
+                            "/api/v1/chatbot/index-product/**",
+                            "/api/v1/chatbot/index-all",
+                            "/api/v1/chatbot/embedding-status")
+                            .hasRole("ADMIN");
                     // Swagger / OpenAPI docs (mở khi bật app.swagger.enabled=true cho dev/demo)
                     if (swaggerEnabled) {
                         auth.requestMatchers(HttpMethod.GET, "/v3/api-docs", "/v3/api-docs/**",

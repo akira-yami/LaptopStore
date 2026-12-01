@@ -24,6 +24,8 @@ public interface OrderService {
 
     OrderResponse getOwnOrder(Long userId, Long orderId);
 
+    OrderResponse getOwnOrderByCode(Long userId, String orderCode);
+
     Page<OrderSummaryResponse> getOwnOrders(Long userId, Pageable pageable);
 
     Page<OrderSummaryResponse> getOwnOrders(Long userId, List<OrderStatus> statuses, Pageable pageable);

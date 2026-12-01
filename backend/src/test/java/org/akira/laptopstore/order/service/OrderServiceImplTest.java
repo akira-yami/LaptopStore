@@ -875,6 +875,24 @@ class OrderServiceImplTest {
                 42L, 700L, "ORD-700", new BigDecimal("25000000"));
     }
 
+    @Test
+    void ownerCanReadOrderByCodeAndNonOwnerIsRejected() {
+        Order order = order(15L, 42L);
+        when(orders.findByOrderCode("ORD-15")).thenReturn(Optional.of(order));
+        when(orderItems.findByOrderId(15L)).thenReturn(List.of());
+        when(histories.findByOrderIdOrderByChangedAtDesc(15L)).thenReturn(List.of());
+
+        var response = service.getOwnOrderByCode(42L, " ord-15 ");
+        assertEquals(15L, response.getId());
+        assertEquals("ORD-15", response.getOrderCode());
+
+        assertThrows(ResourceNotFoundException.class, () -> service.getOwnOrderByCode(99L, "ORD-15"));
+        assertThrows(ValidationException.class, () -> service.getOwnOrderByCode(42L, "   "));
+
+        when(orders.findByOrderCode("UNKNOWN")).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> service.getOwnOrderByCode(42L, "UNKNOWN"));
+    }
+
     private Order order(Long id, Long userId) {
         return Order.builder().id(id).userId(userId).orderCode("ORD-" + id).status(OrderStatus.CONFIRMED)
                 .subtotal(new BigDecimal("25000000")).discountAmount(BigDecimal.ZERO).shippingFee(BigDecimal.ZERO)

@@ -26,6 +26,15 @@ public interface CouponRepository
             """)
     List<Coupon> findActiveCandidatesForUser(@Param("userId") Long userId);
 
+    @Query("""
+            select c
+            from Coupon c
+            where c.active = true
+              and c.ownerUserId is null
+            order by c.createdAt desc, c.id desc
+            """)
+    List<Coupon> findActivePublicCoupons();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select c

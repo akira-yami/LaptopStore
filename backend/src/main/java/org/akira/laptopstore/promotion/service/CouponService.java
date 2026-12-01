@@ -29,6 +29,11 @@ public interface CouponService {
     List<AvailableCouponResponse> getAvailableCouponsForUser(Long userId);
 
     /**
+     * Lấy danh sách coupon công khai đang còn hiệu lực (không gồm coupon cá nhân từ Loyalty).
+     */
+    List<AvailableCouponResponse> getPublicActiveCoupons();
+
+    /**
      * Lấy chi tiết coupon theo ID.
      */
     CouponResponse getCouponById(Long id);

@@ -28,20 +28,22 @@ class ModuleArchitectureTest {
             "promotion",
             "inventory",
             "procurement",
-            "review"
+            "review",
+            "ai"
     );
 
-    private static final Map<String, Set<String>> ALLOWED_BUSINESS_DEPENDENCIES = Map.of(
-            "auth", Set.of("user"),
-            "user", Set.of(),
-            "catalog", Set.of(),
-            "cart", Set.of("catalog"),
-            "order", Set.of("user", "cart", "catalog", "inventory", "promotion"),
-            "payment", Set.of("order"),
-            "promotion", Set.of(),
-            "inventory", Set.of("catalog"),
-            "procurement", Set.of("catalog", "inventory"),
-            "review", Set.of("order", "catalog")
+    private static final Map<String, Set<String>> ALLOWED_BUSINESS_DEPENDENCIES = Map.ofEntries(
+            Map.entry("auth", Set.of("user")),
+            Map.entry("user", Set.of()),
+            Map.entry("catalog", Set.of()),
+            Map.entry("cart", Set.of("catalog")),
+            Map.entry("order", Set.of("user", "cart", "catalog", "inventory", "promotion")),
+            Map.entry("payment", Set.of("order")),
+            Map.entry("promotion", Set.of()),
+            Map.entry("inventory", Set.of("catalog")),
+            Map.entry("procurement", Set.of("catalog", "inventory")),
+            Map.entry("review", Set.of("order", "catalog")),
+            Map.entry("ai", Set.of("catalog", "order", "promotion"))
     );
 
     private final JavaClasses classes = new ClassFileImporter()

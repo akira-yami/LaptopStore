@@ -328,6 +328,62 @@ class CouponServiceImplTest {
         assertEquals(1, available.get(1).getRemainingUserUses());
     }
 
+    @Test
+    void getPublicActiveCouponsReturnsOnlyValidPublicCoupons() {
+        Instant now = Instant.now();
+        Coupon validPublic = Coupon.builder()
+                .id(20L)
+                .code("SUMMER20")
+                .ownerUserId(null)
+                .discountType(DiscountType.PERCENT)
+                .discountValue(new BigDecimal("20"))
+                .maxDiscount(new BigDecimal("500000"))
+                .usageLimit(50)
+                .usagePerUser(1)
+                .startsAt(now.minus(Duration.ofDays(1)))
+                .endsAt(now.plus(Duration.ofDays(5)))
+                .active(true)
+                .build();
+        Coupon expiredPublic = Coupon.builder()
+                .id(21L)
+                .code("OLD10")
+                .ownerUserId(null)
+                .discountType(DiscountType.FIXED)
+                .discountValue(new BigDecimal("100000"))
+                .endsAt(now.minus(Duration.ofHours(1)))
+                .active(true)
+                .build();
+        Coupon exhaustedPublic = Coupon.builder()
+                .id(22L)
+                .code("FULL10")
+                .ownerUserId(null)
+                .discountType(DiscountType.FIXED)
+                .discountValue(new BigDecimal("100000"))
+                .usageLimit(5)
+                .active(true)
+                .build();
+        Coupon personalLeaked = Coupon.builder()
+                .id(23L)
+                .code("VIP-PERSONAL")
+                .ownerUserId(99L)
+                .discountType(DiscountType.FIXED)
+                .discountValue(new BigDecimal("200000"))
+                .active(true)
+                .build();
+
+        when(coupons.findActivePublicCoupons())
+                .thenReturn(List.of(validPublic, expiredPublic, exhaustedPublic, personalLeaked));
+        when(usages.countByCouponIdAndStatus(20L, CouponUsageStatus.ACTIVE)).thenReturn(12L);
+        when(usages.countByCouponIdAndStatus(22L, CouponUsageStatus.ACTIVE)).thenReturn(5L);
+
+        List<AvailableCouponResponse> result = service.getPublicActiveCoupons();
+
+        assertEquals(1, result.size());
+        assertEquals("SUMMER20", result.get(0).getCode());
+        assertFalse(result.get(0).isPersonal());
+        assertEquals(38, result.get(0).getRemainingTotalUses());
+    }
+
     private CreateCouponRequest createRequest(String code) {
         CreateCouponRequest request = new CreateCouponRequest();
         request.setCode(code);

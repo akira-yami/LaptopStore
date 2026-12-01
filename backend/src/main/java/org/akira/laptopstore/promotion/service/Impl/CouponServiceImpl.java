@@ -102,6 +102,19 @@ public class CouponServiceImpl implements CouponService {
 
         @Override
         @Transactional(readOnly = true)
+        public List<AvailableCouponResponse> getPublicActiveCoupons() {
+                Instant now = Instant.now();
+                return couponRepository.findActivePublicCoupons()
+                                .stream()
+                                .filter(coupon -> coupon.getOwnerUserId() == null)
+                                .filter(coupon -> isCurrentlyActiveWindow(coupon, now))
+                                .map(this::toPublicAvailableCouponIfRemaining)
+                                .filter(java.util.Objects::nonNull)
+                                .toList();
+        }
+
+        @Override
+        @Transactional(readOnly = true)
         public CouponResponse getCouponById(Long id) {
 
                 return toResponse(findCoupon(id));
@@ -489,6 +502,34 @@ public class CouponServiceImpl implements CouponService {
                                 .startsAt(coupon.getStartsAt())
                                 .endsAt(coupon.getEndsAt())
                                 .personal(coupon.getOwnerUserId() != null && coupon.getOwnerUserId().equals(userId))
+                                .build();
+        }
+
+        private AvailableCouponResponse toPublicAvailableCouponIfRemaining(Coupon coupon) {
+                long totalUsed = couponUsageRepository.countByCouponIdAndStatus(
+                                coupon.getId(),
+                                CouponUsageStatus.ACTIVE);
+                if (coupon.getUsageLimit() != null && totalUsed >= coupon.getUsageLimit()) {
+                        return null;
+                }
+                Integer remainingTotal = coupon.getUsageLimit() == null
+                                ? null
+                                : Math.max(0, coupon.getUsageLimit() - (int) totalUsed);
+
+                return AvailableCouponResponse.builder()
+                                .id(coupon.getId())
+                                .code(coupon.getCode())
+                                .discountType(coupon.getDiscountType())
+                                .discountValue(coupon.getDiscountValue())
+                                .maxDiscount(coupon.getMaxDiscount())
+                                .minOrderAmount(coupon.getMinOrderAmount())
+                                .usageLimit(coupon.getUsageLimit())
+                                .usagePerUser(coupon.getUsagePerUser())
+                                .remainingTotalUses(remainingTotal)
+                                .remainingUserUses(coupon.getUsagePerUser())
+                                .startsAt(coupon.getStartsAt())
+                                .endsAt(coupon.getEndsAt())
+                                .personal(false)
                                 .build();
         }
 

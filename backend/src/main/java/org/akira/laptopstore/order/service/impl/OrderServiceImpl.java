@@ -373,6 +373,21 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     @Override
     @Transactional(readOnly = true)
+    public OrderResponse getOwnOrderByCode(Long userId, String orderCode) {
+        requireUserId(userId);
+        String trimmed = orderCode == null ? null : orderCode.trim();
+        if (trimmed == null || trimmed.isEmpty()) {
+            throw new ValidationException("Mã đơn hàng (orderCode) không được để trống");
+        }
+        String normalized = trimmed.toUpperCase(Locale.ROOT);
+        Order order = orderRepository.findByOrderCode(normalized)
+                .filter(candidate -> userId.equals(candidate.getUserId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Đơn hàng không được tìm thấy!"));
+        return toDetailResponse(order);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<OrderSummaryResponse> getOwnOrders(Long userId, Pageable pageable) {
         return getOwnOrders(userId, null, pageable);
     }
