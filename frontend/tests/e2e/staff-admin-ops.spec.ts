@@ -10,7 +10,7 @@ test.describe('Luồng vận hành E2E của Staff / Admin', () => {
     await page.goto('/login');
     await page.getByPlaceholder('ban@example.com').fill('admin@laptopstore.vn');
     await page.getByPlaceholder('••••••••').fill('Admin123!');
-    await page.getByRole('button', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
 
     await expect(page).toHaveURL('/admin/dashboard');
     await expect(page.getByText('Tổng quan quản trị')).toBeVisible();
