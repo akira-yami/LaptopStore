@@ -9,6 +9,7 @@ import org.akira.laptopstore.security.jwt.JwtTokenProvider;
 import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.akira.laptopstore.security.principal.CustomUserDetailsService;
 import org.akira.laptopstore.user.dto.AddressResponse;
+import org.akira.laptopstore.user.dto.ChangePasswordRequest;
 import org.akira.laptopstore.user.dto.CreateAddressRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpResponse;
@@ -271,6 +272,50 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("phunv@gmail.com"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/password/send-otp - Gửi mã OTP đổi mật khẩu qua Gmail trả 200 OK")
+    void sendPasswordChangeOtp_authenticated_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        SendEmailOtpRequest request = new SendEmailOtpRequest();
+        request.setEmail("phunv@gmail.com");
+
+        SendEmailOtpResponse response = SendEmailOtpResponse.builder()
+                .email("phunv@gmail.com")
+                .expiresInSeconds(300)
+                .resendCooldownSeconds(60)
+                .message("Đã gửi mã xác thực đổi mật khẩu")
+                .build();
+
+        when(emailVerificationService.sendPasswordChangeOtp(eq(10L), any(SendEmailOtpRequest.class))).thenReturn(response);
+
+        mockMvc.perform(post("/api/v1/me/password/send-otp")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value("phunv@gmail.com"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/me/password - Đổi mật khẩu thành công trả 200 OK")
+    void changePassword_authenticated_returns200() throws Exception {
+        CustomUserDetails principal = createUserPrincipal(10L);
+        ChangePasswordRequest request = new ChangePasswordRequest();
+        request.setCurrentPassword("OldPass123");
+        request.setNewPassword("NewPass456");
+        request.setEmail("phunv@gmail.com");
+        request.setOtp("123456");
+
+        mockMvc.perform(post("/api/v1/me/password")
+                        .with(user(principal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").exists());
+
+        verify(emailVerificationService).changePassword(eq(10L), any(ChangePasswordRequest.class));
     }
 
     @Test

@@ -36,6 +36,18 @@ const ProfileForm: React.FC = () => {
   const [cooldown, setCooldown] = useState(0);
   const [emailError, setEmailError] = useState<string | null>(null);
 
+  // Change password + Gmail OTP state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwEmailInput, setPwEmailInput] = useState('');
+  const [pwPendingEmail, setPwPendingEmail] = useState<string | null>(null);
+  const [pwOtpInput, setPwOtpInput] = useState('');
+  const [sendingPwOtp, setSendingPwOtp] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [pwCooldown, setPwCooldown] = useState(0);
+  const [pwError, setPwError] = useState<string | null>(null);
+
   useEffect(() => {
     setFullName(user?.fullName || '');
     setPhone(user?.phone || '');
@@ -48,6 +60,14 @@ const ProfileForm: React.FC = () => {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [cooldown]);
+
+  useEffect(() => {
+    if (pwCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setPwCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [pwCooldown]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +158,101 @@ const ProfileForm: React.FC = () => {
   };
 
   const showEmailVerificationForm = !user?.email || editingEmail;
+  const hasVerifiedEmail = !!user?.email;
+
+  const handleSendPasswordOtp = async () => {
+    const normalized = pwEmailInput.trim();
+    setPwError(null);
+    if (!normalized) {
+      setPwError('Vui lòng nhập lại email đã xác thực của tài khoản.');
+      return;
+    }
+    try {
+      setSendingPwOtp(true);
+      const res = await userApi.sendPasswordChangeOtp(normalized);
+      setPwPendingEmail(res.email);
+      setPwOtpInput('');
+      setPwCooldown(res.resendCooldownSeconds || 60);
+      toast(res.message || `Đã gửi mã xác thực đổi mật khẩu tới ${res.email}.`);
+    } catch (err) {
+      const msg = apiErrorMessage(err, 'Không thể gửi mã xác thực đổi mật khẩu tới Gmail.');
+      setPwError(msg);
+      toast(msg, { tone: 'error' });
+    } finally {
+      setSendingPwOtp(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    if (!currentPassword) {
+      setPwError('Vui lòng nhập mật khẩu hiện tại.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError('Xác nhận mật khẩu mới không khớp.');
+      return;
+    }
+
+    if (hasVerifiedEmail) {
+      const targetEmail = (pwPendingEmail || pwEmailInput).trim();
+      if (!targetEmail) {
+        setPwError('Vui lòng nhập lại email đã xác thực và gửi mã về Gmail.');
+        return;
+      }
+      if (!/^\d{6}$/.test(pwOtpInput.trim())) {
+        setPwError('Vui lòng nhập mã xác thực 6 chữ số đã gửi về Gmail.');
+        return;
+      }
+      try {
+        setChangingPassword(true);
+        const res = await userApi.changePassword({
+          currentPassword,
+          newPassword,
+          email: targetEmail,
+          otp: pwOtpInput.trim(),
+        });
+        setCurrentPassword('');
+        setNewPassword('');
+        setConfirmPassword('');
+        setPwEmailInput('');
+        setPwPendingEmail(null);
+        setPwOtpInput('');
+        setPwCooldown(0);
+        toast(res.message || 'Đổi mật khẩu thành công.');
+      } catch (err) {
+        const msg = apiErrorMessage(err, 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại thông tin.');
+        setPwError(msg);
+        toast(msg, { tone: 'error' });
+      } finally {
+        setChangingPassword(false);
+      }
+      return;
+    }
+
+    try {
+      setChangingPassword(true);
+      const res = await userApi.changePassword({
+        currentPassword,
+        newPassword,
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast(res.message || 'Đổi mật khẩu thành công.');
+    } catch (err) {
+      const msg = apiErrorMessage(err, 'Không thể đổi mật khẩu. Vui lòng kiểm tra mật khẩu hiện tại.');
+      setPwError(msg);
+      toast(msg, { tone: 'error' });
+    } finally {
+      setChangingPassword(false);
+    }
+  };
 
   return (
     <div className="stack" style={{ gap: 18 }}>
@@ -313,6 +428,118 @@ const ProfileForm: React.FC = () => {
           )
         )}
       </section>
+
+      <form className="panel stack" onSubmit={handleChangePassword}>
+        <div>
+          <h4>Đổi mật khẩu</h4>
+          <small className="muted">
+            {hasVerifiedEmail
+              ? 'Tài khoản đã xác thực email: vui lòng nhập lại email xác thực để nhận mã 6 chữ số qua Gmail trước khi đổi mật khẩu.'
+              : 'Nhập mật khẩu hiện tại để đổi mật khẩu. Bạn nên liên kết Gmail ở mục trên để bật thêm bước xác thực mã OTP khi đổi mật khẩu.'}
+          </small>
+        </div>
+
+        {pwError && (
+          <div className="notice red">
+            <Icon name="alert" />
+            <div>{pwError}</div>
+          </div>
+        )}
+
+        <label className="field">
+          <span>Mật khẩu hiện tại</span>
+          <input
+            type="password"
+            required
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            autoComplete="current-password"
+          />
+        </label>
+
+        <div className="field-row">
+          <label className="field">
+            <span>Mật khẩu mới</span>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+          </label>
+          <label className="field">
+            <span>Xác nhận mật khẩu mới</span>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+            />
+          </label>
+        </div>
+
+        {hasVerifiedEmail && (
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="field-row" style={{ alignItems: 'flex-end' }}>
+              <label className="field" style={{ flex: 1 }}>
+                <span>Nhập lại email đã xác thực</span>
+                <input
+                  type="email"
+                  required
+                  value={pwEmailInput}
+                  onChange={(e) => setPwEmailInput(e.target.value)}
+                  placeholder="tenban@gmail.com"
+                  autoComplete="email"
+                  disabled={sendingPwOtp || changingPassword}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void handleSendPasswordOtp()}
+                disabled={sendingPwOtp || pwCooldown > 0}
+              >
+                <Icon name="send" />
+                {sendingPwOtp
+                  ? 'Đang gửi...'
+                  : pwCooldown > 0
+                    ? `Gửi lại sau ${pwCooldown}s`
+                    : 'Gửi mã đổi mật khẩu'}
+              </button>
+            </div>
+
+            {pwPendingEmail && (
+              <div className="stack" style={{ gap: 6 }}>
+                <small className="muted">
+                  Mã xác thực 6 chữ số đã gửi tới <strong>{pwPendingEmail}</strong> (hiệu lực 5 phút).
+                </small>
+                <label className="field" style={{ maxWidth: 280 }}>
+                  <span>Mã xác thực đổi mật khẩu (6 chữ số)</span>
+                  <input
+                    inputMode="numeric"
+                    maxLength={6}
+                    required
+                    value={pwOtpInput}
+                    onChange={(e) => setPwOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="form-actions">
+          <button type="submit" className="btn primary" disabled={changingPassword}>
+            <Icon name="lock" />
+            {changingPassword ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
+          </button>
+        </div>
+      </form>
     </div>
   );
 };

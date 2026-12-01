@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/me")
@@ -60,6 +61,23 @@ public class UserController {
             @Valid @RequestBody VerifyEmailOtpRequest request
     ) {
         return ResponseEntity.ok(emailVerificationService.verifyEmailOtp(userDetails.getId(), request));
+    }
+
+    @PostMapping("/password/send-otp")
+    public ResponseEntity<SendEmailOtpResponse> sendPasswordChangeOtp(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody SendEmailOtpRequest request
+    ) {
+        return ResponseEntity.ok(emailVerificationService.sendPasswordChangeOtp(userDetails.getId(), request));
+    }
+
+    @PostMapping("/password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody ChangePasswordRequest request
+    ) {
+        emailVerificationService.changePassword(userDetails.getId(), request);
+        return ResponseEntity.ok(Map.of("message", "Đổi mật khẩu thành công."));
     }
 
     @GetMapping("/addresses")

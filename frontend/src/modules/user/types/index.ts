@@ -17,6 +17,13 @@ export interface SendEmailOtpResponse {
   message: string;
 }
 
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+  email?: string;
+  otp?: string;
+}
+
 export interface Address {
   id: number;
   userId: number;

@@ -3,11 +3,13 @@ package org.akira.laptopstore.user.service;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.user.dto.ChangePasswordRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpResponse;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
 import org.akira.laptopstore.user.dto.VerifyEmailOtpRequest;
 import org.akira.laptopstore.user.entity.EmailVerificationOtp;
+import org.akira.laptopstore.user.entity.EmailVerificationPurpose;
 import org.akira.laptopstore.user.entity.Role;
 import org.akira.laptopstore.user.entity.User;
 import org.akira.laptopstore.user.repository.EmailVerificationOtpRepository;
@@ -21,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -52,9 +55,13 @@ class UserEmailVerificationServiceTest {
     @Mock
     private SecureRandom secureRandom;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
     private Clock fixedClock;
     private UserEmailVerificationServiceImpl service;
     private User usernameOnlyUser;
+    private User verifiedEmailUser;
 
     @BeforeEach
     void setUp() {
@@ -63,6 +70,7 @@ class UserEmailVerificationServiceTest {
                 userRepository,
                 otpRepository,
                 emailOtpSender,
+                passwordEncoder,
                 secureRandom,
                 fixedClock
         );
@@ -72,7 +80,19 @@ class UserEmailVerificationServiceTest {
                 .id(100L)
                 .username("phunv_demo")
                 .email(null)
+                .passwordHash("hashed-old")
                 .fullName("Phu NV")
+                .status("ACTIVE")
+                .tokenVersion(0)
+                .roles(new HashSet<>(Set.of(userRole)))
+                .build();
+
+        verifiedEmailUser = User.builder()
+                .id(101L)
+                .username("phunv_verified")
+                .email("phunv@gmail.com")
+                .passwordHash("hashed-old")
+                .fullName("Phu NV Verified")
                 .status("ACTIVE")
                 .tokenVersion(0)
                 .roles(new HashSet<>(Set.of(userRole)))
@@ -84,7 +104,7 @@ class UserEmailVerificationServiceTest {
     void sendEmailOtp_validEmail_savesHashedOtpAndSendsMail() {
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
         when(userRepository.findByEmailIgnoreCase("phunv@gmail.com")).thenReturn(Optional.empty());
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.empty());
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.empty());
         when(secureRandom.nextInt(1_000_000)).thenReturn(42819);
         when(otpRepository.save(any(EmailVerificationOtp.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -141,7 +161,7 @@ class UserEmailVerificationServiceTest {
                 .build();
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
         when(userRepository.findByEmailIgnoreCase("phunv@gmail.com")).thenReturn(Optional.empty());
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.of(recent));
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.of(recent));
 
         SendEmailOtpRequest request = new SendEmailOtpRequest();
         request.setEmail("phunv@gmail.com");
@@ -159,7 +179,7 @@ class UserEmailVerificationServiceTest {
     void sendEmailOtp_whenSmtpFails_throwsServiceUnavailable() {
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
         when(userRepository.findByEmailIgnoreCase("phunv@gmail.com")).thenReturn(Optional.empty());
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.empty());
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.empty());
         when(secureRandom.nextInt(1_000_000)).thenReturn(123456);
         when(otpRepository.save(any(EmailVerificationOtp.class))).thenAnswer(inv -> inv.getArgument(0));
         doThrow(new RuntimeException("SMTP timeout")).when(emailOtpSender).sendVerificationEmail(any(), any(), any());
@@ -178,7 +198,7 @@ class UserEmailVerificationServiceTest {
     void verifyEmailOtp_validOtp_updatesUserEmailAndDeletesOtp() {
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
         when(userRepository.findByEmailIgnoreCase("phunv@gmail.com")).thenReturn(Optional.empty());
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.empty());
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.empty());
         when(secureRandom.nextInt(1_000_000)).thenReturn(654321);
 
         final EmailVerificationOtp[] stored = new EmailVerificationOtp[1];
@@ -191,7 +211,7 @@ class UserEmailVerificationServiceTest {
         sendReq.setEmail("phunv@gmail.com");
         service.sendEmailOtp(100L, sendReq);
 
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.of(stored[0]));
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.of(stored[0]));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
         VerifyEmailOtpRequest verifyReq = new VerifyEmailOtpRequest();
@@ -218,7 +238,7 @@ class UserEmailVerificationServiceTest {
                 .failedAttempts(0)
                 .build();
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.of(stored));
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.of(stored));
 
         VerifyEmailOtpRequest verifyReq = new VerifyEmailOtpRequest();
         verifyReq.setEmail("phunv@gmail.com");
@@ -246,7 +266,7 @@ class UserEmailVerificationServiceTest {
                 .failedAttempts(0)
                 .build();
         when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
-        when(otpRepository.findByUserId(100L)).thenReturn(Optional.of(expired));
+        when(otpRepository.findByUserIdAndPurpose(100L, EmailVerificationPurpose.EMAIL_BIND)).thenReturn(Optional.of(expired));
 
         VerifyEmailOtpRequest verifyReq = new VerifyEmailOtpRequest();
         verifyReq.setEmail("phunv@gmail.com");
@@ -270,5 +290,115 @@ class UserEmailVerificationServiceTest {
 
         assertThatThrownBy(() -> service.verifyEmailOtp(999L, verifyReq))
                 .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    @DisplayName("sendPasswordChangeOtp: gửi mã OTP đổi mật khẩu khi nhập khớp email đã xác thực")
+    void sendPasswordChangeOtp_matchingEmail_savesOtpAndSendsMail() {
+        when(userRepository.findById(101L)).thenReturn(Optional.of(verifiedEmailUser));
+        when(otpRepository.findByUserIdAndPurpose(101L, EmailVerificationPurpose.PASSWORD_CHANGE))
+                .thenReturn(Optional.empty());
+        when(secureRandom.nextInt(1_000_000)).thenReturn(778899);
+        when(otpRepository.save(any(EmailVerificationOtp.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SendEmailOtpRequest req = new SendEmailOtpRequest();
+        req.setEmail("  PhuNV@Gmail.com ");
+
+        SendEmailOtpResponse response = service.sendPasswordChangeOtp(101L, req);
+
+        assertThat(response.getEmail()).isEqualTo("phunv@gmail.com");
+        verify(emailOtpSender).sendVerificationEmail(eq("phunv@gmail.com"), contains("đổi mật khẩu"), contains("778899"));
+    }
+
+    @Test
+    @DisplayName("sendPasswordChangeOtp: từ chối khi email nhập lại không khớp email đã xác thực")
+    void sendPasswordChangeOtp_mismatchedEmail_throwsValidation() {
+        when(userRepository.findById(101L)).thenReturn(Optional.of(verifiedEmailUser));
+
+        SendEmailOtpRequest req = new SendEmailOtpRequest();
+        req.setEmail("other@gmail.com");
+
+        assertThatThrownBy(() -> service.sendPasswordChangeOtp(101L, req))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("không khớp");
+
+        verifyNoInteractions(emailOtpSender);
+    }
+
+    @Test
+    @DisplayName("changePassword: tài khoản có email xác thực đổi mật khẩu thành công khi đúng mật khẩu cũ + email + OTP Gmail")
+    void changePassword_withVerifiedEmailAndValidOtp_updatesPasswordAndDeletesOtp() {
+        when(userRepository.findById(101L)).thenReturn(Optional.of(verifiedEmailUser));
+        when(otpRepository.findByUserIdAndPurpose(101L, EmailVerificationPurpose.PASSWORD_CHANGE))
+                .thenReturn(Optional.empty());
+        when(secureRandom.nextInt(1_000_000)).thenReturn(246810);
+
+        final EmailVerificationOtp[] stored = new EmailVerificationOtp[1];
+        when(otpRepository.save(any(EmailVerificationOtp.class))).thenAnswer(inv -> {
+            stored[0] = inv.getArgument(0);
+            return stored[0];
+        });
+
+        SendEmailOtpRequest sendReq = new SendEmailOtpRequest();
+        sendReq.setEmail("phunv@gmail.com");
+        service.sendPasswordChangeOtp(101L, sendReq);
+
+        when(otpRepository.findByUserIdAndPurpose(101L, EmailVerificationPurpose.PASSWORD_CHANGE))
+                .thenReturn(Optional.of(stored[0]));
+        when(passwordEncoder.matches("OldPass123", "hashed-old")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass456", "hashed-old")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass456")).thenReturn("hashed-new");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest();
+        changeReq.setCurrentPassword("OldPass123");
+        changeReq.setNewPassword("NewPass456");
+        changeReq.setEmail("phunv@gmail.com");
+        changeReq.setOtp("246810");
+
+        service.changePassword(101L, changeReq);
+
+        assertThat(verifiedEmailUser.getPasswordHash()).isEqualTo("hashed-new");
+        verify(otpRepository).delete(stored[0]);
+        verify(userRepository).save(verifiedEmailUser);
+    }
+
+    @Test
+    @DisplayName("changePassword: tài khoản đã có email nhưng thiếu mã OTP Gmail bị chặn")
+    void changePassword_withVerifiedEmail_missingOtp_throwsValidation() {
+        when(userRepository.findById(101L)).thenReturn(Optional.of(verifiedEmailUser));
+        when(passwordEncoder.matches("OldPass123", "hashed-old")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass456", "hashed-old")).thenReturn(false);
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest();
+        changeReq.setCurrentPassword("OldPass123");
+        changeReq.setNewPassword("NewPass456");
+        changeReq.setEmail("phunv@gmail.com");
+        changeReq.setOtp("");
+
+        assertThatThrownBy(() -> service.changePassword(101L, changeReq))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("6 chữ số");
+
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("changePassword: tài khoản chưa liên kết email đổi mật khẩu được bằng mật khẩu hiện tại")
+    void changePassword_withoutEmail_updatesPasswordWithCurrentPasswordOnly() {
+        when(userRepository.findById(100L)).thenReturn(Optional.of(usernameOnlyUser));
+        when(passwordEncoder.matches("OldPass123", "hashed-old")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass456", "hashed-old")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass456")).thenReturn("hashed-new");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest();
+        changeReq.setCurrentPassword("OldPass123");
+        changeReq.setNewPassword("NewPass456");
+
+        service.changePassword(100L, changeReq);
+
+        assertThat(usernameOnlyUser.getPasswordHash()).isEqualTo("hashed-new");
+        verify(userRepository).save(usernameOnlyUser);
     }
 }

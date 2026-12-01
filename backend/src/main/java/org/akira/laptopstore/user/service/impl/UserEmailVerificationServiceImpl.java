@@ -3,11 +3,13 @@ package org.akira.laptopstore.user.service.impl;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.user.dto.ChangePasswordRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpRequest;
 import org.akira.laptopstore.user.dto.SendEmailOtpResponse;
 import org.akira.laptopstore.user.dto.UserProfileResponse;
 import org.akira.laptopstore.user.dto.VerifyEmailOtpRequest;
 import org.akira.laptopstore.user.entity.EmailVerificationOtp;
+import org.akira.laptopstore.user.entity.EmailVerificationPurpose;
 import org.akira.laptopstore.user.entity.Role;
 import org.akira.laptopstore.user.entity.User;
 import org.akira.laptopstore.user.repository.EmailVerificationOtpRepository;
@@ -16,6 +18,7 @@ import org.akira.laptopstore.user.service.UserEmailOtpSender;
 import org.akira.laptopstore.user.service.UserEmailVerificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +43,7 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
     private final UserRepository userRepository;
     private final EmailVerificationOtpRepository otpRepository;
     private final UserEmailOtpSender emailOtpSender;
+    private final PasswordEncoder passwordEncoder;
     private final SecureRandom secureRandom;
     private final Clock clock;
 
@@ -48,21 +52,24 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
             UserRepository userRepository,
             EmailVerificationOtpRepository otpRepository,
             UserEmailOtpSender emailOtpSender,
+            PasswordEncoder passwordEncoder,
             SecureRandom secureRandom
     ) {
-        this(userRepository, otpRepository, emailOtpSender, secureRandom, Clock.systemUTC());
+        this(userRepository, otpRepository, emailOtpSender, passwordEncoder, secureRandom, Clock.systemUTC());
     }
 
     public UserEmailVerificationServiceImpl(
             UserRepository userRepository,
             EmailVerificationOtpRepository otpRepository,
             UserEmailOtpSender emailOtpSender,
+            PasswordEncoder passwordEncoder,
             SecureRandom secureRandom,
             Clock clock
     ) {
         this.userRepository = userRepository;
         this.otpRepository = otpRepository;
         this.emailOtpSender = emailOtpSender;
+        this.passwordEncoder = passwordEncoder;
         this.secureRandom = secureRandom;
         this.clock = clock;
     }
@@ -79,8 +86,109 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
 
         ensureEmailAvailable(userId, normalizedEmail);
 
+        return issueAndSendOtp(
+                user,
+                normalizedEmail,
+                EmailVerificationPurpose.EMAIL_BIND,
+                "[LaptopStore] Mã xác thực email tài khoản",
+                "thêm/cập nhật địa chỉ email"
+        );
+    }
+
+    @Override
+    @Transactional(noRollbackFor = {ValidationException.class, BusinessException.class})
+    public UserProfileResponse verifyEmailOtp(Long userId, VerifyEmailOtpRequest request) {
+        User user = findUserOrThrow(userId);
+        String normalizedEmail = normalizeEmail(request != null ? request.getEmail() : null);
+        String otp = request != null && request.getOtp() != null ? request.getOtp().trim() : "";
+
+        EmailVerificationOtp record = verifyAndConsumeOtp(
+                userId,
+                normalizedEmail,
+                otp,
+                EmailVerificationPurpose.EMAIL_BIND
+        );
+
+        ensureEmailAvailable(userId, normalizedEmail);
+
+        user.setEmail(normalizedEmail);
+        User updated = userRepository.save(user);
+        otpRepository.delete(record);
+        return toProfileResponse(updated);
+    }
+
+    @Override
+    @Transactional
+    public SendEmailOtpResponse sendPasswordChangeOtp(Long userId, SendEmailOtpRequest request) {
+        User user = findUserOrThrow(userId);
+        if (user.getEmail() == null || user.getEmail().isBlank()) {
+            throw new ValidationException("Tài khoản chưa liên kết email xác thực.");
+        }
+        String normalizedEmail = normalizeEmail(request != null ? request.getEmail() : null);
+        if (!user.getEmail().equalsIgnoreCase(normalizedEmail)) {
+            throw new ValidationException("Email nhập lại không khớp với email đã xác thực của tài khoản.");
+        }
+
+        return issueAndSendOtp(
+                user,
+                normalizedEmail,
+                EmailVerificationPurpose.PASSWORD_CHANGE,
+                "[LaptopStore] Mã xác thực đổi mật khẩu",
+                "đổi mật khẩu tài khoản"
+        );
+    }
+
+    @Override
+    @Transactional(noRollbackFor = {ValidationException.class, BusinessException.class})
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = findUserOrThrow(userId);
+        if (request == null || request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
+            throw new ValidationException("Mật khẩu hiện tại không được để trống");
+        }
+        if (request.getNewPassword() == null || request.getNewPassword().length() < 6) {
+            throw new ValidationException("Mật khẩu mới phải có ít nhất 6 ký tự");
+        }
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new ValidationException("Mật khẩu hiện tại không chính xác");
+        }
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new ValidationException("Mật khẩu mới không được trùng với mật khẩu hiện tại");
+        }
+
+        EmailVerificationOtp consumedOtp = null;
+        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+            String normalizedEmail = normalizeEmail(request.getEmail());
+            if (!user.getEmail().equalsIgnoreCase(normalizedEmail)) {
+                throw new ValidationException("Email xác thực không khớp với email của tài khoản.");
+            }
+            String otp = request.getOtp() != null ? request.getOtp().trim() : "";
+            if (!otp.matches("^\\d{6}$")) {
+                throw new ValidationException("Vui lòng nhập mã xác thực 6 chữ số đã gửi về Gmail.");
+            }
+            consumedOtp = verifyAndConsumeOtp(
+                    userId,
+                    normalizedEmail,
+                    otp,
+                    EmailVerificationPurpose.PASSWORD_CHANGE
+            );
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        if (consumedOtp != null) {
+            otpRepository.delete(consumedOtp);
+        }
+    }
+
+    private SendEmailOtpResponse issueAndSendOtp(
+            User user,
+            String normalizedEmail,
+            EmailVerificationPurpose purpose,
+            String subject,
+            String actionLabel
+    ) {
         Instant now = clock.instant();
-        EmailVerificationOtp record = otpRepository.findByUserId(userId).orElse(null);
+        EmailVerificationOtp record = otpRepository.findByUserIdAndPurpose(user.getId(), purpose).orElse(null);
         if (record != null && record.getLastSentAt() != null) {
             long elapsed = Duration.between(record.getLastSentAt(), now).getSeconds();
             if (elapsed < RESEND_COOLDOWN_SECONDS) {
@@ -94,11 +202,12 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
         }
 
         String otp = String.format("%06d", secureRandom.nextInt(1_000_000));
-        String otpHash = hashOtp(userId, normalizedEmail, otp);
+        String otpHash = hashOtp(user.getId(), purpose, normalizedEmail, otp);
 
         if (record == null) {
             record = EmailVerificationOtp.builder()
-                    .userId(userId)
+                    .userId(user.getId())
+                    .purpose(purpose)
                     .createdAt(now)
                     .build();
         }
@@ -112,8 +221,8 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
         try {
             emailOtpSender.sendVerificationEmail(
                     normalizedEmail,
-                    "[LaptopStore] Mã xác thực email tài khoản",
-                    buildOtpEmailHtml(user, otp)
+                    subject,
+                    buildOtpEmailHtml(user, otp, actionLabel)
             );
         } catch (RuntimeException ex) {
             throw new BusinessException(
@@ -131,15 +240,14 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
                 .build();
     }
 
-    @Override
-    @Transactional(noRollbackFor = {ValidationException.class, BusinessException.class})
-    public UserProfileResponse verifyEmailOtp(Long userId, VerifyEmailOtpRequest request) {
-        User user = findUserOrThrow(userId);
-        String normalizedEmail = normalizeEmail(request != null ? request.getEmail() : null);
-        String otp = request != null && request.getOtp() != null ? request.getOtp().trim() : "";
-
-        EmailVerificationOtp record = otpRepository.findByUserId(userId)
-                .orElseThrow(() -> new ValidationException("Không tìm thấy yêu cầu xác thực email. Vui lòng gửi mã mới."));
+    private EmailVerificationOtp verifyAndConsumeOtp(
+            Long userId,
+            String normalizedEmail,
+            String otp,
+            EmailVerificationPurpose purpose
+    ) {
+        EmailVerificationOtp record = otpRepository.findByUserIdAndPurpose(userId, purpose)
+                .orElseThrow(() -> new ValidationException("Không tìm thấy yêu cầu xác thực. Vui lòng gửi mã mới."));
 
         if (!normalizedEmail.equalsIgnoreCase(record.getEmail())) {
             throw new ValidationException("Email xác thực không khớp với email đã nhận mã");
@@ -160,7 +268,7 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
             );
         }
 
-        String candidateHash = hashOtp(userId, normalizedEmail, otp);
+        String candidateHash = hashOtp(userId, purpose, normalizedEmail, otp);
         boolean matched = MessageDigest.isEqual(
                 candidateHash.getBytes(StandardCharsets.UTF_8),
                 record.getOtpHash().getBytes(StandardCharsets.UTF_8)
@@ -171,12 +279,7 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
             throw new ValidationException("Mã xác thực không chính xác. Vui lòng kiểm tra lại hộp thư Gmail.");
         }
 
-        ensureEmailAvailable(userId, normalizedEmail);
-
-        user.setEmail(normalizedEmail);
-        User updated = userRepository.save(user);
-        otpRepository.delete(record);
-        return toProfileResponse(updated);
+        return record;
     }
 
     private void ensureEmailAvailable(Long userId, String normalizedEmail) {
@@ -203,31 +306,33 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    private String hashOtp(Long userId, String normalizedEmail, String otp) {
+    private String hashOtp(Long userId, EmailVerificationPurpose purpose, String normalizedEmail, String otp) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hashed = digest.digest((userId + ":" + normalizedEmail + ":" + otp).getBytes(StandardCharsets.UTF_8));
+            byte[] hashed = digest.digest(
+                    (userId + ":" + purpose.name() + ":" + normalizedEmail + ":" + otp).getBytes(StandardCharsets.UTF_8)
+            );
             return HexFormat.of().formatHex(hashed);
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 algorithm not available", ex);
         }
     }
 
-    private String buildOtpEmailHtml(User user, String otp) {
+    private String buildOtpEmailHtml(User user, String otp, String actionLabel) {
         String displayName = (user.getFullName() != null && !user.getFullName().isBlank())
                 ? user.getFullName().trim()
                 : user.getUsername();
         return """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
-                  <h2 style="margin:0 0 12px;color:#111827;">Xác thực địa chỉ Email — LaptopStore</h2>
+                  <h2 style="margin:0 0 12px;color:#111827;">Xác thực tài khoản — LaptopStore</h2>
                   <p style="color:#374151;line-height:1.6;">Xin chào <strong>%s</strong>,</p>
-                  <p style="color:#374151;line-height:1.6;">Bạn vừa yêu cầu thêm địa chỉ email này vào tài khoản <strong>%s</strong>. Vui lòng nhập mã xác thực 6 chữ số dưới đây:</p>
+                  <p style="color:#374151;line-height:1.6;">Bạn vừa yêu cầu <strong>%s</strong> cho tài khoản <strong>%s</strong>. Vui lòng nhập mã xác thực 6 chữ số dưới đây:</p>
                   <div style="margin:20px 0;padding:16px;background:#fff7ed;border:1px dashed #fb923c;border-radius:10px;text-align:center;">
                     <span style="font-size:28px;font-weight:700;letter-spacing:8px;color:#c2410c;">%s</span>
                   </div>
                   <p style="color:#6b7280;font-size:13px;">Mã xác thực có hiệu lực trong <strong>5 phút</strong>. Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p>
                 </div>
-                """.formatted(escapeHtml(displayName), escapeHtml(user.getUsername()), otp);
+                """.formatted(escapeHtml(displayName), escapeHtml(actionLabel), escapeHtml(user.getUsername()), otp);
     }
 
     private String escapeHtml(String input) {

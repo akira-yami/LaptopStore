@@ -2,6 +2,7 @@ import { apiClient } from '@/services/api/apiClient';
 import {
   Address,
   AvailableCoupon,
+  ChangePasswordRequest,
   CreateAddressRequest,
   LoyaltyOverview,
   LoyaltyRedeemResponse,
@@ -38,6 +39,16 @@ export const userApi = {
 
   verifyEmailOtp: async (email: string, otp: string): Promise<UserProfile> => {
     const response = await apiClient.post<UserProfile>('/me/email/verify-otp', { email, otp });
+    return response.data;
+  },
+
+  sendPasswordChangeOtp: async (email: string): Promise<SendEmailOtpResponse> => {
+    const response = await apiClient.post<SendEmailOtpResponse>('/me/password/send-otp', { email });
+    return response.data;
+  },
+
+  changePassword: async (data: ChangePasswordRequest): Promise<{ message: string }> => {
+    const response = await apiClient.post<{ message: string }>('/me/password', data);
     return response.data;
   },
 

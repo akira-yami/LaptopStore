@@ -46,6 +46,8 @@ vi.mock('../api/userApi', () => ({
     uploadAvatar: vi.fn(),
     sendEmailOtp: vi.fn(),
     verifyEmailOtp: vi.fn(),
+    sendPasswordChangeOtp: vi.fn(),
+    changePassword: vi.fn(),
     getAddresses: vi.fn(),
     createAddress: vi.fn(),
     updateAddress: vi.fn(),
@@ -174,5 +176,67 @@ describe('ProfilePage', () => {
       );
     });
     expect(userApi.createAddress).not.toHaveBeenCalled();
+  });
+
+  it('bắt buộc nhập lại email xác thực và mã OTP Gmail khi đổi mật khẩu với tài khoản đã xác thực email', async () => {
+    mockUser = {
+      ...mockUser,
+      email: 'phunv@gmail.com',
+    };
+    vi.mocked(userApi.sendPasswordChangeOtp).mockResolvedValue({
+      email: 'phunv@gmail.com',
+      expiresInSeconds: 300,
+      resendCooldownSeconds: 60,
+      message: 'Đã gửi mã xác thực đổi mật khẩu',
+    });
+    vi.mocked(userApi.changePassword).mockResolvedValue({
+      message: 'Đổi mật khẩu thành công.',
+    });
+
+    renderAt('/profile');
+
+    fireEvent.change(screen.getByLabelText(/mật khẩu hiện tại/i), { target: { value: 'OldPass123' } });
+    fireEvent.change(screen.getByLabelText(/^mật khẩu mới$/i), { target: { value: 'NewPass456' } });
+    fireEvent.change(screen.getByLabelText(/xác nhận mật khẩu mới/i), { target: { value: 'NewPass456' } });
+    fireEvent.change(screen.getByLabelText(/nhập lại email đã xác thực/i), { target: { value: 'phunv@gmail.com' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /gửi mã đổi mật khẩu/i }));
+
+    await waitFor(() => {
+      expect(userApi.sendPasswordChangeOtp).toHaveBeenCalledWith('phunv@gmail.com');
+    });
+
+    const otpInput = await screen.findByLabelText(/mã xác thực đổi mật khẩu/i);
+    fireEvent.change(otpInput, { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: /^đổi mật khẩu$/i }));
+
+    await waitFor(() => {
+      expect(userApi.changePassword).toHaveBeenCalledWith({
+        currentPassword: 'OldPass123',
+        newPassword: 'NewPass456',
+        email: 'phunv@gmail.com',
+        otp: '654321',
+      });
+    });
+  });
+
+  it('cho phép tài khoản chưa liên kết email đổi mật khẩu bằng mật khẩu hiện tại', async () => {
+    vi.mocked(userApi.changePassword).mockResolvedValue({
+      message: 'Đổi mật khẩu thành công.',
+    });
+
+    renderAt('/profile');
+
+    fireEvent.change(screen.getByLabelText(/mật khẩu hiện tại/i), { target: { value: 'OldPass123' } });
+    fireEvent.change(screen.getByLabelText(/^mật khẩu mới$/i), { target: { value: 'NewPass456' } });
+    fireEvent.change(screen.getByLabelText(/xác nhận mật khẩu mới/i), { target: { value: 'NewPass456' } });
+    fireEvent.click(screen.getByRole('button', { name: /^đổi mật khẩu$/i }));
+
+    await waitFor(() => {
+      expect(userApi.changePassword).toHaveBeenCalledWith({
+        currentPassword: 'OldPass123',
+        newPassword: 'NewPass456',
+      });
+    });
   });
 });
