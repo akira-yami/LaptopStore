@@ -9,6 +9,7 @@ import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
 import org.akira.laptopstore.catalog.repository.CategoryRepository;
+import org.akira.laptopstore.catalog.repository.ProductDiscoveryRepository;
 import org.akira.laptopstore.catalog.repository.ProductImageRepository;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.repository.ProductSpecificationRepository;
@@ -19,6 +20,7 @@ import org.akira.laptopstore.catalog.service.ProductService;
 
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
+import org.akira.laptopstore.exception.ValidationException;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -45,7 +47,12 @@ import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
 import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
 
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -61,6 +68,7 @@ public class ProductServiceImpl implements ProductService {
     private final ProductImageRepository productImageRepository;
     private final ProductSpecificationRepository productSpecificationRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final ProductDiscoveryRepository productDiscoveryRepository;
 
     public ProductServiceImpl(
             ProductRepository productRepository,
@@ -72,7 +80,21 @@ public class ProductServiceImpl implements ProductService {
             ProductSpecificationRepository productSpecificationRepository
     ) {
         this(productRepository, categoryRepository, brandRepository, productVariantRepository,
-                productMapper, productImageRepository, productSpecificationRepository, null);
+                productMapper, productImageRepository, productSpecificationRepository, null, null);
+    }
+
+    public ProductServiceImpl(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            BrandRepository brandRepository,
+            ProductVariantRepository productVariantRepository,
+            ProductMapper productMapper,
+            ProductImageRepository productImageRepository,
+            ProductSpecificationRepository productSpecificationRepository,
+            ApplicationEventPublisher eventPublisher
+    ) {
+        this(productRepository, categoryRepository, brandRepository, productVariantRepository,
+                productMapper, productImageRepository, productSpecificationRepository, eventPublisher, null);
     }
 
     @Autowired
@@ -84,7 +106,8 @@ public class ProductServiceImpl implements ProductService {
             ProductMapper productMapper,
             ProductImageRepository productImageRepository,
             ProductSpecificationRepository productSpecificationRepository,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            ProductDiscoveryRepository productDiscoveryRepository
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -94,6 +117,7 @@ public class ProductServiceImpl implements ProductService {
         this.productImageRepository = productImageRepository;
         this.productSpecificationRepository = productSpecificationRepository;
         this.eventPublisher = eventPublisher;
+        this.productDiscoveryRepository = productDiscoveryRepository;
     }
 
     @Override
@@ -136,6 +160,10 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public Product updateProduct(Long productId, UpdateProductRequest request) {
+        if (request.getId() != null && !request.getId().equals(productId)) {
+            throw new ValidationException("ID sản phẩm trong body không khớp với đường dẫn");
+        }
+
         // 1. Tìm sản phẩm cần cập nhật trong Database trước
         // Nếu truyền bậy bạ một cái ID không có, chặn đứng và quăng lỗi ngay!
         Product existingProduct = productRepository.findById(productId)
@@ -177,11 +205,20 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public void toggleProductStatus(Long productId, String status) {
+        String normalizedStatus = status == null ? "" : status.trim().toUpperCase(Locale.ROOT);
+        if (!"ACTIVE".equals(normalizedStatus) && !"INACTIVE".equals(normalizedStatus)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_PRODUCT_STATUS",
+                    "Trạng thái sản phẩm chỉ chấp nhận ACTIVE hoặc INACTIVE"
+            );
+        }
+
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Product với ID: " + productId));
 
         // Cập nhật trạng thái
-        product.setStatus(status);
+        product.setStatus(normalizedStatus);
 
         productRepository.save(product);
         publishProductChanged(product.getId(), CatalogProductChangedEvent.ChangeType.STATUS_CHANGED);
@@ -239,7 +276,56 @@ public class ProductServiceImpl implements ProductService {
         Specification<Product> spec = ProductSpecs.filterBy(criteria);
         Page<Product> productPage = productRepository.findAll(spec, pageable);
 
-        return productPage.map(productMapper::toProductSummaryResponse);
+        Page<ProductSummaryResponse> summaryPage = productPage.map(productMapper::toProductSummaryResponse);
+        enrichSummaryStats(summaryPage.getContent());
+        return summaryPage;
+    }
+
+    private void enrichSummaryStats(List<ProductSummaryResponse> summaries) {
+        if (summaries == null || summaries.isEmpty()) {
+            return;
+        }
+        List<Long> productIds = summaries.stream()
+                .map(ProductSummaryResponse::getId)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        if (productIds.isEmpty()) {
+            return;
+        }
+
+        Map<Long, double[]> reviewStats = new HashMap<>();
+        List<Object[]> rows = productRepository.findReviewStatsByProductIds(productIds);
+        if (rows != null) {
+            for (Object[] row : rows) {
+                if (row == null || row.length < 3 || row[0] == null) {
+                    continue;
+                }
+                Long pid = ((Number) row[0]).longValue();
+                double avg = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
+                double count = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+                reviewStats.put(pid, new double[]{avg, count});
+            }
+        }
+
+        Set<Long> bestSellerIds = new HashSet<>();
+        if (productDiscoveryRepository != null) {
+            List<Long> topIds = productDiscoveryRepository.findBestSellerProductIds(30, 10);
+            if (topIds != null) {
+                bestSellerIds.addAll(topIds);
+            }
+        }
+
+        for (ProductSummaryResponse summary : summaries) {
+            double[] stats = reviewStats.get(summary.getId());
+            if (stats != null) {
+                summary.setAverageRating(stats[0]);
+                summary.setReviewCount((long) stats[1]);
+            } else {
+                summary.setAverageRating(0.0);
+                summary.setReviewCount(0L);
+            }
+            summary.setBestSeller(bestSellerIds.contains(summary.getId()));
+        }
     }
 
     private void validateBrandAndCategoryExists(Long brandId, Long categoryId) {

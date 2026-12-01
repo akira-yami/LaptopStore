@@ -52,7 +52,7 @@ export const HomeUser: React.FC = () => {
                     <p>Tìm chiếc laptop hợp với cách bạn học, làm việc và sáng tạo.</p>
                     <div className="row">
                         <Link to="/products" className="btn primary">Khám phá laptop <Icon name="arrow-right" /></Link>
-                        <Link to="/ai-assistant" className="btn hero-secondary"><Icon name="sparkles" /> Tư vấn AI</Link>
+                        <Link to="/ai-assistant" className="btn hero-secondary"><Icon name="sparkles" /> Tư vấn với Ladux</Link>
                     </div>
                 </div>
                 <div className="hero-art">
@@ -130,7 +130,7 @@ export const HomeUser: React.FC = () => {
             <section className="ai-banner" aria-labelledby="ai-banner-title">
                 <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={56} height={56} />
                 <div>
-                    <h2 id="ai-banner-title">Tìm laptop cùng AI</h2>
+                    <h2 id="ai-banner-title">Tìm laptop cùng Ladux</h2>
                     <p>Cho AI biết nhu cầu và ngân sách để nhận gợi ý cấu hình phù hợp.</p>
                 </div>
                 <Link to="/ai-assistant" className="btn primary push">Bắt đầu tư vấn <Icon name="arrow-right" /></Link>

@@ -94,7 +94,7 @@ public class DiscoveryServiceImpl implements DiscoveryService {
 
     private SuggestionProductResponse toSuggestion(Product product) {
         List<ProductVariant> active = activeVariants(product);
-        Comparator<ProductVariant> byPrice = Comparator.comparing(ProductVariant::getPrice)
+        Comparator<ProductVariant> byPrice = Comparator.comparing(ProductVariant::getEffectivePrice)
                 .thenComparing(ProductVariant::getId, Comparator.nullsLast(Long::compareTo));
         Optional<ProductVariant> inStock = active.stream()
                 .filter(v -> v.getQuantity() != null && v.getQuantity() > 0)
@@ -106,7 +106,7 @@ public class DiscoveryServiceImpl implements DiscoveryService {
                 product.getId(),
                 display.map(ProductVariant::getId).orElse(null),
                 product.getName(),
-                display.map(ProductVariant::getPrice).orElse(null),
+                display.map(ProductVariant::getEffectivePrice).orElse(null),
                 mainImageUrl(product),
                 inStock.isPresent()
         );

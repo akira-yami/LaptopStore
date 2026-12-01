@@ -28,6 +28,7 @@ public class VariantSnapshot {
     private Long id;
     private String sku, ram, storage, color, status;
     private BigDecimal price;
+    private BigDecimal discountPrice;
     private Integer quantity;
     // Trạng thái hoạt động/kinh doanh của biến thể (true: Đang bán, false: Ngừng bán)
     private Boolean active;

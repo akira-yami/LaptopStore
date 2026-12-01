@@ -22,6 +22,8 @@ export interface ProductSearchCriteria {
   sortPriceDirection?: string; // "asc" hoặc "desc"
   minPrice?: number;
   maxPrice?: number;
+  inStockOnly?: boolean;
+  discountedOnly?: boolean;
 
   // Các field dùng cho Pageable của Spring Boot
   sort?: string;
@@ -36,13 +38,27 @@ export interface ProductSummaryResponse {
   categoryName: string;
   status: string;
   thumbnailImage: string | null; // null khi sản phẩm chưa có ảnh
+  imageUrls?: string[] | null;
   active: boolean;
   startingPrice: number | null; // BigDecimal bên Java; null khi chưa có biến thể
+  originalPrice?: number | null;
+  discountPercent?: number | null;
   cpu?: string | null;
   gpu?: string | null;
   screenSize?: string | null;
+  screenResolution?: string | null;
+  refreshRate?: string | null;
   battery?: string | null;
-  availableConfiguration?: { ram: string | null; storage: string | null; price: number } | null;
+  averageRating?: number | null;
+  reviewCount?: number | null;
+  bestSeller?: boolean | null;
+  availableConfiguration?: {
+    ram: string | null;
+    storage: string | null;
+    price: number;
+    originalPrice?: number | null;
+    discountPercent?: number | null;
+  } | null;
 }
 
 export interface VariantSnapshot {
@@ -52,6 +68,7 @@ export interface VariantSnapshot {
   storage: string;
   color: string;
   price: number;
+  discountPrice?: number | null;
   quantity: number;
   status: string;
   /**

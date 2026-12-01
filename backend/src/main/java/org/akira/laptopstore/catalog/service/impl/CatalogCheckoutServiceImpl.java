@@ -130,7 +130,7 @@ public class CatalogCheckoutServiceImpl implements CatalogCheckoutService {
                     variant.getProduct().getName(),
                     VariantUtils.formatVariantName(variant.getRam(), variant.getStorage(), variant.getColor()),
                     variant.getSku(),
-                    variant.getPrice(),
+                    variant.getEffectivePrice(),
                     availableQuantity
             ));
         }

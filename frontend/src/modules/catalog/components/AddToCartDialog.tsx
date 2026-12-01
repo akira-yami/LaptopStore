@@ -1,19 +1,21 @@
 import { useCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, formatMoney, Icon, Spinner, useToast } from '@/components/ui';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { catalogApi } from '../api/catalogApi';
 import type { ProductSummaryResponse, VariantSnapshot } from '../types/catalog';
-import { isSellableVariant } from '../utils/variants';
+import { getDiscountPercent, getEffectivePrice, hasValidDiscount, isSellableVariant } from '../utils/variants';
 
 interface Props {
   product: ProductSummaryResponse;
+  mode?: 'add' | 'buy';
   onDismiss: () => void;
 }
 
-export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
+export const AddToCartDialog: React.FC<Props> = ({ product, mode = 'add', onDismiss }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const navigate = useNavigate();
   const { addItem } = useCart();
   const toast = useToast();
   const [variants, setVariants] = useState<VariantSnapshot[] | null>(null);
@@ -33,7 +35,7 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
       .then((detail) => {
         if (cancelled) return;
         const available = detail.status?.toUpperCase() === 'ACTIVE'
-          ? (detail.variants ?? []).filter(isSellableVariant).sort((a, b) => a.price - b.price || a.id - b.id)
+          ? (detail.variants ?? []).filter(isSellableVariant).sort((a, b) => getEffectivePrice(a) - getEffectivePrice(b) || a.id - b.id)
           : [];
         setVariants(available);
         setSelectedId(available[0]?.id);
@@ -55,7 +57,13 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
     setAdding(true);
     setError('');
     try {
-      await addItem(selected.id);
+      const updatedCart = await addItem(selected.id);
+      if (mode === 'buy') {
+        const targetItem = updatedCart?.items?.find((i) => i.variantId === selected.id);
+        onDismiss();
+        navigate(targetItem ? `/checkout?items=${targetItem.cartItemId}` : '/checkout');
+        return;
+      }
       toast(`Đã thêm ${product.name} vào giỏ hàng.`, { action: { label: 'Xem giỏ', to: '/cart' } });
       onDismiss();
     } catch (err) {
@@ -63,6 +71,10 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
       setAdding(false);
     }
   };
+
+  const selectedEffectivePrice = selected ? getEffectivePrice(selected) : null;
+  const selectedDiscounted = selected ? hasValidDiscount(selected.price, selected.discountPrice) : false;
+  const selectedDiscountPct = selected ? getDiscountPercent(selected.price, selected.discountPrice) : null;
 
   return (
     <dialog
@@ -74,7 +86,7 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
     >
       <form onSubmit={submit} className="quick-cart-form">
         <div className="modal-head">
-          <h2 id={titleId}>Chọn cấu hình</h2>
+          <h2 id={titleId}>{mode === 'buy' ? 'Mua ngay — Chọn cấu hình' : 'Chọn cấu hình'}</h2>
           <button type="button" className="icon-btn" aria-label="Đóng hộp thoại" onClick={dismiss} disabled={adding}>
             <Icon name="close" />
           </button>
@@ -82,7 +94,7 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
         <div className="modal-body quick-cart-body">
           <strong>{product.name}</strong>
           {variants === null && <Spinner label="Đang tải cấu hình" />}
-          {selected && (
+          {selected && selectedEffectivePrice != null && (
             <>
               <label className="field">
                 <span>RAM, ổ cứng và màu</span>
@@ -94,7 +106,20 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
                   ))}
                 </select>
               </label>
-              <div className="quick-cart-price"><strong>{formatMoney(selected.price)}</strong><span>Còn {selected.quantity} máy</span></div>
+              <div className="quick-cart-price">
+                <div>
+                  <strong style={{ color: 'var(--orange-dark)' }}>{formatMoney(selectedEffectivePrice)}</strong>
+                  {selectedDiscounted && (
+                    <span className="pc-discount-pill" style={{ marginLeft: 8 }}>-{selectedDiscountPct}%</span>
+                  )}
+                  {selectedDiscounted && (
+                    <div className="small muted" style={{ textDecoration: 'line-through' }}>
+                      {formatMoney(selected.price)}
+                    </div>
+                  )}
+                </div>
+                <span>Còn {selected.quantity} máy</span>
+              </div>
             </>
           )}
           {variants?.length === 0 && !error && <p className="muted">Sản phẩm đang tạm hết cấu hình có thể đặt mua.</p>}
@@ -103,7 +128,8 @@ export const AddToCartDialog: React.FC<Props> = ({ product, onDismiss }) => {
         <div className="modal-actions">
           <Link to={`/products/${product.id}`} className="btn">Xem chi tiết</Link>
           <button type="submit" className="btn primary" disabled={!selected || adding}>
-            <Icon name="cart" /> {adding ? 'Đang thêm…' : 'Thêm vào giỏ'}
+            <Icon name={mode === 'buy' ? 'bolt' : 'cart'} />{' '}
+            {adding ? 'Đang xử lý…' : mode === 'buy' ? 'Mua ngay' : 'Thêm vào giỏ'}
           </button>
         </div>
       </form>

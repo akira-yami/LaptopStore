@@ -46,6 +46,13 @@ const ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
   home: '<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9Z"/>',
   send: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z"/>',
+  flame: '<path d="M12 2.5c.8 3.2 4.5 5 4.5 9.2a4.5 4.5 0 1 1-9 0c0-1.6.7-3.1 1.7-4.3.2 1.4 1.1 2.1 1.9 2.1.6-2 .1-4.8.9-7Z"/>',
+  bolt: '<path d="M13 2 4.5 13.5H12L11 22l8.5-11.5H12L13 2Z"/>',
+  gpu: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="9" cy="12" r="2.6"/><circle cx="15.5" cy="12" r="2.6"/><path d="M7 17.5V20M17 17.5V20"/>',
+  monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  battery: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3M12 9.5 9.8 12h2.4L10 14.5"/>',
+  heart: '<path d="M12 20.5s-7.5-4.7-9-9.2C1.9 7.8 4.4 4.5 7.8 4.5c1.9 0 3.3 1 4.2 2.3.9-1.3 2.3-2.3 4.2-2.3 3.4 0 5.9 3.3 4.8 6.8-1.5 4.5-9 9.2-9 9.2Z"/>',
+  compare: '<path d="M16 4h4v4M4 16v4h4M20 4l-6 6M4 20l6-6M16 20h4v-4M4 8V4h4M20 20l-6-6M4 4l6 6"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

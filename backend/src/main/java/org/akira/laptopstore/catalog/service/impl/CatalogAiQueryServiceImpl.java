@@ -1,6 +1,7 @@
 package org.akira.laptopstore.catalog.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.akira.laptopstore.catalog.dto.response.CatalogOverview;
 import org.akira.laptopstore.catalog.dto.response.CatalogProductAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 import org.akira.laptopstore.catalog.entity.Product;
@@ -30,6 +31,11 @@ public class CatalogAiQueryServiceImpl implements CatalogAiQueryService {
 
     private final ProductRepository productRepository;
     private final ProductVariantRepository productVariantRepository;
+
+    @Override
+    public CatalogOverview getCatalogOverview() {
+        return productRepository.readCatalogOverview();
+    }
 
     @Override
     public Optional<CatalogProductAiSnapshot> getProductForAi(Long productId) {
@@ -168,7 +174,7 @@ public class CatalogAiQueryServiceImpl implements CatalogAiQueryService {
                 variant.getRam(),
                 variant.getStorage(),
                 variant.getColor(),
-                variant.getPrice(),
+                variant.getEffectivePrice(),
                 variant.getQuantity() == null ? 0 : variant.getQuantity(),
                 variantActive,
                 productActive,
@@ -178,7 +184,9 @@ public class CatalogAiQueryServiceImpl implements CatalogAiQueryService {
                 spec != null ? spec.getBattery() : null,
                 spec != null ? spec.getWeight() : null,
                 spec != null ? spec.getOs() : null,
-                resolvedImage
+                resolvedImage,
+                variant.getPrice(),
+                variant.hasValidDiscount() ? variant.getDiscountPrice() : null
         );
     }
 

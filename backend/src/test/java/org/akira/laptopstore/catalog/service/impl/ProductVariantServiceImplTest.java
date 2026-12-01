@@ -254,4 +254,113 @@ class ProductVariantServiceImplTest {
                 new CatalogProductChangedEvent(1L, CatalogProductChangedEvent.ChangeType.STATUS_CHANGED)
         ), captor.getAllValues());
     }
+
+    @Test
+    @DisplayName("Tạo và cập nhật biến thể với discountPrice hợp lệ sẽ lưu đúng giá khuyến mãi và cho phép xóa về null")
+    void createAndUpdateVariant_withValidDiscountPrice_persistsAndClears() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productVariantRepository.existsBySkuNative("HP-ENVY16-16-512")).thenReturn(false);
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productMapper.toVariantSnapshot(any(ProductVariant.class))).thenAnswer(inv -> {
+            ProductVariant v = inv.getArgument(0);
+            return VariantSnapshot.builder()
+                    .id(v.getId())
+                    .sku(v.getSku())
+                    .price(v.getPrice())
+                    .discountPrice(v.getDiscountPrice())
+                    .status(v.getStatus())
+                    .active(v.isActive())
+                    .build();
+        });
+
+        CreateVariantRequest createReq = CreateVariantRequest.builder()
+                .productId(1L)
+                .sku("HP-ENVY16-16-512")
+                .variantName("16GB - 512GB SSD")
+                .price(BigDecimal.valueOf(37_990_000))
+                .discountPrice(BigDecimal.valueOf(34_191_000))
+                .ram("16GB")
+                .storage("512GB SSD")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build();
+
+        VariantSnapshot created = productVariantService.createVariant(1L, createReq);
+        assertEquals(BigDecimal.valueOf(34_191_000), created.getDiscountPrice());
+
+        ProductVariant existing = ProductVariant.builder()
+                .id(20L)
+                .product(sampleProduct)
+                .sku("HP-ENVY16-16-512")
+                .price(BigDecimal.valueOf(37_990_000))
+                .discountPrice(BigDecimal.valueOf(34_191_000))
+                .status("ACTIVE")
+                .active(true)
+                .build();
+        when(productVariantRepository.findByIdNative(20L)).thenReturn(Optional.of(existing));
+
+        UpdateVariantRequest clearDiscountReq = UpdateVariantRequest.builder()
+                .sku("HP-ENVY16-16-512")
+                .variantName("16GB - 512GB SSD")
+                .price(BigDecimal.valueOf(37_990_000))
+                .discountPrice(null)
+                .ram("16GB")
+                .storage("512GB SSD")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build();
+
+        VariantSnapshot updated = productVariantService.updateVariant(1L, 20L, clearDiscountReq);
+        assertNull(updated.getDiscountPrice());
+    }
+
+    @Test
+    @DisplayName("discountPrice >= price hoặc <= 0 khi tạo/sửa biến thể -> ném BusinessException 400 INVALID_DISCOUNT_PRICE")
+    void createOrUpdateVariant_invalidDiscountPrice_throws400() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productVariantRepository.existsBySkuNative("HP-ENVY16-BAD")).thenReturn(false);
+
+        CreateVariantRequest equalPriceReq = CreateVariantRequest.builder()
+                .productId(1L)
+                .sku("HP-ENVY16-BAD")
+                .variantName("16GB - 512GB")
+                .price(BigDecimal.valueOf(30_000_000))
+                .discountPrice(BigDecimal.valueOf(30_000_000))
+                .ram("16GB")
+                .storage("512GB")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build();
+
+        BusinessException createEx = assertThrows(BusinessException.class,
+                () -> productVariantService.createVariant(1L, equalPriceReq));
+        assertEquals(HttpStatus.BAD_REQUEST, createEx.getStatus());
+        assertEquals("INVALID_DISCOUNT_PRICE", createEx.getCode());
+
+        ProductVariant existing = ProductVariant.builder()
+                .id(21L)
+                .product(sampleProduct)
+                .sku("HP-ENVY16-BAD")
+                .price(BigDecimal.valueOf(30_000_000))
+                .status("ACTIVE")
+                .active(true)
+                .build();
+        when(productVariantRepository.findByIdNative(21L)).thenReturn(Optional.of(existing));
+
+        UpdateVariantRequest higherPriceReq = UpdateVariantRequest.builder()
+                .sku("HP-ENVY16-BAD")
+                .variantName("16GB - 512GB")
+                .price(BigDecimal.valueOf(30_000_000))
+                .discountPrice(BigDecimal.valueOf(32_000_000))
+                .ram("16GB")
+                .storage("512GB")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build();
+
+        BusinessException updateEx = assertThrows(BusinessException.class,
+                () -> productVariantService.updateVariant(1L, 21L, higherPriceReq));
+        assertEquals(HttpStatus.BAD_REQUEST, updateEx.getStatus());
+        assertEquals("INVALID_DISCOUNT_PRICE", updateEx.getCode());
+    }
 }

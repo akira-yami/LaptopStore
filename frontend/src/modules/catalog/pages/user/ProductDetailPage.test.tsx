@@ -155,4 +155,45 @@ describe('ProductDetailPage', () => {
       expect(mockAddItem).toHaveBeenCalledWith(1, 2);
     });
   });
+
+  it('hiển thị avatar, tên người đánh giá và cụm số sao nổi bật ở chi tiết sản phẩm', async () => {
+    const { reviewApi } = await import('@/modules/review/api/reviewApi');
+    vi.mocked(catalogApi.getProductById).mockResolvedValue(sampleProduct());
+    vi.mocked(reviewApi.getProductReviewSummary).mockResolvedValue({
+      productId: 5,
+      averageRating: 5,
+      totalReviews: 1,
+      ratingCounts: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 },
+    });
+    vi.mocked(reviewApi.getProductReviews).mockResolvedValue({
+      content: [
+        {
+          id: 9,
+          orderItemId: 55,
+          productId: 5,
+          variantId: 1,
+          productName: 'ThinkPad X1 Carbon Gen 12',
+          variantName: '16GB - 512GB SSD - Bạc',
+          reviewerName: 'Phan Anh Khang',
+          reviewerAvatarUrl: '/api/v1/users/42/avatar?v=1',
+          rating: 5,
+          comment: 'RẤT LÀ OKI LUN NHA',
+          visible: true,
+          createdAt: '2026-12-01T10:00:00Z',
+          updatedAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 4,
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Phan Anh Khang')).toBeInTheDocument();
+    const avatarImg = screen.getByRole('img', { name: 'Phan Anh Khang' });
+    expect(avatarImg.getAttribute('src')).toContain('/api/v1/users/42/avatar?v=1');
+    expect(screen.getAllByLabelText('5 trên 5 sao').length).toBeGreaterThanOrEqual(2);
+  });
 });

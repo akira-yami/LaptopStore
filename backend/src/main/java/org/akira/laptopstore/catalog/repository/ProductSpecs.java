@@ -1,10 +1,11 @@
 package org.akira.laptopstore.catalog.repository;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Subquery;
 import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
 import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.entity.ProductVariant;
@@ -13,16 +14,23 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 public class ProductSpecs {
     public static Specification<Product> filterBy(ProductSearchCriteria criteria) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            boolean activeOnly = "ACTIVE".equalsIgnoreCase(criteria.getStatus());
+            if (StringUtils.hasText(criteria.getStatus())) {
+                predicates.add(cb.equal(root.get("status"), criteria.getStatus().toUpperCase(Locale.ROOT)));
+            }
 
             // 1. Lọc theo Keyword (Dùng EXISTS Subquery cho SKU để tránh duplicate)
             if (StringUtils.hasText(criteria.getKeyword())) {
-                String pattern = "%" + criteria.getKeyword().toLowerCase() + "%";
+                String pattern = "%" + criteria.getKeyword().trim().toLowerCase(Locale.ROOT) + "%";
                 Predicate nameMatch = cb.like(cb.lower(root.get("name")), pattern);
 
                 Subquery<Integer> skuSubquery = query.subquery(Integer.class);
@@ -37,70 +45,136 @@ public class ProductSpecs {
                 predicates.add(cb.or(nameMatch, skuMatch));
             }
 
-            // 2. Lọc theo Brand & Category (ManyToOne -> INNER JOIN an toàn, không sinh duplicate)
-            if (StringUtils.hasText(criteria.getBrandName())) {
-                predicates.add(cb.equal(root.join("brand", JoinType.INNER).get("name"), criteria.getBrandName()));
-            }
-            if (StringUtils.hasText(criteria.getCategoryName())) {
-                predicates.add(cb.equal(root.join("category", JoinType.INNER).get("name"), criteria.getCategoryName()));
+            // 2. Lọc theo Brand & Category (hỗ trợ chọn nhiều giá trị cùng lúc)
+            List<String> brands = mergeValues(criteria.getBrandName(), criteria.getBrandNames());
+            if (!brands.isEmpty()) {
+                Expression<String> brandLower = cb.lower(root.join("brand", JoinType.INNER).get("name"));
+                predicates.add(inIgnoreCase(cb, brandLower, brands));
             }
 
-            // 3. Lọc theo Variant: Giá, RAM, Storage (Dùng chung 1 EXISTS Subquery để tránh duplicate)
-            if (criteria.getMinPrice() != null || criteria.getMaxPrice() != null || 
-                StringUtils.hasText(criteria.getRam()) || StringUtils.hasText(criteria.getStorage())) {
-                
+            List<String> categories = mergeValues(criteria.getCategoryName(), criteria.getCategoryNames());
+            if (!categories.isEmpty()) {
+                Expression<String> categoryLower = cb.lower(root.join("category", JoinType.INNER).get("name"));
+                predicates.add(inIgnoreCase(cb, categoryLower, categories));
+            }
+
+            // 3. Lọc theo Variant: Giá, RAM, Storage, Tồn kho, Đang giảm giá
+            List<String> rams = mergeValues(criteria.getRam(), criteria.getRams());
+            List<String> storages = mergeValues(criteria.getStorage(), criteria.getStorages());
+            boolean hasVariantFilters = criteria.getMinPrice() != null
+                    || criteria.getMaxPrice() != null
+                    || !rams.isEmpty()
+                    || !storages.isEmpty()
+                    || criteria.isInStockOnly()
+                    || criteria.isDiscountedOnly();
+
+            if (hasVariantFilters) {
                 Subquery<Integer> variantSubquery = query.subquery(Integer.class);
                 Root<ProductVariant> variantRoot = variantSubquery.from(ProductVariant.class);
                 variantSubquery.select(cb.literal(1));
 
                 List<Predicate> variantPredicates = new ArrayList<>();
                 variantPredicates.add(cb.equal(variantRoot.get("product"), root));
+                if (activeOnly && !criteria.isInStockOnly()) {
+                    variantPredicates.add(cb.equal(variantRoot.get("status"), "ACTIVE"));
+                }
 
-                // Điều kiện Giá
+                // Điều kiện Giá (ưu tiên giá khuyến mãi nếu có)
+                Expression<BigDecimal> effectivePrice = cb.coalesce(variantRoot.get("discountPrice"), variantRoot.get("price"));
                 if (criteria.getMinPrice() != null) {
-                    variantPredicates.add(cb.greaterThanOrEqualTo(variantRoot.get("price"), criteria.getMinPrice()));
+                    variantPredicates.add(cb.greaterThanOrEqualTo(effectivePrice, criteria.getMinPrice()));
                 }
                 if (criteria.getMaxPrice() != null) {
-                    variantPredicates.add(cb.lessThanOrEqualTo(variantRoot.get("price"), criteria.getMaxPrice()));
+                    variantPredicates.add(cb.lessThanOrEqualTo(effectivePrice, criteria.getMaxPrice()));
                 }
 
-                // Điều kiện RAM
-                if (StringUtils.hasText(criteria.getRam())) {
-                    String searchRam = "%" + criteria.getRam().toLowerCase().replace(" ", "").replace("-", "") + "%";
-                    Expression<String> ramDb = cb.function("REPLACE", String.class, cb.lower(variantRoot.get("ram")), cb.literal(" "), cb.literal(""));
-                    ramDb = cb.function("REPLACE", String.class, ramDb, cb.literal("-"), cb.literal(""));
-                    variantPredicates.add(cb.like(ramDb, searchRam));
+                // Điều kiện RAM (OR giữa các mức RAM được chọn)
+                if (!rams.isEmpty()) {
+                    Expression<String> ramDb = normalizeSpecText(cb, variantRoot.get("ram"));
+                    List<Predicate> ramPredicates = rams.stream()
+                            .map(r -> cb.like(ramDb, "%" + normalizeToken(r) + "%"))
+                            .toList();
+                    variantPredicates.add(cb.or(ramPredicates.toArray(new Predicate[0])));
                 }
 
-                // Điều kiện Storage
-                if (StringUtils.hasText(criteria.getStorage())) {
-                    String searchStorage = "%" + criteria.getStorage().toLowerCase().replace(" ", "").replace("-", "") + "%";
-                    Expression<String> storageDb = cb.function("REPLACE", String.class, cb.lower(variantRoot.get("storage")), cb.literal(" "), cb.literal(""));
-                    storageDb = cb.function("REPLACE", String.class, storageDb, cb.literal("-"), cb.literal(""));
-                    variantPredicates.add(cb.like(storageDb, searchStorage));
+                // Điều kiện Storage (OR giữa các mức SSD được chọn)
+                if (!storages.isEmpty()) {
+                    Expression<String> storageDb = normalizeSpecText(cb, variantRoot.get("storage"));
+                    List<Predicate> storagePredicates = storages.stream()
+                            .map(s -> cb.like(storageDb, "%" + normalizeToken(s) + "%"))
+                            .toList();
+                    variantPredicates.add(cb.or(storagePredicates.toArray(new Predicate[0])));
+                }
+
+                if (criteria.isInStockOnly()) {
+                    variantPredicates.add(cb.equal(variantRoot.get("active"), true));
+                    variantPredicates.add(cb.equal(variantRoot.get("status"), "ACTIVE"));
+                    variantPredicates.add(cb.greaterThan(variantRoot.get("quantity"), 0));
+                    variantPredicates.add(cb.gt(effectivePrice, BigDecimal.ZERO));
+                }
+
+                if (criteria.isDiscountedOnly()) {
+                    variantPredicates.add(cb.isNotNull(variantRoot.get("discountPrice")));
+                    variantPredicates.add(cb.greaterThan(variantRoot.get("discountPrice"), BigDecimal.ZERO));
+                    variantPredicates.add(cb.lessThan(variantRoot.get("discountPrice"), variantRoot.get("price")));
                 }
 
                 variantSubquery.where(variantPredicates.toArray(new Predicate[0]));
                 predicates.add(cb.exists(variantSubquery));
             }
 
-
-            // 5. SORT THEO PRICE BẰNG SUBQUERY (Bây giờ không còn DISTINCT nên Postgres sẽ cho phép)
-            if (StringUtils.hasText(criteria.getSortPriceDirection())) {
+            // 5. SORT THEO PRICE BẰNG SUBQUERY (ưu tiên giá khuyến mãi nếu có)
+            if (StringUtils.hasText(criteria.getSortPriceDirection()) && !Long.class.equals(query.getResultType())) {
                 Subquery<BigDecimal> minPriceSubquery = query.subquery(BigDecimal.class);
                 Root<ProductVariant> sortVariant = minPriceSubquery.from(ProductVariant.class);
-                minPriceSubquery.select(cb.min(sortVariant.get("price")));
+                Expression<BigDecimal> sortEffectivePrice = cb.coalesce(sortVariant.get("discountPrice"), sortVariant.get("price"));
+                minPriceSubquery.select(cb.min(sortEffectivePrice));
                 minPriceSubquery.where(cb.equal(sortVariant.get("product"), root));
 
                 if ("asc".equalsIgnoreCase(criteria.getSortPriceDirection())) {
-                    query.orderBy(cb.asc(minPriceSubquery));
+                    query.orderBy(cb.asc(minPriceSubquery), cb.asc(root.get("id")));
                 } else if ("desc".equalsIgnoreCase(criteria.getSortPriceDirection())) {
-                    query.orderBy(cb.desc(minPriceSubquery));
+                    query.orderBy(cb.desc(minPriceSubquery), cb.asc(root.get("id")));
                 }
             }
 
-            // ĐÃ XÓA: query.distinct(true); 
             return cb.and(predicates.toArray(new Predicate[0]));
         };
+    }
+
+    private static List<String> mergeValues(String csv, List<String> list) {
+        Set<String> values = new LinkedHashSet<>();
+        if (StringUtils.hasText(csv)) {
+            for (String part : csv.split(",")) {
+                if (StringUtils.hasText(part)) {
+                    values.add(part.trim());
+                }
+            }
+        }
+        if (list != null) {
+            for (String item : list) {
+                if (StringUtils.hasText(item)) {
+                    values.add(item.trim());
+                }
+            }
+        }
+        return List.copyOf(values);
+    }
+
+    private static Predicate inIgnoreCase(CriteriaBuilder cb, Expression<String> expr, List<String> values) {
+        CriteriaBuilder.In<String> in = cb.in(expr);
+        for (String val : values) {
+            in.value(val.toLowerCase(Locale.ROOT));
+        }
+        return in;
+    }
+
+    private static Expression<String> normalizeSpecText(CriteriaBuilder cb, Expression<String> field) {
+        Expression<String> noSpaces = cb.function("REPLACE", String.class, cb.lower(field), cb.literal(" "), cb.literal(""));
+        return cb.function("REPLACE", String.class, noSpaces, cb.literal("-"), cb.literal(""));
+    }
+
+    private static String normalizeToken(String raw) {
+        return raw.toLowerCase(Locale.ROOT).replace(" ", "").replace("-", "");
     }
 }

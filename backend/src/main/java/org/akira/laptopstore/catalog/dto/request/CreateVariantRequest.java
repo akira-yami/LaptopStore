@@ -31,6 +31,9 @@ public class CreateVariantRequest {
         @Min(value = 1, message = "Giá phiên bản phải lớn hơn 0")
         private BigDecimal price;
 
+        @Min(value = 1, message = "Giá khuyến mãi phải lớn hơn 0")
+        private BigDecimal discountPrice;
+
         @NotBlank(message = "Trạng thái biến thể không được để trống")
         private String status;
 

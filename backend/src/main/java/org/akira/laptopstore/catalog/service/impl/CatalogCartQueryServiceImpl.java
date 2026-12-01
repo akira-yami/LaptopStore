@@ -94,7 +94,7 @@ public class CatalogCartQueryServiceImpl implements CatalogCartQueryService {
                 VariantUtils.formatFullProductName(productName, variant.getRam(), variant.getStorage(), variant.getColor()),
                 variant.getSku(),
                 thumbnailImage,
-                variant.getPrice(),
+                variant.getEffectivePrice(),
                 variant.getQuantity(),
                 sellable
         );

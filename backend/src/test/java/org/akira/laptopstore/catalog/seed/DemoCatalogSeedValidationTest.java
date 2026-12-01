@@ -25,9 +25,9 @@ class DemoCatalogSeedValidationTest {
             "\\('([^']+)',\\s*'([^']+)',\\s*'([^']+)',\\s*'([^']*)',\\s*'([^']+)'");
 
     private static final Pattern VARIANT_ROW = Pattern.compile(
-            "\\('([^']+)',\\s*'([A-Z0-9-]+)',\\s*'([^']+)',\\s*'([^']+)',\\s*'([^']+)',\\s*(\\d+),\\s*(\\d+)\\)");
+            "\\('([^']+)',\\s*'([A-Z0-9-]+)',\\s*'([^']+)',\\s*'([^']+)',\\s*'([^']+)',\\s*(\\d+),\\s*(NULL|\\d+),\\s*(\\d+)\\)");
 
-    record SeedVariant(String productName, String sku, String ram, String storage, String color, long price, int quantity) {
+    record SeedVariant(String productName, String sku, String ram, String storage, String color, long price, Long discountPrice, int quantity) {
         int ramGb() {
             Matcher m = Pattern.compile("(\\d+)").matcher(ram);
             if (!m.find()) throw new IllegalArgumentException("Invalid RAM: " + ram);
@@ -66,6 +66,8 @@ class DemoCatalogSeedValidationTest {
         List<SeedVariant> variants = new ArrayList<>();
         Matcher m = VARIANT_ROW.matcher(block);
         while (m.find()) {
+            String rawDiscount = m.group(7);
+            Long discountPrice = "NULL".equalsIgnoreCase(rawDiscount) ? null : Long.parseLong(rawDiscount);
             variants.add(new SeedVariant(
                     m.group(1),
                     m.group(2),
@@ -73,7 +75,8 @@ class DemoCatalogSeedValidationTest {
                     m.group(4),
                     m.group(5),
                     Long.parseLong(m.group(6)),
-                    Integer.parseInt(m.group(7))
+                    discountPrice,
+                    Integer.parseInt(m.group(8))
             ));
         }
         return variants;
@@ -96,6 +99,12 @@ class DemoCatalogSeedValidationTest {
             assertThat(seenSkus.add(v.sku())).as("Duplicate SKU: " + v.sku()).isTrue();
             assertThat(v.price()).isBetween(8_000_000L, 80_000_000L);
             assertThat(v.price() % 10_000L).as("Price should end cleanly in 10k VND: " + v.sku()).isZero();
+            if (v.discountPrice() != null) {
+                assertThat(v.discountPrice())
+                        .as("Discount price must be > 0 and < price for SKU: " + v.sku())
+                        .isPositive()
+                        .isLessThan(v.price());
+            }
             assertThat(v.quantity()).isPositive();
             byProduct.computeIfAbsent(v.productName(), k -> new ArrayList<>()).add(v);
         }

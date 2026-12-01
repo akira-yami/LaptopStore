@@ -171,4 +171,107 @@ describe('AdminProductPage', () => {
       );
     });
   });
+
+  it('chỉ gửi id, name, description, brandId, categoryId khi cập nhật thông tin sản phẩm (không gửi price/minPrice/isActive)', async () => {
+    vi.mocked(catalogApi.getBrands).mockResolvedValue([
+      { id: 1, name: 'Apple', active: true },
+    ]);
+    vi.mocked(catalogApi.getCategories).mockResolvedValue([
+      { id: 1, name: 'Ultrabook', active: true },
+    ]);
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/admin/products') {
+        return Promise.resolve({ data: [{ ...mockProduct, description: 'Mô tả cũ' }] });
+      }
+      return Promise.reject(new Error('not found'));
+    });
+    vi.mocked(apiClient.put).mockResolvedValue({ data: mockProduct });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <AdminProductPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    await screen.findByText('MacBook Air M2');
+    fireEvent.click(screen.getByRole('button', { name: /Sửa/i }));
+
+    const nameInput = screen.getByLabelText(/Tên sản phẩm/i);
+    fireEvent.change(nameInput, { target: { value: 'MacBook Air M2 2026' } });
+
+    const descInput = screen.getByLabelText(/Mô tả/i);
+    fireEvent.change(descInput, { target: { value: 'Mô tả mới' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu sản phẩm/i }));
+
+    await waitFor(() => {
+      expect(apiClient.put).toHaveBeenCalledWith('/admin/products/101', {
+        id: 101,
+        name: 'MacBook Air M2 2026',
+        description: 'Mô tả mới',
+        brandId: 1,
+        categoryId: 1,
+      });
+    });
+
+    const putPayload = vi.mocked(apiClient.put).mock.calls[0][1] as Record<string, unknown>;
+    expect(putPayload).not.toHaveProperty('price');
+    expect(putPayload).not.toHaveProperty('minPrice');
+    expect(putPayload).not.toHaveProperty('isActive');
+  });
+
+  it('cho phép Admin/Staff chỉnh sửa giá khuyến mãi (discountPrice) của biến thể và chặn nếu >= giá gốc', async () => {
+    vi.mocked(catalogApi.getBrands).mockResolvedValue([]);
+    vi.mocked(catalogApi.getCategories).mockResolvedValue([]);
+
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === '/admin/products') {
+        return Promise.resolve({ data: [mockProduct] });
+      }
+      if (url === '/admin/products/101/variants') {
+        return Promise.resolve({ data: mockProduct.variants });
+      }
+      return Promise.reject(new Error('not found'));
+    });
+
+    vi.mocked(apiClient.put).mockResolvedValue({
+      data: { ...mockProduct.variants[0], discountPrice: 24300000 },
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <AdminProductPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    await screen.findByText('MacBook Air M2');
+    fireEvent.click(screen.getByRole('button', { name: /1 biến thể/i }));
+
+    await screen.findByText('MBA-M2-8-256');
+    const editButtons = screen.getAllByRole('button', { name: /Sửa/i });
+    fireEvent.click(editButtons[editButtons.length - 1]);
+
+    const discountInput = screen.getByLabelText(/Giá khuyến mãi/i);
+    fireEvent.change(discountInput, { target: { value: '28000000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu biến thể/i }));
+
+    expect(apiClient.put).not.toHaveBeenCalled();
+
+    fireEvent.change(discountInput, { target: { value: '24300000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu biến thể/i }));
+
+    await waitFor(() => {
+      expect(apiClient.put).toHaveBeenCalledWith(
+        '/admin/products/101/variants/1',
+        expect.objectContaining({
+          price: 27000000,
+          discountPrice: 24300000,
+        })
+      );
+    });
+  });
 });

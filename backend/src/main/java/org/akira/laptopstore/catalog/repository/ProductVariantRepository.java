@@ -96,10 +96,10 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
               AND v.status = 'ACTIVE'
               AND v.quantity > 0
               AND v.price > 0
-              AND v.price <= :budgetMax
+                AND COALESCE(v.discountPrice, v.price) <= :budgetMax
               AND p.active = true
               AND p.status = 'ACTIVE'
-            ORDER BY v.price ASC, v.id ASC
+              ORDER BY COALESCE(v.discountPrice, v.price) ASC, v.id ASC
             """)
     List<ProductVariant> findEligibleSmartFitCandidates(@Param("budgetMax") BigDecimal budgetMax, Pageable pageable);
 

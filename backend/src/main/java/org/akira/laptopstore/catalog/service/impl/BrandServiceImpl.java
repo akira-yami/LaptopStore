@@ -7,12 +7,14 @@ import org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest;
 import org.akira.laptopstore.catalog.dto.response.BrandResponse;
 import org.akira.laptopstore.catalog.entity.Brand;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
+import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.service.BrandService;
 import org.akira.laptopstore.catalog.mapper.BrandMapper;
 
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,7 @@ public class BrandServiceImpl implements BrandService {
 
     private final BrandRepository brandRepository;
     private final BrandMapper brandMapper;
+    private final ProductRepository productRepository;
 
     @Override
     public List<BrandResponse> findAllBrands() {
@@ -102,6 +105,9 @@ public class BrandServiceImpl implements BrandService {
     @Override
     @Transactional
     public void updateBrandStatus(Long id, boolean active) {
+        if (!active) {
+            ensureNoActiveProducts(id);
+        }
         int updated = brandRepository.updateActiveStatus(id, active);
         if (updated == 0) {
             throw new ResourceNotFoundException("Không tìm thấy thương hiệu với ID: " + id);
@@ -115,8 +121,20 @@ public class BrandServiceImpl implements BrandService {
         Brand existingBrand = brandRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thương hiệu với ID: " + id));
 
+        ensureNoActiveProducts(id);
+
         // 2. Xóa!
         // Nhờ phép thuật của @SQLDelete trong Entity, lệnh này sẽ tự động chuyển thành UPDATE active = false!
         brandRepository.delete(existingBrand);
+    }
+
+    private void ensureNoActiveProducts(Long brandId) {
+        if (productRepository.existsActiveByBrandId(brandId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "BRAND_HAS_ACTIVE_PRODUCTS",
+                    "Không thể ẩn hoặc xóa thương hiệu khi vẫn còn sản phẩm đang hoạt động"
+            );
+        }
     }
 }

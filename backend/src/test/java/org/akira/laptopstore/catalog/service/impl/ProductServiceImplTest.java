@@ -13,6 +13,7 @@ import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.*;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
+import org.akira.laptopstore.exception.ValidationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -243,8 +244,6 @@ class ProductServiceImplTest {
                 .id(55L)
                 .name("MacBook Pro 16 M3")
                 .description("Updated")
-                .price(java.math.BigDecimal.valueOf(60_000_000))
-                .isActive(true)
                 .categoryId(2L)
                 .brandId(3L)
                 .build());
@@ -257,5 +256,83 @@ class ProductServiceImplTest {
                 new CatalogProductChangedEvent(55L, CatalogProductChangedEvent.ChangeType.UPSERT),
                 new CatalogProductChangedEvent(55L, CatalogProductChangedEvent.ChangeType.STATUS_CHANGED)
         ), captor.getAllValues());
+    }
+
+    @Test
+    @DisplayName("toggleProductStatus: Chuẩn hóa khoảng trắng và chữ thường sang ACTIVE / INACTIVE")
+    void toggleProductStatus_validWithWhitespaceAndLowercase_normalizesToUppercase() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        productService.toggleProductStatus(1L, "  active  ");
+        assertEquals("ACTIVE", sampleProduct.getStatus());
+
+        productService.toggleProductStatus(1L, " inactive ");
+        assertEquals("INACTIVE", sampleProduct.getStatus());
+
+        verify(productRepository, times(2)).save(sampleProduct);
+    }
+
+    @Test
+    @DisplayName("toggleProductStatus: Trạng thái khác ACTIVE/INACTIVE (DELETED, null, rỗng) -> ném BusinessException 400 INVALID_PRODUCT_STATUS")
+    void toggleProductStatus_invalidStatus_throwsBadRequest() {
+        BusinessException ex1 = assertThrows(BusinessException.class,
+                () -> productService.toggleProductStatus(1L, "DELETED"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex1.getStatus());
+        assertEquals("INVALID_PRODUCT_STATUS", ex1.getCode());
+
+        BusinessException ex2 = assertThrows(BusinessException.class,
+                () -> productService.toggleProductStatus(1L, "   "));
+        assertEquals(HttpStatus.BAD_REQUEST, ex2.getStatus());
+        assertEquals("INVALID_PRODUCT_STATUS", ex2.getCode());
+
+        BusinessException ex3 = assertThrows(BusinessException.class,
+                () -> productService.toggleProductStatus(1L, null));
+        assertEquals(HttpStatus.BAD_REQUEST, ex3.getStatus());
+        assertEquals("INVALID_PRODUCT_STATUS", ex3.getCode());
+
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateProduct: ID trong body khác với path variable -> ném ValidationException")
+    void updateProduct_mismatchedBodyId_throwsValidationException() {
+        UpdateProductRequest request = UpdateProductRequest.builder()
+                .id(99L)
+                .name("Updated Name")
+                .description("Desc")
+                .categoryId(2L)
+                .brandId(3L)
+                .build();
+
+        ValidationException ex = assertThrows(ValidationException.class,
+                () -> productService.updateProduct(55L, request));
+        assertEquals("ID sản phẩm trong body không khớp với đường dẫn", ex.getMessage());
+        verify(productRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("updateProduct: ID trong body là null -> vẫn cập nhật thành công theo pathId")
+    void updateProduct_nullBodyId_succeeds() {
+        Category category = Category.builder().id(2L).name("Ultrabook").build();
+        Brand brand = Brand.builder().id(3L).name("Apple").build();
+        when(productRepository.findById(55L)).thenReturn(Optional.of(sampleProduct));
+        when(brandRepository.existsById(3L)).thenReturn(true);
+        when(categoryRepository.existsById(2L)).thenReturn(true);
+        when(categoryRepository.findById(2L)).thenReturn(Optional.of(category));
+        when(brandRepository.findById(3L)).thenReturn(Optional.of(brand));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateProductRequest request = UpdateProductRequest.builder()
+                .id(null)
+                .name("MacBook Air M3")
+                .description("Clean DTO")
+                .categoryId(2L)
+                .brandId(3L)
+                .build();
+
+        Product updated = productService.updateProduct(55L, request);
+        assertEquals("MacBook Air M3", updated.getName());
+        verify(productRepository).save(sampleProduct);
     }
 }

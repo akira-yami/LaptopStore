@@ -3,12 +3,13 @@ import { useCart } from '@/app/providers/CartProvider';
 import { apiErrorMessage, Badge, EmptyState, formatMoney, Icon, ProductImage, Spinner, useToast } from '@/components/ui';
 import { env } from '@/config/env';
 import { reviewApi } from '@/modules/review/api/reviewApi';
+import { Avatar, StarRating } from '@/modules/review/components/ReviewUI';
 import { Review, ReviewSummary } from '@/modules/review/types';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
 import { ProductResponse, VariantSnapshot } from '../../types/catalog';
-import { isSellableVariant } from '../../utils/variants';
+import { getDiscountPercent, getEffectivePrice, hasValidDiscount, isSellableVariant } from '../../utils/variants';
 
 const ProductDetailPage: React.FC = () => {
     const { productId } = useParams<{ productId: string }>();
@@ -165,12 +166,17 @@ const ProductDetailPage: React.FC = () => {
 
                 <div className="detail-info">
                     <h1>{product.name}</h1>
-                    <span className="rating">
-                        {summary && summary.totalReviews > 0 && (
-                            <span className="star" aria-hidden="true">{'★'.repeat(Math.round(summary.averageRating))} </span>
+                    <div className="rating rating-prominent">
+                        {summary && summary.totalReviews > 0 ? (
+                            <>
+                                <StarRating rating={summary.averageRating} size="sm" />
+                                <strong className="rating-score">{summary.averageRating.toFixed(1)}</strong>
+                                <span className="muted">· {summary.totalReviews} đánh giá</span>
+                            </>
+                        ) : (
+                            <span>{ratingText}</span>
                         )}
-                        {ratingText}
-                    </span>
+                    </div>
                     {(display || spec?.battery) && (
                         <p className="detail-quick-spec">{[display, spec?.battery && `Pin ${spec.battery}`].filter(Boolean).join(' / ')}</p>
                     )}
@@ -193,7 +199,25 @@ const ProductDetailPage: React.FC = () => {
                                 ))}
                             </div>
                             {selectedVariant && <span className="small muted">SKU {selectedVariant.sku} · Màu {selectedVariant.color}</span>}
-                            <div className="detail-price">{selectedVariant ? formatMoney(selectedVariant.price) : '—'}</div>
+                            <div className="detail-price">
+                                {selectedVariant ? (
+                                    hasValidDiscount(selectedVariant.price, selectedVariant.discountPrice) ? (
+                                        <span className="row" style={{ alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                            <span>{formatMoney(getEffectivePrice(selectedVariant))}</span>
+                                            <span className="pc-discount-pill">
+                                                -{getDiscountPercent(selectedVariant.price, selectedVariant.discountPrice)}%
+                                            </span>
+                                            <span className="pc-original-price" style={{ fontSize: 16, marginTop: 0 }}>
+                                                {formatMoney(selectedVariant.price)}
+                                            </span>
+                                        </span>
+                                    ) : (
+                                        formatMoney(selectedVariant.price)
+                                    )
+                                ) : (
+                                    '—'
+                                )}
+                            </div>
                             {canBuy
                                 ? <Badge tone="green">Còn {selectedVariant!.quantity} chiếc · Sẵn sàng giao</Badge>
                                 : <Badge tone="red">Tạm hết hàng</Badge>}
@@ -287,21 +311,39 @@ const ProductDetailPage: React.FC = () => {
                         </table>
                     </div>
                     <div className="panel">
-                        <div className="row between">
+                        <div className="row between" style={{ alignItems: 'center' }}>
                             <h2>Đánh giá của khách hàng</h2>
-                            <span className="rating-large">{summary && summary.totalReviews > 0 ? summary.averageRating.toFixed(1) : '–'}</span>
-                        </div>
-                        {reviews.length > 0 ? reviews.map((r) => (
-                            <div className="review-item" key={r.id}>
-                                <div className="row between">
-                                    <strong className="small">{r.variantName || 'Khách hàng'}</strong>
-                                    <span className="small muted">{new Date(r.createdAt).toLocaleDateString('vi-VN')}</span>
-                                </div>
-                                <div style={{ color: '#b86710' }}>{'★'.repeat(r.rating)}</div>
-                                {r.comment && <p>{r.comment}</p>}
-                                <Badge tone="green">Đã mua hàng</Badge>
+                            <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                                {summary && summary.totalReviews > 0 && (
+                                    <StarRating rating={summary.averageRating} size="sm" />
+                                )}
+                                <span className="rating-large">{summary && summary.totalReviews > 0 ? summary.averageRating.toFixed(1) : '–'}</span>
                             </div>
-                        )) : (
+                        </div>
+                        {reviews.length > 0 ? reviews.map((r) => {
+                            const reviewerName = r.reviewerName?.trim() || 'Khách đã mua';
+                            return (
+                                <div className="review-item" key={r.id}>
+                                    <div className="row between" style={{ gap: 12, alignItems: 'center' }}>
+                                        <div className="row" style={{ gap: 10, alignItems: 'center' }}>
+                                            <Avatar name={reviewerName} avatarUrl={r.reviewerAvatarUrl} size="sm" />
+                                            <div>
+                                                <strong className="small" style={{ display: 'block' }}>{reviewerName}</strong>
+                                                {r.variantName && <span className="small muted">{r.variantName}</span>}
+                                            </div>
+                                        </div>
+                                        <span className="small muted">{new Date(r.createdAt).toLocaleDateString('vi-VN')}</span>
+                                    </div>
+                                    <div style={{ marginTop: 10 }}>
+                                        <StarRating rating={r.rating} size="sm" />
+                                    </div>
+                                    {r.comment && <p>{r.comment}</p>}
+                                    <div style={{ marginTop: 8 }}>
+                                        <Badge tone="green">Đã mua hàng</Badge>
+                                    </div>
+                                </div>
+                            );
+                        }) : (
                             <div className="review-item">
                                 <p className="muted">Chưa có đánh giá công khai cho sản phẩm này. Cảm nhận của bạn sẽ giúp người mua tiếp theo lựa chọn dễ dàng hơn.</p>
                             </div>

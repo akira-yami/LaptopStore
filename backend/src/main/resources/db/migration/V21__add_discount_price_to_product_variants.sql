@@ -1,0 +1,67 @@
+-- Thêm giá khuyến mãi (discount_price) cho biến thể sản phẩm
+ALTER TABLE product_variants
+    ADD COLUMN IF NOT EXISTS discount_price NUMERIC(19, 2);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'ck_product_variants_discount_price'
+    ) THEN
+        ALTER TABLE product_variants
+            ADD CONSTRAINT ck_product_variants_discount_price
+            CHECK (discount_price IS NULL OR (discount_price > 0 AND discount_price < price));
+    END IF;
+END $$;
+
+-- Tự động cập nhật dữ liệu giá khuyến mãi thực tế cho các biến thể hiện có (nếu chưa có discount_price)
+UPDATE product_variants pv
+SET discount_price = v.discount_price
+FROM (VALUES
+    ('DEL-VOS14-8-256', 12490000::NUMERIC(19,2)),
+    ('DEL-VOS14-8-512', 13290000::NUMERIC(19,2)),
+    ('DEL-INS14-16-512', 16490000::NUMERIC(19,2)),
+    ('DEL-INS14-16-1TB', 18490000::NUMERIC(19,2)),
+    ('DEL-LAT5440-16-512', 21490000::NUMERIC(19,2)),
+    ('DEL-G15-16-512', 26490000::NUMERIC(19,2)),
+    ('DEL-G15-16-1TB', 28490000::NUMERIC(19,2)),
+    ('DEL-G15-32-1TB', 31490000::NUMERIC(19,2)),
+    ('DEL-XPS15-16-512', 39990000::NUMERIC(19,2)),
+    ('DEL-XPS15-16-1TB', 42990000::NUMERIC(19,2)),
+    ('HP-15S-8-256', 8490000::NUMERIC(19,2)),
+    ('HP-15S-8-512', 9490000::NUMERIC(19,2)),
+    ('HP-PAV14-16-512', 15290000::NUMERIC(19,2)),
+    ('HP-PAV14-16-512-GLD', 15290000::NUMERIC(19,2)),
+    ('HP-PB440-16-512', 17990000::NUMERIC(19,2)),
+    ('HP-VIC16-16-512', 21490000::NUMERIC(19,2)),
+    ('HP-VIC16-16-1TB', 23490000::NUMERIC(19,2)),
+    ('HP-ENVY16-16-512', 34191000::NUMERIC(19,2)),
+    ('HP-ENVY16-16-1TB', 36441000::NUMERIC(19,2)),
+    ('HP-ENVY16-32-1TB', 40490000::NUMERIC(19,2)),
+    ('LEN-SLIM5-16-512', 15990000::NUMERIC(19,2)),
+    ('LEN-E14G5-16-512', 18990000::NUMERIC(19,2)),
+    ('LEN-LOQ15-12-512', 18990000::NUMERIC(19,2)),
+    ('LEN-LOQ15-16-512', 20290000::NUMERIC(19,2)),
+    ('LEN-YOGA7-16-512', 24990000::NUMERIC(19,2)),
+    ('LEN-LEG5-16-512', 30490000::NUMERIC(19,2)),
+    ('LEN-LEG5-16-1TB', 32490000::NUMERIC(19,2)),
+    ('ASU-VIVO15-8-512', 13990000::NUMERIC(19,2)),
+    ('ASU-VIVO15-16-512', 15490000::NUMERIC(19,2)),
+    ('ASU-TUFA15-16-512', 20990000::NUMERIC(19,2)),
+    ('ASU-TUFA15-16-1TB', 22990000::NUMERIC(19,2)),
+    ('ASU-ZEN14-16-512', 24490000::NUMERIC(19,2)),
+    ('ASU-ROGG16-16-512', 31990000::NUMERIC(19,2)),
+    ('ASU-PROART16-16-1TB', 45990000::NUMERIC(19,2)),
+    ('ACE-ASP5-8-512', 12490000::NUMERIC(19,2)),
+    ('ACE-SWGO14-16-512', 19490000::NUMERIC(19,2)),
+    ('ACE-NITV15-16-512', 18990000::NUMERIC(19,2)),
+    ('ACE-HELNEO16-16-512', 31490000::NUMERIC(19,2)),
+    ('APL-MBA13M2-8-256', 17490000::NUMERIC(19,2)),
+    ('APL-MBA13M2-16-256', 18990000::NUMERIC(19,2)),
+    ('APL-MBA13M3-16-256', 21490000::NUMERIC(19,2)),
+    ('APL-MBA15M3-16-256', 25990000::NUMERIC(19,2)),
+    ('APL-MBP14M3P-18-512', 43490000::NUMERIC(19,2)),
+    ('APL-MBP16M3P-18-512', 55490000::NUMERIC(19,2))
+) AS v(sku, discount_price)
+WHERE pv.sku = v.sku
+  AND pv.discount_price IS NULL
+  AND v.discount_price < pv.price;

@@ -30,6 +30,10 @@ Sở hữu thông tin laptop, biến thể/SKU, giá bán, ảnh, thông số, b
 - Chỉ `sku` được đánh UQ trong ProductVariant; ERD không có cột `slug`. Giá nên dùng BigDecimal không âm; ảnh lưu ở `image_url`.
 - ProductVariant có cột `quantity`; chỉ inventory service được thay đổi cột này và phải ghi StockMovement cùng transaction.
 - API public chỉ trả product ACTIVE và variant đang bán; admin có query riêng.
+- `PATCH /api/v1/admin/products/{id}/status` chỉ chấp nhận `{ACTIVE, INACTIVE}` (không phân biệt hoa thường, lưu dạng chữ hoa; sai trả `400 INVALID_PRODUCT_STATUS`).
+- `UpdateProductRequest` đã bỏ `price` và `isActive`; `id` là tùy chọn và nếu truyền phải khớp `{id}` trên path (`400 VALIDATION_ERROR`).
+- **Bảo vệ tắt/xóa Brand & Category:** Kết quả kiểm thử trên PostgreSQL thật (`CatalogBrandCategoryDeactivationIntegrationTest`) chứng minh việc vô hiệu hóa `Brand` khi còn `Product` đang hoạt động khiến `GET /api/v1/products` và `GET /api/v1/products/search` lỗi HTTP 500 (`org.hibernate.ObjectNotFoundException` do `@SQLRestriction("active = true")` trên `Brand`/`Category`) và `GET /api/v1/products/{id}` trả `404 PRODUCT_NOT_FOUND`. Do đó `BrandServiceImpl` và `CategoryServiceImpl` chặn `deleteBrand`, `updateBrandStatus(false)`, `deleteCategory`, `updateCategoryStatus(false)` khi còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS` / `409 CATEGORY_HAS_ACTIVE_PRODUCTS`).
+- Quyền `STAFF` + `ADMIN` trên `AdminBrandController` và `AdminCategoryController` (bao gồm cả xóa) là chính sách có chủ đích theo [ADR-005](../../../../../../../docs/adr/ADR-005-staff-catalog-management.md).
 - Checkout dùng `lockAndGetCheckoutVariants(ids)` để chốt giá/trạng thái/SKU snapshot trong transaction; khóa variant theo ID tăng dần.
 - Khi cập nhật metadata/giá, tránh ghi đè `quantity` đã được inventory thay đổi đồng thời. Không hard-delete variant đã được tham chiếu.
 

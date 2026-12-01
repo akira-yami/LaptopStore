@@ -21,6 +21,8 @@ public record CatalogVariantAiSnapshot(
         String battery,
         String weight,
         String os,
-        String imageUrl
+        String imageUrl,
+        BigDecimal listPrice,
+        BigDecimal discountPrice
 ) {
 }

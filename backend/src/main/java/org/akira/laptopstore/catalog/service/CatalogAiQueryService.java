@@ -1,5 +1,6 @@
 package org.akira.laptopstore.catalog.service;
 
+import org.akira.laptopstore.catalog.dto.response.CatalogOverview;
 import org.akira.laptopstore.catalog.dto.response.CatalogProductAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 
@@ -9,6 +10,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CatalogAiQueryService {
+    CatalogOverview getCatalogOverview();
+
     Optional<CatalogProductAiSnapshot> getProductForAi(Long productId);
 
     List<CatalogProductAiSnapshot> getAllActiveProductsForAi();

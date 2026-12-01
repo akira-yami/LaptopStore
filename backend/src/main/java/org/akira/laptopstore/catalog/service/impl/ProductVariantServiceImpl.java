@@ -79,12 +79,14 @@ public class ProductVariantServiceImpl implements ProductVariantService {
 
         boolean isActive = resolveActiveStatus(request.getStatus());
         String status = isActive ? "ACTIVE" : "INACTIVE";
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         // 3. Khởi tạo Variant mới
         ProductVariant newVariant = ProductVariant.builder()
                 .product(parentProduct)
                 .sku(request.getSku())
                 .price(request.getPrice())
+                .discountPrice(request.getDiscountPrice())
                 .quantity(0)
                 .color(request.getColor())
                 .ram(request.getRam())
@@ -129,8 +131,10 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         }
 
         // 4. Cập nhật dữ liệu vào Entity (sử dụng Setter, đồng bộ cả active và status)
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
         variant.setSku(request.getSku());
         variant.setPrice(request.getPrice());
+        variant.setDiscountPrice(request.getDiscountPrice());
         if (request.getStatus() != null) {
             boolean isActive = resolveActiveStatus(request.getStatus());
             variant.setStatus(isActive ? "ACTIVE" : "INACTIVE");
@@ -232,6 +236,20 @@ public class ProductVariantServiceImpl implements ProductVariantService {
                 "INVALID_VARIANT_STATUS",
                 "Trạng thái biến thể không hợp lệ: '" + rawStatus + "'. Chỉ chấp nhận ACTIVE hoặc INACTIVE."
         );
+    }
+
+    private void validateDiscountPrice(java.math.BigDecimal price, java.math.BigDecimal discountPrice) {
+        if (discountPrice == null) {
+            return;
+        }
+        if (discountPrice.compareTo(java.math.BigDecimal.ZERO) <= 0
+                || (price != null && discountPrice.compareTo(price) >= 0)) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_DISCOUNT_PRICE",
+                    "Giá khuyến mãi phải lớn hơn 0 và nhỏ hơn giá gốc."
+            );
+        }
     }
 
 }

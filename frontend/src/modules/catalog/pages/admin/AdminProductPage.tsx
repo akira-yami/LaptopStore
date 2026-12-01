@@ -36,6 +36,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
 import { Brand, Category, ProductImageDto, ProductResponse, VariantSnapshot } from '../../types/catalog';
+import { getDiscountPercent, getEffectivePrice, hasValidDiscount } from '../../utils/variants';
 
 type ProductForm = {
     name: string;
@@ -47,6 +48,7 @@ type ProductForm = {
     storage: string;
     color: string;
     price: string;
+    discountPrice: string;
 };
 
 const EMPTY: ProductForm = {
@@ -59,6 +61,7 @@ const EMPTY: ProductForm = {
     storage: '512GB SSD',
     color: 'Bạc',
     price: '',
+    discountPrice: '',
 };
 
 type VariantForm = {
@@ -68,6 +71,7 @@ type VariantForm = {
     storage: string;
     color: string;
     price: string;
+    discountPrice: string;
     status: string;
 };
 
@@ -78,6 +82,7 @@ const EMPTY_VARIANT_FORM: VariantForm = {
     storage: '512GB SSD',
     color: 'Bạc',
     price: '',
+    discountPrice: '',
     status: 'ACTIVE',
 };
 
@@ -102,7 +107,7 @@ const adminProductApi = {
 };
 
 const priceRange = (p: ProductResponse) => {
-    const prices = (p.variants ?? []).map((v) => v.price).filter((x) => x != null);
+    const prices = (p.variants ?? []).map((v) => getEffectivePrice(v)).filter((x) => x != null);
     if (!prices.length) return '—';
     const min = Math.min(...prices),
         max = Math.max(...prices);
@@ -200,8 +205,14 @@ export const AdminProductPage: React.FC = () => {
             setSaving(true);
             if (editing === 'new') {
                 const price = Number(form.price);
+                const rawDiscount = form.discountPrice.trim();
+                const discountPrice = rawDiscount === '' ? null : Number(rawDiscount);
                 if (!/^[A-Z0-9-]+$/.test(form.sku) || !(price >= 1)) {
                     toast('SKU chỉ gồm chữ in hoa, số, dấu “-”; giá phải lớn hơn 0.', { tone: 'error' });
+                    return;
+                }
+                if (discountPrice !== null && (!(discountPrice >= 1) || discountPrice >= price)) {
+                    toast('Giá khuyến mãi phải lớn hơn 0 và nhỏ hơn giá gốc.', { tone: 'error' });
                     return;
                 }
                 const created = await adminProductApi.create({
@@ -218,6 +229,7 @@ export const AdminProductPage: React.FC = () => {
                         sku: form.sku,
                         variantName: `${form.ram} - ${form.storage}`,
                         price,
+                        discountPrice,
                         status: 'ACTIVE',
                         color: form.color.trim() || 'Bạc',
                         ram: form.ram.trim(),
@@ -226,13 +238,10 @@ export const AdminProductPage: React.FC = () => {
                 }
                 toast('Đã thêm sản phẩm. Nhập hàng để có tồn kho bán.');
             } else if (editing) {
-                const minPrice = Math.min(...(editing.variants ?? []).map((v) => v.price), Number.MAX_SAFE_INTEGER);
                 await adminProductApi.update(editing.id, {
                     id: editing.id,
                     name: form.name.trim(),
                     description: form.description.trim(),
-                    price: Number.isFinite(minPrice) && minPrice < Number.MAX_SAFE_INTEGER ? minPrice : 1,
-                    isActive: editing.status === 'ACTIVE',
                     brandId: Number(form.brandId),
                     categoryId: Number(form.categoryId),
                 });
@@ -291,6 +300,7 @@ export const AdminProductPage: React.FC = () => {
                 storage: variant.storage,
                 color: variant.color,
                 price: String(variant.price),
+                discountPrice: variant.discountPrice != null ? String(variant.discountPrice) : '',
                 status: variant.active === false || variant.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
             });
         }
@@ -301,8 +311,14 @@ export const AdminProductPage: React.FC = () => {
         e.preventDefault();
         if (!variantModalProduct) return;
         const price = Number(variantForm.price);
+        const rawDiscount = variantForm.discountPrice.trim();
+        const discountPrice = rawDiscount === '' ? null : Number(rawDiscount);
         if (!/^[A-Z0-9-]+$/.test(variantForm.sku) || !(price >= 1)) {
             toast('SKU chỉ gồm chữ in hoa, số, dấu “-”; giá phải lớn hơn 0.', { tone: 'error' });
+            return;
+        }
+        if (discountPrice !== null && (!(discountPrice >= 1) || discountPrice >= price)) {
+            toast('Giá khuyến mãi phải lớn hơn 0 và nhỏ hơn giá gốc.', { tone: 'error' });
             return;
         }
 
@@ -314,6 +330,7 @@ export const AdminProductPage: React.FC = () => {
                     sku: variantForm.sku,
                     variantName: `${variantForm.ram} - ${variantForm.storage}`,
                     price,
+                    discountPrice,
                     status: variantForm.status,
                     color: variantForm.color.trim() || 'Bạc',
                     ram: variantForm.ram.trim(),
@@ -325,6 +342,7 @@ export const AdminProductPage: React.FC = () => {
                     sku: variantForm.sku,
                     variantName: variantForm.variantName || `${variantForm.ram} - ${variantForm.storage}`,
                     price,
+                    discountPrice,
                     status: variantForm.status,
                     color: variantForm.color.trim(),
                     ram: variantForm.ram.trim(),
@@ -621,7 +639,7 @@ export const AdminProductPage: React.FC = () => {
                     {editing === 'new' && (
                         <>
                             <h3 style={{ marginTop: 6 }}>Cấu hình đầu tiên</h3>
-                            <div className="field-row">
+                            <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                                 <label className="field">
                                     <span>SKU *</span>
                                     <input
@@ -636,10 +654,21 @@ export const AdminProductPage: React.FC = () => {
                                     <input
                                         type="number"
                                         min={1}
-                                        step={1000}
+                                        step={1}
                                         required
                                         value={form.price}
                                         onChange={set('price')}
+                                    />
+                                </label>
+                                <label className="field">
+                                    <span>Giá khuyến mãi (₫)</span>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        step={1}
+                                        value={form.discountPrice}
+                                        onChange={set('discountPrice')}
+                                        placeholder="Để trống nếu không giảm"
                                     />
                                 </label>
                             </div>
@@ -725,7 +754,7 @@ export const AdminProductPage: React.FC = () => {
                 {editingVariant ? (
                     <form className="stack" onSubmit={submitVariant}>
                         <h4>{editingVariant === 'new' ? 'Thêm biến thể mới' : `Chỉnh sửa biến thể ${editingVariant.sku}`}</h4>
-                        <div className="field-row">
+                        <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                             <label className="field">
                                 <span>Mã SKU *</span>
                                 <input
@@ -742,12 +771,36 @@ export const AdminProductPage: React.FC = () => {
                                 <input
                                     type="number"
                                     min={1}
-                                    step={1000}
+                                    step={1}
                                     required
                                     value={variantForm.price}
                                     onChange={(e) =>
                                         setVariantForm((f) => ({ ...f, price: e.target.value }))
                                     }
+                                />
+                            </label>
+                            <label className="field">
+                                <span>
+                                    Giá khuyến mãi (₫)
+                                    {(() => {
+                                        const pct = getDiscountPercent(
+                                            Number(variantForm.price),
+                                            variantForm.discountPrice.trim() ? Number(variantForm.discountPrice) : null
+                                        );
+                                        return pct ? (
+                                            <span className="pc-discount-pill" style={{ marginLeft: 6 }}>-{pct}%</span>
+                                        ) : null;
+                                    })()}
+                                </span>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    step={1}
+                                    value={variantForm.discountPrice}
+                                    onChange={(e) =>
+                                        setVariantForm((f) => ({ ...f, discountPrice: e.target.value }))
+                                    }
+                                    placeholder="Để trống nếu không giảm"
                                 />
                             </label>
                         </div>
@@ -846,7 +899,23 @@ export const AdminProductPage: React.FC = () => {
                                                 <td className="primary-cell">{v.sku}</td>
                                                 <td>{v.ram} - {v.storage}</td>
                                                 <td>{v.color}</td>
-                                                <td>{formatMoney(v.price)}</td>
+                                                <td>
+                                                    {hasValidDiscount(v.price, v.discountPrice) ? (
+                                                        <div>
+                                                            <strong style={{ color: 'var(--orange-dark)' }}>
+                                                                {formatMoney(v.discountPrice)}
+                                                            </strong>
+                                                            <span className="pc-discount-pill" style={{ marginLeft: 6 }}>
+                                                                -{getDiscountPercent(v.price, v.discountPrice)}%
+                                                            </span>
+                                                            <div className="subcell" style={{ textDecoration: 'line-through' }}>
+                                                                {formatMoney(v.price)}
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        formatMoney(v.price)
+                                                    )}
+                                                </td>
                                                 <td>{v.quantity ?? 0}</td>
                                                 <td>
                                                     {isVariantActive ? (

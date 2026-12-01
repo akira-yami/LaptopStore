@@ -120,6 +120,21 @@ class CatalogCheckoutServiceImplTest {
         assertEquals("OUT_OF_STOCK", outOfStock.getCode());
     }
 
+    @Test
+    void lockAndGetSellableVariantsUsesDiscountPriceWhenValid() {
+        ProductVariant discounted = activeVariant(11L, 10L, "HP Envy 16", "HP-ENVY16-16-512", new BigDecimal("37990000"), 5);
+        discounted.setDiscountPrice(new BigDecimal("34191000"));
+        ProductVariant regular = activeVariant(12L, 11L, "Dell XPS 15", "DEL-XPS15-16-512", new BigDecimal("43990000"), 3);
+
+        when(productVariantRepository.findAllByIdInForUpdate(List.of(11L, 12L)))
+                .thenReturn(List.of(discounted, regular));
+
+        List<CheckoutVariantSnapshot> result = service.lockAndGetSellableVariants(List.of(11L, 12L));
+
+        assertEquals(new BigDecimal("34191000"), result.get(0).getUnitPrice());
+        assertEquals(new BigDecimal("43990000"), result.get(1).getUnitPrice());
+    }
+
     private ProductVariant activeVariant(Long id, Long productId, String productName, String sku, BigDecimal price, int qty) {
         Product product = new Product();
         product.setId(productId);

@@ -7,6 +7,7 @@ import org.akira.laptopstore.catalog.dto.request.UpdateCategoryRequest;
 import org.akira.laptopstore.catalog.dto.response.CategoryResponse;
 import org.akira.laptopstore.catalog.entity.Category;
 import org.akira.laptopstore.catalog.repository.CategoryRepository;
+import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.service.CategoryService;
 import org.akira.laptopstore.catalog.mapper.CategoryMapper;
 
@@ -27,6 +28,7 @@ public class CategoryServiceImpl implements CategoryService {
     // để Spring tự động Inject (tiêm) CategoryRepository vào đây mà không cần viết hàm Constructor dài dòng.
     private final CategoryRepository categoryRepository;
     private final CategoryMapper categoryMapper;
+    private final ProductRepository productRepository;
 
     @Override
     public List<CategoryResponse> findAllCategories() {
@@ -92,6 +94,9 @@ public class CategoryServiceImpl implements CategoryService {
     @Override
     @Transactional
     public void updateCategoryStatus(Long id, boolean active) {
+        if (!active) {
+            ensureNoActiveProducts(id);
+        }
         int updated = categoryRepository.updateActiveStatus(id, active);
         if (updated == 0) {
             throw new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id);
@@ -104,8 +109,20 @@ public class CategoryServiceImpl implements CategoryService {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy danh mục với ID: " + id));
 
+        ensureNoActiveProducts(id);
+
         // Gọi lệnh delete nhưng thực chất Hibernate sẽ chạy câu UPDATE active = false
         categoryRepository.delete(category);
+    }
+
+    private void ensureNoActiveProducts(Long categoryId) {
+        if (productRepository.existsActiveByCategoryId(categoryId)) {
+            throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "CATEGORY_HAS_ACTIVE_PRODUCTS",
+                    "Không thể ẩn hoặc xóa danh mục khi vẫn còn sản phẩm đang hoạt động"
+            );
+        }
     }
 
 }

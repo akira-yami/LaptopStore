@@ -23,11 +23,19 @@ public interface ProductMapper {
     @Mapping(source = "brand.name", target = "brandName")
     @Mapping(source = "category.name", target = "categoryName")
     @Mapping(target = "thumbnailImage", expression = "java(this.getThumbnail(product))")
+    @Mapping(target = "imageUrls", expression = "java(this.getImageUrls(product))")
     @Mapping(target = "startingPrice", expression = "java(this.getStartingPrice(product))")
+    @Mapping(target = "originalPrice", expression = "java(this.getOriginalPrice(product))")
+    @Mapping(target = "discountPercent", expression = "java(this.getDiscountPercent(product))")
     @Mapping(source = "specification.cpu", target = "cpu")
     @Mapping(source = "specification.gpu", target = "gpu")
     @Mapping(source = "specification.screenSize", target = "screenSize")
+    @Mapping(source = "specification.screenResolution", target = "screenResolution")
+    @Mapping(source = "specification.refreshRate", target = "refreshRate")
     @Mapping(source = "specification.battery", target = "battery")
+    @Mapping(target = "averageRating", ignore = true)
+    @Mapping(target = "reviewCount", ignore = true)
+    @Mapping(target = "bestSeller", ignore = true)
     @Mapping(target = "availableConfiguration", expression = "java(this.getAvailableConfiguration(product))")
     ProductSummaryResponse toProductSummaryResponse(Product product);
 
@@ -60,17 +68,54 @@ public interface ProductMapper {
                         .orElse(null));
     }
 
-    default BigDecimal getStartingPrice(Product product) {
+    default List<String> getImageUrls(Product product) {
+        if (product == null || product.getImages() == null || product.getImages().isEmpty()) {
+            return List.of();
+        }
+        return product.getImages().stream()
+                .filter(Objects::nonNull)
+                .filter(img -> img.getImageUrl() != null && !img.getImageUrl().isBlank())
+                .sorted(Comparator.comparing((ProductImage img) -> Boolean.TRUE.equals(img.getIsPrimary())).reversed()
+                        .thenComparing(ProductImage::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(ProductImage::getImageUrl)
+                .distinct()
+                .limit(5)
+                .toList();
+    }
+
+    default ProductVariant resolveRepresentativeVariant(Product product) {
         if (product == null || product.getVariants() == null || product.getVariants().isEmpty()) {
             return null;
         }
+        Comparator<ProductVariant> byEffectivePrice = Comparator
+                .comparing(ProductVariant::getEffectivePrice, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ProductVariant::getId, Comparator.nullsLast(Comparator.naturalOrder()));
 
         return product.getVariants().stream()
-                .filter(java.util.Objects::nonNull)
-                .map(variant -> variant.getPrice()) // Entity ProductVariant bắt buộc phải có getPrice()
-                .filter(java.util.Objects::nonNull)
-                .min(java.util.Comparator.naturalOrder())
-                .orElse(null);
+                .filter(Objects::nonNull)
+                .filter(v -> v.getEffectivePrice() != null)
+                .filter(v -> v.isActive() && "ACTIVE".equalsIgnoreCase(v.getStatus()) && v.getQuantity() != null && v.getQuantity() > 0)
+                .min(byEffectivePrice)
+                .orElseGet(() -> product.getVariants().stream()
+                        .filter(Objects::nonNull)
+                        .filter(v -> v.getEffectivePrice() != null)
+                        .min(byEffectivePrice)
+                        .orElse(null));
+    }
+
+    default BigDecimal getStartingPrice(Product product) {
+        ProductVariant rep = resolveRepresentativeVariant(product);
+        return rep != null ? rep.getEffectivePrice() : null;
+    }
+
+    default BigDecimal getOriginalPrice(Product product) {
+        ProductVariant rep = resolveRepresentativeVariant(product);
+        return (rep != null && rep.hasValidDiscount()) ? rep.getPrice() : null;
+    }
+
+    default Integer getDiscountPercent(Product product) {
+        ProductVariant rep = resolveRepresentativeVariant(product);
+        return rep != null ? rep.getDiscountPercent() : null;
     }
 
     default ProductSummaryResponse.AvailableConfiguration getAvailableConfiguration(Product product) {
@@ -81,9 +126,15 @@ public interface ProductMapper {
         return product.getVariants().stream()
                 .filter(Objects::nonNull)
                 .filter(variant -> variant.isActive() && "ACTIVE".equalsIgnoreCase(variant.getStatus()))
-                .filter(variant -> variant.getQuantity() != null && variant.getQuantity() > 0 && variant.getPrice() != null)
-                .min(Comparator.comparing(ProductVariant::getPrice).thenComparing(ProductVariant::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                .map(variant -> new ProductSummaryResponse.AvailableConfiguration(variant.getRam(), variant.getStorage(), variant.getPrice()))
+                .filter(variant -> variant.getQuantity() != null && variant.getQuantity() > 0 && variant.getEffectivePrice() != null)
+                .min(Comparator.comparing(ProductVariant::getEffectivePrice).thenComparing(ProductVariant::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(variant -> new ProductSummaryResponse.AvailableConfiguration(
+                        variant.getRam(),
+                        variant.getStorage(),
+                        variant.getEffectivePrice(),
+                        variant.hasValidDiscount() ? variant.getPrice() : null,
+                        variant.getDiscountPercent()
+                ))
                 .orElse(null);
     }
 }

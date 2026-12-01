@@ -4,10 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateVariantRequest;
 import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
+import org.akira.laptopstore.catalog.dto.response.ProductResponse;
 import org.akira.laptopstore.catalog.dto.response.VariantSnapshot;
+import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.service.ProductService;
 import org.akira.laptopstore.catalog.service.ProductVariantService;
+import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.security.CustomAccessDeniedHandler;
 import org.akira.laptopstore.security.JwtAuthenticationEntryPoint;
 import org.akira.laptopstore.security.SecurityConfig;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -195,5 +199,51 @@ class AdminProductVariantAndImageTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(productService);
+    }
+
+    @Test
+    @DisplayName("PUT /api/v1/admin/products/{id} - Cho phép payload không chứa id, price, isActive trả 200 OK")
+    void updateProduct_withoutIdPriceIsActive_returns200() throws Exception {
+        CustomUserDetails staffPrincipal = createPrincipal(20L, "ROLE_STAFF");
+
+        Product updatedProduct = Product.builder().id(1L).name("Updated Laptop").status("ACTIVE").build();
+        ProductResponse response = ProductResponse.builder().id(1L).name("Updated Laptop").status("ACTIVE").build();
+        when(productService.updateProduct(eq(1L), any())).thenReturn(updatedProduct);
+        when(productMapper.toResponse(updatedProduct)).thenReturn(response);
+
+        String jsonPayload = """
+                {
+                  "name": "Updated Laptop",
+                  "description": "Clean payload",
+                  "categoryId": 2,
+                  "brandId": 3
+                }
+                """;
+
+        mockMvc.perform(put("/api/v1/admin/products/1")
+                        .with(user(staffPrincipal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(jsonPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.name").value("Updated Laptop"));
+
+        verify(productService).updateProduct(eq(1L), any());
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/admin/products/{id}/status - Trạng thái không hợp lệ trả 400 INVALID_PRODUCT_STATUS")
+    void toggleProductStatus_invalidStatus_returns400() throws Exception {
+        CustomUserDetails staffPrincipal = createPrincipal(20L, "ROLE_STAFF");
+
+        doThrow(new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRODUCT_STATUS",
+                "Trạng thái sản phẩm chỉ chấp nhận ACTIVE hoặc INACTIVE"))
+                .when(productService).toggleProductStatus(1L, "DELETED");
+
+        mockMvc.perform(patch("/api/v1/admin/products/1/status")
+                        .param("status", "DELETED")
+                        .with(user(staffPrincipal)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PRODUCT_STATUS"));
     }
 }

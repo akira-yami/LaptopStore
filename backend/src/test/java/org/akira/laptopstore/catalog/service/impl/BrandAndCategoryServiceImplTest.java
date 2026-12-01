@@ -8,6 +8,8 @@ import org.akira.laptopstore.catalog.mapper.BrandMapper;
 import org.akira.laptopstore.catalog.mapper.CategoryMapper;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
 import org.akira.laptopstore.catalog.repository.CategoryRepository;
+import org.akira.laptopstore.catalog.repository.ProductRepository;
+import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -38,13 +41,16 @@ class BrandAndCategoryServiceImplTest {
     @Mock
     private CategoryMapper categoryMapper;
 
+    @Mock
+    private ProductRepository productRepository;
+
     private BrandServiceImpl brandService;
     private CategoryServiceImpl categoryService;
 
     @BeforeEach
     void setUp() {
-        brandService = new BrandServiceImpl(brandRepository, brandMapper);
-        categoryService = new CategoryServiceImpl(categoryRepository, categoryMapper);
+        brandService = new BrandServiceImpl(brandRepository, brandMapper, productRepository);
+        categoryService = new CategoryServiceImpl(categoryRepository, categoryMapper, productRepository);
     }
 
     @Test
@@ -133,5 +139,73 @@ class BrandAndCategoryServiceImplTest {
         categoryService.updateCategoryStatus(3L, true);
         verify(categoryRepository).updateActiveStatus(3L, true);
         assertThrows(ResourceNotFoundException.class, () -> categoryService.updateCategoryStatus(999L, true));
+    }
+
+    @Test
+    @DisplayName("Chặn tạm ẩn hoặc xóa Brand khi vẫn còn sản phẩm đang hoạt động (409 BRAND_HAS_ACTIVE_PRODUCTS)")
+    void brandDeactivateOrDelete_whenActiveProductsExist_throwsConflict() {
+        when(productRepository.existsActiveByBrandId(1L)).thenReturn(true);
+
+        BusinessException statusEx = assertThrows(BusinessException.class,
+                () -> brandService.updateBrandStatus(1L, false));
+        assertEquals(HttpStatus.CONFLICT, statusEx.getStatus());
+        assertEquals("BRAND_HAS_ACTIVE_PRODUCTS", statusEx.getCode());
+        verify(brandRepository, never()).updateActiveStatus(anyLong(), anyBoolean());
+
+        Brand existing = Brand.builder().id(1L).name("Apple").active(true).build();
+        when(brandRepository.findById(1L)).thenReturn(Optional.of(existing));
+
+        BusinessException deleteEx = assertThrows(BusinessException.class,
+                () -> brandService.deleteBrand(1L));
+        assertEquals(HttpStatus.CONFLICT, deleteEx.getStatus());
+        assertEquals("BRAND_HAS_ACTIVE_PRODUCTS", deleteEx.getCode());
+        verify(brandRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Cho phép kích hoạt lại Brand hoặc tạm ẩn/xóa khi không còn sản phẩm hoạt động")
+    void brandActivateOrDeactivateWithoutProducts_succeeds() {
+        when(brandRepository.updateActiveStatus(1L, true)).thenReturn(1);
+        brandService.updateBrandStatus(1L, true);
+        verify(productRepository, never()).existsActiveByBrandId(1L);
+
+        when(productRepository.existsActiveByBrandId(1L)).thenReturn(false);
+        when(brandRepository.updateActiveStatus(1L, false)).thenReturn(1);
+        brandService.updateBrandStatus(1L, false);
+        verify(brandRepository).updateActiveStatus(1L, false);
+    }
+
+    @Test
+    @DisplayName("Chặn tạm ẩn hoặc xóa Category khi vẫn còn sản phẩm đang hoạt động (409 CATEGORY_HAS_ACTIVE_PRODUCTS)")
+    void categoryDeactivateOrDelete_whenActiveProductsExist_throwsConflict() {
+        when(productRepository.existsActiveByCategoryId(2L)).thenReturn(true);
+
+        BusinessException statusEx = assertThrows(BusinessException.class,
+                () -> categoryService.updateCategoryStatus(2L, false));
+        assertEquals(HttpStatus.CONFLICT, statusEx.getStatus());
+        assertEquals("CATEGORY_HAS_ACTIVE_PRODUCTS", statusEx.getCode());
+        verify(categoryRepository, never()).updateActiveStatus(anyLong(), anyBoolean());
+
+        Category existing = Category.builder().id(2L).name("Gaming").active(true).build();
+        when(categoryRepository.findById(2L)).thenReturn(Optional.of(existing));
+
+        BusinessException deleteEx = assertThrows(BusinessException.class,
+                () -> categoryService.deleteCategory(2L));
+        assertEquals(HttpStatus.CONFLICT, deleteEx.getStatus());
+        assertEquals("CATEGORY_HAS_ACTIVE_PRODUCTS", deleteEx.getCode());
+        verify(categoryRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Cho phép kích hoạt lại Category hoặc tạm ẩn/xóa khi không còn sản phẩm hoạt động")
+    void categoryActivateOrDeactivateWithoutProducts_succeeds() {
+        when(categoryRepository.updateActiveStatus(2L, true)).thenReturn(1);
+        categoryService.updateCategoryStatus(2L, true);
+        verify(productRepository, never()).existsActiveByCategoryId(2L);
+
+        when(productRepository.existsActiveByCategoryId(2L)).thenReturn(false);
+        when(categoryRepository.updateActiveStatus(2L, false)).thenReturn(1);
+        categoryService.updateCategoryStatus(2L, false);
+        verify(categoryRepository).updateActiveStatus(2L, false);
     }
 }
