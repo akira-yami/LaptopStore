@@ -42,6 +42,13 @@ public class User {
     @Builder.Default
     private String status = "ACTIVE";
 
+    @Column(name = "auth_provider", nullable = false, length = 30)
+    @Builder.Default
+    private String authProvider = "LOCAL";
+
+    @Column(name = "google_subject", length = 255)
+    private String googleSubject;
+
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
             name = "user_roles",

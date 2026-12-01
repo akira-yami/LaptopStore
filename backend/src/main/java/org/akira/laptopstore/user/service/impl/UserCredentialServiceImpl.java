@@ -13,8 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 @Service
@@ -65,6 +67,95 @@ public class UserCredentialServiceImpl implements UserCredentialService {
 
         User saved = userRepository.save(user);
         return toDto(saved);
+    }
+
+    @Override
+    @Transactional
+    public UserCredentialDto loginOrRegisterGoogleUser(
+            String googleSubject,
+            String email,
+            boolean emailVerified,
+            String fullName,
+            Supplier<String> randomPasswordHashSupplier
+    ) {
+        String normalizedSubject = normalizeRequired(
+                googleSubject,
+                "OAUTH2_INVALID_SUBJECT",
+                "Google không cung cấp định danh tài khoản"
+        );
+        String normalizedEmail = normalizeRequired(
+                email,
+                "OAUTH2_INVALID_EMAIL",
+                "Google không cung cấp email"
+        ).toLowerCase(Locale.ROOT);
+
+        if (!emailVerified) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "OAUTH2_EMAIL_UNVERIFIED", "Google chưa xác minh email");
+        }
+
+        User userBySubject = userRepository.findByGoogleSubject(normalizedSubject).orElse(null);
+        if (userBySubject != null) {
+            validateActive(userBySubject);
+            fillFullNameIfMissing(userBySubject, fullName);
+            return toDto(userBySubject);
+        }
+
+        User userByEmail = userRepository.findByEmailIgnoreCase(normalizedEmail).orElse(null);
+        if (userByEmail != null) {
+            validateActive(userByEmail);
+            if (userByEmail.getGoogleSubject() != null
+                    && !normalizedSubject.equals(userByEmail.getGoogleSubject())) {
+                throw new BusinessException(
+                        HttpStatus.CONFLICT,
+                        "GOOGLE_ACCOUNT_CONFLICT",
+                        "Email đã được liên kết với một tài khoản Google khác"
+                );
+            }
+            userByEmail.setGoogleSubject(normalizedSubject);
+            fillFullNameIfMissing(userByEmail, fullName);
+            return toDto(userByEmail);
+        }
+
+        Role userRole = roleRepository.findByName("ROLE_USER")
+                .orElseGet(() -> roleRepository.save(Role.builder().name("ROLE_USER").build()));
+
+        String resolvedName = normalizeOptional(fullName);
+        User newUser = User.builder()
+                .email(normalizedEmail)
+                .passwordHash(randomPasswordHashSupplier.get())
+                .fullName(resolvedName != null ? resolvedName : normalizedEmail)
+                .authProvider("GOOGLE")
+                .googleSubject(normalizedSubject)
+                .tokenVersion(0)
+                .status("ACTIVE")
+                .roles(Set.of(userRole))
+                .build();
+
+        return toDto(userRepository.save(newUser));
+    }
+
+    private String normalizeRequired(String value, String code, String message) {
+        if (value == null || value.isBlank()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, code, message);
+        }
+        return value.trim();
+    }
+
+    private String normalizeOptional(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void fillFullNameIfMissing(User user, String fullName) {
+        String normalized = normalizeOptional(fullName);
+        if ((user.getFullName() == null || user.getFullName().isBlank()) && normalized != null) {
+            user.setFullName(normalized);
+        }
+    }
+
+    private void validateActive(User user) {
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "ACCOUNT_INACTIVE", "Tài khoản đã bị vô hiệu hóa");
+        }
     }
 
     @Override

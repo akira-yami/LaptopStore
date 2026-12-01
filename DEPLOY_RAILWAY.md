@@ -9,7 +9,7 @@
 
 ## Networking
 
-The browser uses relative URLs `/api/v1` and `/uploads`. Caddy proxies these routes
+The browser uses relative URLs `/api/v1`, `/uploads`, `/oauth2` and `/login/oauth2`. Caddy proxies these routes
 to `BACKEND_UPSTREAM` over Railway's private network. Only `web` needs a public
 domain for ordinary users. `api` also has a public HTTPS domain only for payment
 provider callbacks (VNPay IPN).
@@ -32,6 +32,10 @@ provider callbacks (VNPay IPN).
 - `SPRING_PROFILES_ACTIVE=prod`
 - `SPRING_JPA_SHOW_SQL=false`
 - `AUTH_COOKIE_SECURE=true`
+- Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on `api` for Google sign-in.
+- `GOOGLE_OAUTH_REDIRECT_URI=https://<web-domain>/login/oauth2/code/google` must match an authorized redirect URI on the Google OAuth client.
+- `OAUTH2_SUCCESS_REDIRECT=https://<web-domain>/auth/oauth2/success`
+- `OAUTH2_FAILURE_REDIRECT=https://<web-domain>/login?oauth2Error=true`
 - `CORS_ALLOWED_ORIGIN_PATTERNS=https://${{web.RAILWAY_PUBLIC_DOMAIN}},https://${{api.RAILWAY_PUBLIC_DOMAIN}},http://localhost:5173,http://localhost:3000,http://127.0.0.1:*`
 - `UPLOAD_DIR=/app/uploads`
 - `AI_ENABLED=false` until an API key is provisioned
