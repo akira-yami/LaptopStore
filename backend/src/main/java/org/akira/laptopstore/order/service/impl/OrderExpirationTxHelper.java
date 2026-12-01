@@ -9,6 +9,7 @@ import org.akira.laptopstore.order.entity.OrderItem;
 import org.akira.laptopstore.order.entity.OrderStatusHistory;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.event.OrderCancelledEvent;
+import org.akira.laptopstore.order.event.OrderStatusChangedEvent;
 import org.akira.laptopstore.order.repository.OrderItemRepository;
 import org.akira.laptopstore.order.repository.OrderRepository;
 import org.akira.laptopstore.order.repository.OrderStatusHistoryRepository;
@@ -74,8 +75,19 @@ public class OrderExpirationTxHelper {
             couponService.releaseForOrder(order.getId());
         }
 
-        // Phát event trong cùng transaction để đồng bộ chuyển Payment đang PENDING sang FAILED.
+        // Phát event trong cùng transaction để đồng bộ chuyển Payment đang PENDING sang FAILED,
+        // đồng thời thông báo qua email cho khách hàng sau khi transaction commit.
         eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), true));
+        eventPublisher.publishEvent(new OrderStatusChangedEvent(
+                order.getId(),
+                order.getOrderCode(),
+                order.getUserId(),
+                OrderStatus.PENDING_PAYMENT,
+                OrderStatus.CANCELLED,
+                order.getTotalAmount(),
+                "Tự động hủy do quá thời hạn thanh toán online",
+                Instant.now()
+        ));
         return true;
     }
 }

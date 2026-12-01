@@ -2,6 +2,7 @@ package org.akira.laptopstore.auth.service;
 
 import org.akira.laptopstore.auth.dto.LoginRequest;
 import org.akira.laptopstore.auth.dto.RegisterRequest;
+import org.akira.laptopstore.auth.event.UserRegisteredEvent;
 import org.akira.laptopstore.auth.service.impl.AuthServiceImpl;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.security.jwt.JwtTokenProvider;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -41,6 +43,9 @@ class AuthServiceImplTest {
 
     @Mock
     private JwtTokenProvider jwtTokenProvider;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -172,6 +177,7 @@ class AuthServiceImplTest {
         assertThat(result.rawRefreshToken()).isEqualTo("refresh-new");
         verify(passwordEncoder).encode("rawPassword123");
         verify(userCredentialService).createUser(any(), any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(UserRegisteredEvent.class));
     }
 
     @Test
