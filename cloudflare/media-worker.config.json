@@ -1,0 +1,16 @@
+{
+  "main_module": "media-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "bindings": [
+    {
+      "type": "r2_bucket",
+      "name": "MEDIA",
+      "bucket_name": "laptopstore-products"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 0.01 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  }
+}

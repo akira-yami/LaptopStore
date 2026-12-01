@@ -1,6 +1,6 @@
 # Mô hình dữ liệu quan hệ (ERD) — LaptopStore
 
-> Nguồn chuẩn: [`database/LaptopStore_ERD.png`](../../../database/LaptopStore_ERD.png).
+> [Sơ đồ ERD nguồn](https://laptopstore-media.ladux-media.workers.dev/docs/LaptopStore_ERD.png).
 > Thuộc tính và quan hệ trong tài liệu này được đọc theo **PK / FK / UQ hiển thị trong ERD**. Không suy diễn thêm cột hoặc unique constraint chỉ từ yêu cầu nghiệp vụ.
 
 **Rà soát:** 2026-11-21. Danh sách 25 bảng ở mục 2–15 khớp ảnh ERD baseline (`V1`). Các bảng mở rộng từ migration `V10`–`V13` (6 bảng mới, tổng **31 bảng**) được ghi riêng ở mục 16 để không làm sai lệch đối chiếu với ảnh ERD gốc. [11 Entity model](11-entity-model.md) bổ sung tên field/kiểu Java và các khác biệt của source; [13 Phân quyền và chức năng](13-roles-and-functions.md) nối các bảng với use case và quyền thiết kế.

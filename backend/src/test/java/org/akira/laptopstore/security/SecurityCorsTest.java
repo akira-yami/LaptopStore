@@ -5,6 +5,7 @@ import org.akira.laptopstore.auth.controller.AuthController;
 import org.akira.laptopstore.auth.dto.AuthResponse;
 import org.akira.laptopstore.auth.dto.LoginRequest;
 import org.akira.laptopstore.auth.service.AuthService;
+import org.akira.laptopstore.catalog.controller.LegacyProductMediaController;
 import org.akira.laptopstore.security.filter.JwtAuthenticationFilter;
 import org.akira.laptopstore.security.jwt.JwtProperties;
 import org.akira.laptopstore.security.jwt.JwtTokenProvider;
@@ -22,7 +23,6 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Set;
 
-import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
@@ -31,11 +31,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(AuthController.class)
+@WebMvcTest({AuthController.class, LegacyProductMediaController.class})
 @Import({SecurityConfig.class, JwtProperties.class, JwtAuthenticationFilter.class,
         JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class})
 @TestPropertySource(properties = {
-        "app.cors.allowed-origin-patterns=https://web-production-9909b59f.up.railway.app, http://localhost:5173"
+        "app.cors.allowed-origin-patterns=https://web-production-9909b59f.up.railway.app, http://localhost:5173",
+        "app.media-base-url=https://media.example.com/"
 })
 class SecurityCorsTest {
 
@@ -108,9 +109,11 @@ class SecurityCorsTest {
     }
 
     @Test
-    @DisplayName("HEAD /uploads/** được phép public không trả 401")
+    @DisplayName("HEAD /uploads/** chuyển hướng sang CDN mà không yêu cầu đăng nhập")
     void headUploads_isPublic() throws Exception {
         mockMvc.perform(head("/uploads/products/product-01.jpg"))
-                .andExpect(status().is(not(401)));
+                .andExpect(status().isTemporaryRedirect())
+                .andExpect(header().string(HttpHeaders.LOCATION,
+                        "https://media.example.com/uploads/products/product-01.jpg"));
     }
 }

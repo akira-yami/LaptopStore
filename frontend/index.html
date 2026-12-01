@@ -6,7 +6,15 @@
     <meta name="theme-color" content="#c74615" />
     <meta name="description" content="LaptopStore — cửa hàng laptop chính hãng, tư vấn tận tâm." />
     <title>LaptopStore — Mở máy, mở điều mới</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="%VITE_ASSET_BASE_URL%" crossorigin />
+    <link rel="icon" type="image/svg+xml" href="%VITE_ASSET_BASE_URL%/favicon.svg" />
+    <style>
+      :root {
+        --brand-mask: url('%VITE_ASSET_BASE_URL%/favicon.svg');
+        --register-background: url('%VITE_ASSET_BASE_URL%/images/register-workspace.webp');
+        --assistant-avatar: url('%VITE_ASSET_BASE_URL%/images/icons/assistant-avatar.svg');
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

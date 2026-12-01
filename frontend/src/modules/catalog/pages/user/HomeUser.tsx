@@ -1,5 +1,5 @@
-import assistantAvatar from '@/assets/icons/assistant-avatar.svg';
 import { EmptyState, Icon, IconName } from '@/components/ui';
+import { assistantAvatarUrl, resolveImageUrl } from '@/utils/image';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
@@ -56,7 +56,7 @@ export const HomeUser: React.FC = () => {
                     </div>
                 </div>
                 <div className="hero-art">
-                    <img src="/images/laptopstore-intro.webp" alt="" width={2172} height={724} fetchPriority="high" />
+                    <img src={resolveImageUrl('/images/laptopstore-intro.webp')} alt="" width={2172} height={724} fetchPriority="high" />
                 </div>
             </section>
 
@@ -114,7 +114,7 @@ export const HomeUser: React.FC = () => {
                             <p>Gọn nhẹ để mang theo khi đi học, đi làm hay di chuyển.</p>
                             <span className="collection-cta">Khám phá <Icon name="arrow-right" /></span>
                         </div>
-                        <img src="/images/collection-thin.webp" alt="" width={800} height={600} loading="lazy" />
+                        <img src={resolveImageUrl('/images/collection-thin.webp')} alt="" width={800} height={600} loading="lazy" />
                     </Link>
                     <Link to={categoryLink('Gaming')} className="collection collection-gaming">
                         <div className="collection-copy">
@@ -122,13 +122,13 @@ export const HomeUser: React.FC = () => {
                             <p>Đồ họa mạnh và màn hình mượt cho những tựa game yêu thích.</p>
                             <span className="collection-cta">Khám phá <Icon name="arrow-right" /></span>
                         </div>
-                        <img src="/images/collection-gaming.webp" alt="" width={800} height={600} loading="lazy" />
+                        <img src={resolveImageUrl('/images/collection-gaming.webp')} alt="" width={800} height={600} loading="lazy" />
                     </Link>
                 </div>
             </section>
 
             <section className="ai-banner" aria-labelledby="ai-banner-title">
-                <img className="assistant-avatar" src={assistantAvatar} alt="" width={56} height={56} />
+                <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={56} height={56} />
                 <div>
                     <h2 id="ai-banner-title">Tìm laptop cùng AI</h2>
                     <p>Cho AI biết nhu cầu và ngân sách để nhận gợi ý cấu hình phù hợp.</p>

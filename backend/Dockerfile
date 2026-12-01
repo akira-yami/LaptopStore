@@ -8,12 +8,8 @@ RUN mvn -B clean package -DskipTests
 
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
-RUN apk add --no-cache su-exec && \
-    addgroup -S spring && adduser -S spring -G spring && \
-    mkdir -p /app/uploads && chown -R spring:spring /app/uploads
+RUN addgroup -S spring && adduser -S spring -G spring
 COPY --from=builder --chown=spring:spring /build/target/app.jar /app/app.jar
-COPY uploads/products /app/seed-uploads/products
-RUN rm -f /app/seed-uploads/products/*.ps1 /app/seed-uploads/products/*.cmd
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+USER spring
 EXPOSE 8081
-ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]

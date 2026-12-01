@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { resolveImageUrl } from '@/utils/image';
 
-export const PLACEHOLDER_SILVER = '/images/product-silver.svg';
-export const PLACEHOLDER_DARK = '/images/product-dark.svg';
+export const PLACEHOLDER_SILVER = resolveImageUrl('/images/product-silver.svg');
+export const PLACEHOLDER_DARK = resolveImageUrl('/images/product-dark.svg');
 
 /** Ảnh minh họa thay thế khi sản phẩm chưa có ảnh hoặc ảnh lỗi (gaming → máy tối màu). */
 export const placeholderFor = (hint?: string | null) =>

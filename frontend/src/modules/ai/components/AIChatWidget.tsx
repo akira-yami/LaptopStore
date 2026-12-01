@@ -1,7 +1,6 @@
-import assistantAvatar from '@/assets/icons/assistant-avatar.svg';
 import { formatMoney, Icon } from '@/components/ui';
 import { env } from '@/config/env';
-import { resolveImageUrl } from '@/utils/image';
+import { assistantAvatarUrl, resolveImageUrl } from '@/utils/image';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAIChat } from '../hooks/useAIChat';
@@ -95,7 +94,7 @@ export const AIChatWidget: React.FC = () => {
       {isOpen ? (
         <div className="chat-panel" role="dialog" aria-label="Trợ lý AI LaptopStore">
           <div className="chat-panel-head">
-            <img className="assistant-avatar" src={assistantAvatar} alt="" width={40} height={40} />
+            <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={40} height={40} />
             <div style={{ flex: 1 }}>
               <strong style={{ display: 'block', fontSize: 13 }}>Trợ lý AI LaptopStore</strong>
               <small className="muted">Spring AI · Sản phẩm, thương hiệu &amp; đơn hàng</small>
@@ -237,7 +236,7 @@ export const AIChatWidget: React.FC = () => {
               </div>
             )}
             <button type="button" className="chat-fab-btn" aria-label="Tư vấn AI" aria-haspopup="dialog" onClick={openChat}>
-              <img className="assistant-avatar" src={assistantAvatar} alt="" width={34} height={34} />
+              <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={34} height={34} />
             </button>
           </div>
 

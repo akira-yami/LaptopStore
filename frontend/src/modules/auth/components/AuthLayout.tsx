@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '@/components/ui';
+import { resolveImageUrl } from '@/utils/image';
 
 interface AuthLayoutProps {
   title: string;
@@ -35,7 +36,7 @@ export const AuthLayout: React.FC<AuthLayoutProps> = ({ title, subtitle, error, 
         <div className="eyebrow">Công nghệ cho điều bạn muốn</div>
         <h2>Một chiếc laptop.<br />Ngàn điều có thể.</h2>
         <p>Học điều mới. Tạo điều hay.<br />Bắt đầu hành trình cùng LaptopStore.</p>
-        <img src="/images/hero-laptop.svg" alt="Laptop cho những ý tưởng mới" />
+        <img src={resolveImageUrl('/images/hero-laptop.svg')} alt="Laptop cho những ý tưởng mới" />
         <p className="small row gap8"><Icon name="shield" /> Chính hãng · Tận tâm · An toàn</p>
       </div>}
       <div className="auth-form">
