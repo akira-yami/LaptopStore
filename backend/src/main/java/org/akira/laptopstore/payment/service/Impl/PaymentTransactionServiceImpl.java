@@ -120,7 +120,8 @@ public class PaymentTransactionServiceImpl
                                 PaymentTransactionStatus.FAILED);
                 Payment payment = transaction.getPayment();
 
-                if (payment.getStatus() != PaymentStatus.PAID) {
+                if (payment.getStatus() != PaymentStatus.PAID
+                                && payment.getStatus() != PaymentStatus.REFUNDED) {
 
                         payment.setStatus(
                                         PaymentStatus.FAILED);

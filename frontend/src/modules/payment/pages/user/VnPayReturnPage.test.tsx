@@ -38,9 +38,30 @@ describe('VnPayReturnPage', () => {
     });
     expect(screen.getByText('REF-123')).toBeInTheDocument();
     expect(screen.getByText('15009999')).toBeInTheDocument();
+    expect(screen.getByText(/Đã xác nhận thanh toán đơn hàng/i)).toBeInTheDocument();
     expect(paymentApi.inspectVnpayReturn).toHaveBeenCalledWith({
       vnp_ResponseCode: '00',
       vnp_TxnRef: 'REF-123',
+    });
+  });
+
+  it('hiển thị cảnh báo khi thanh toán đến trễ sau lúc đơn đã bị hủy', async () => {
+    vi.mocked(paymentApi.inspectVnpayReturn).mockResolvedValue({
+      signatureValid: true,
+      successful: true,
+      transactionRef: 'REF-LATE',
+      responseCode: '00',
+      transactionStatus: '00',
+      transactionNo: '15009998',
+      orderId: 10,
+      orderConfirmed: false,
+      message: 'Đơn hàng đã hết hạn hủy trước khi nhận callback.',
+    });
+
+    renderReturnPage('/payment/vnpay-return?vnp_ResponseCode=00&vnp_TxnRef=REF-LATE');
+
+    await waitFor(() => {
+      expect(screen.getByText(/đơn hàng đã hết hạn hoặc đã hủy trước đó/i)).toBeInTheDocument();
     });
   });
 

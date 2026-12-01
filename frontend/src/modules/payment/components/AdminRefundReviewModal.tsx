@@ -22,13 +22,13 @@ export const AdminRefundReviewModal = ({ request, onClose, onReviewed }: {
     if (saving || (!approved && !note.trim())) return;
     try {
       setSaving(true);
-      const reviewed = await refundApi.review(request.id, approved, note.trim() || undefined, approved && returnOrder);
+      const reviewed = await refundApi.review(request.id, approved, note.trim() || undefined);
       if (reviewed.creditedToStoreCredit) {
         toast(returnOrder && reviewed.orderStatus === 'RETURNED'
           ? 'Đã xác nhận trả hàng và cộng tiền vào ví StoreCredit.'
-          : 'Đã duyệt và cộng tiền vào ví StoreCredit của khách.');
+          : 'Đã duyệt, hủy đơn và cộng tiền vào ví StoreCredit của khách.');
       } else {
-        toast(approved ? 'Đã duyệt yêu cầu hoàn tiền.' : 'Đã từ chối yêu cầu hoàn tiền.');
+        toast(approved ? 'Đã duyệt yêu cầu hoàn tiền và hủy đơn.' : 'Đã từ chối yêu cầu hoàn tiền.');
       }
       onReviewed();
     } catch (err) {
@@ -50,7 +50,7 @@ export const AdminRefundReviewModal = ({ request, onClose, onReviewed }: {
             onClick={() => void review(false)}>Từ chối</button>
           <button type="button" className="btn primary" disabled={saving}
             onClick={() => void review(true)}>
-            {saving ? 'Đang lưu…' : returnOrder ? 'Chấp nhận trả hàng' : 'Duyệt yêu cầu'}
+            {saving ? 'Đang lưu…' : returnOrder ? 'Chấp nhận trả hàng' : 'Duyệt và hủy đơn'}
           </button>
         </>
       )}
@@ -60,8 +60,10 @@ export const AdminRefundReviewModal = ({ request, onClose, onReviewed }: {
         {pending && (
           <>
             <p>
-              {returnOrder && 'Chỉ xác nhận sau khi đã nhận lại hàng. Khi đó hệ thống sẽ nhập lại kho. '}
-              Việc duyệt sẽ cộng {formatMoney(request.amount)} vào ví StoreCredit của khách.
+              {returnOrder
+                ? 'Chỉ xác nhận sau khi đã nhận lại hàng. Khi đó hệ thống sẽ chuyển đơn sang Đã trả hàng, nhập lại kho và cộng '
+                : 'Việc duyệt sẽ hủy đơn hàng, nhập lại kho và cộng '}
+              {formatMoney(request.amount)} vào ví StoreCredit nếu đơn đã thanh toán.
             </p>
             <label className="field">
               <span id="refund-review-note-label">Ghi chú xử lý</span>

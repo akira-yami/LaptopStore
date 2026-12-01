@@ -22,7 +22,7 @@ export interface StoreCreditEntry {
   createdAt: string;
 }
 
-export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REFUNDED';
 
 export type RefundRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
@@ -58,6 +58,8 @@ export interface PaymentResponse {
   status: PaymentStatus;
   createdAt: string;
   expiresAt: string | null;
+  collectedByUserId?: number | null;
+  collectedAt?: string | null;
 }
 
 export interface PaymentSessionResponse {
@@ -74,5 +76,6 @@ export interface VnPayReturnResponse {
   transactionStatus: string | null;
   transactionNo: string | null;
   orderId?: number | null;
+  orderConfirmed?: boolean | null;
   message: string;
 }

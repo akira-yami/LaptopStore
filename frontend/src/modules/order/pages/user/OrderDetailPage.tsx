@@ -17,17 +17,15 @@ import { paymentApi } from '@/modules/payment/api/paymentApi';
 import { OrderRefundSection } from '@/modules/payment/pages/user/OrderRefundSection';
 import { PAYMENT_METHOD_LABEL, PaymentResponse } from '@/modules/payment/types';
 import { AccountLayout } from '@/modules/user/components/AccountLayout';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
+import { OrderStatusTree } from '../../components/OrderStatusTree';
 import { OrderDetail } from '../../types';
 
-const STAGES = ['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED'];
-const COD_CANCELLATION_STATUSES = ['CONFIRMED', 'PACKING'];
-const stageOf = (status: string) => {
-  if (['CREATED', 'PENDING_PAYMENT'].includes(status)) return 0;
-  return STAGES.indexOf(status);
-};
+const DIRECT_CANCEL_STATUSES: OrderDetail['status'][] = ['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION'];
+const REFUND_FORM_STATUSES: OrderDetail['status'][] = ['CONFIRMED', 'PACKING', 'DELIVERY_FAILED', 'DELIVERED'];
+const REFUND_READONLY_STATUSES: OrderDetail['status'][] = ['CANCELLED', 'RETURNED'];
 
 const PAYMENT_STATUS_LABEL: Record<string, { label: string; tone: 'green' | 'orange' | 'red' | 'neutral' }> = {
   PAID: { label: 'Đã thanh toán', tone: 'green' },
@@ -35,6 +33,7 @@ const PAYMENT_STATUS_LABEL: Record<string, { label: string; tone: 'green' | 'ora
   FAILED: { label: 'Thanh toán thất bại', tone: 'red' },
   CANCELLED: { label: 'Đã hủy thanh toán', tone: 'red' },
   EXPIRED: { label: 'Hết hạn thanh toán', tone: 'red' },
+  REFUNDED: { label: 'Đã hoàn tiền', tone: 'neutral' },
 };
 
 export const OrderDetailPage = () => {
@@ -44,6 +43,7 @@ export const OrderDetailPage = () => {
   const [payment, setPayment] = useState<PaymentResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const payLockRef = useRef(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [cancelling, setCancelling] = useState(false);
@@ -72,7 +72,9 @@ export const OrderDetailPage = () => {
   }, [orderId, loadOrder]);
 
   const handlePayVnpay = async () => {
-    if (!order) return;
+    if (!order || payLockRef.current) return;
+    payLockRef.current = true;
+    let redirected = false;
     try {
       setPaying(true);
       let currentPayment = payment;
@@ -81,30 +83,29 @@ export const OrderDetailPage = () => {
         setPayment(currentPayment);
       }
       const session = await paymentApi.createVnpaySession(currentPayment.id);
+      redirected = true;
       window.location.assign(session.paymentUrl);
     } catch (err) {
       toast(apiErrorMessage(err, 'Không thể khởi tạo phiên thanh toán VNPay.'), { tone: 'error' });
     } finally {
-      setPaying(false);
+      if (!redirected) {
+        payLockRef.current = false;
+        setPaying(false);
+      }
     }
   };
 
   const handleCancelOrder = async () => {
     if (!order) return;
-    if (requiresCancelReason && !cancelReason.trim()) return;
     try {
       setCancelling(true);
       const updated = await orderApi.cancelOrder(order.id, cancelReason.trim() || undefined);
       setOrder(updated);
       setCancelModalOpen(false);
       setCancelReason('');
-      if (updated.cancellationRequestReason) {
-        toast(`Đã gửi yêu cầu hủy đơn hàng #${order.orderCode}.`);
-      } else {
-        const refreshedPayment = await paymentApi.getByOrder(updated.id).catch(() => null);
-        if (refreshedPayment) setPayment(refreshedPayment);
-        toast(`Đã hủy đơn hàng #${order.orderCode}.`);
-      }
+      const refreshedPayment = await paymentApi.getByOrder(updated.id).catch(() => null);
+      if (refreshedPayment) setPayment(refreshedPayment);
+      toast(`Đã hủy đơn hàng #${order.orderCode}.`);
     } catch (err) {
       toast(apiErrorMessage(err, 'Không thể hủy đơn hàng ở trạng thái hiện tại.'), { tone: 'error' });
     } finally {
@@ -121,20 +122,12 @@ export const OrderDetailPage = () => {
   }
   if (!order) return <AccountLayout title="Chi tiết đơn hàng"><Spinner /></AccountLayout>;
 
-  const current = stageOf(order.status);
-  const interrupted = current < 0;
-  const canRequestCodCancellation = order.paymentMethod === 'COD' && COD_CANCELLATION_STATUSES.includes(order.status);
-  const canCancelDirect = order.status === 'PENDING_PAYMENT' || order.status === 'WAITING_CONFIRMATION';
-  const canCancel = !order.cancellationRequestReason && (canRequestCodCancellation || canCancelDirect);
-  const requiresCancelReason = canRequestCodCancellation;
+  const canCancel = !order.refundHold && DIRECT_CANCEL_STATUSES.includes(order.status);
+  const canShowRefundForm = REFUND_FORM_STATUSES.includes(order.status);
+  const canShowRefundSection = canShowRefundForm || REFUND_READONLY_STATUSES.includes(order.status);
   const canPayVnpay = order.status === 'PENDING_PAYMENT';
   const canReview = order.status === 'DELIVERED';
   const paymentBadge = payment ? PAYMENT_STATUS_LABEL[payment.status] : null;
-
-  const historyDate = (status: string) => {
-    const h = order.statusHistories.find((x) => x.toStatus === status);
-    return h ? formatDateTime(h.changedAt) : 'Tiếp theo';
-  };
 
   return (
     <AccountLayout
@@ -149,7 +142,7 @@ export const OrderDetailPage = () => {
           )}
           {canCancel && (
             <button type="button" className="btn danger sm" disabled={cancelling} onClick={() => setCancelModalOpen(true)}>
-              {canRequestCodCancellation ? 'Yêu cầu hủy đơn hàng' : 'Hủy đơn hàng'}
+              Hủy đơn hàng
             </button>
           )}
           <Link to="/orders" className="btn sm"><Icon name="arrow-left" /> Tất cả đơn hàng</Link>
@@ -157,12 +150,12 @@ export const OrderDetailPage = () => {
       )}
     >
       <div className="stack">
-        {order.cancellationRequestReason && (
+        {order.refundHold && (
           <div className="notice" role="status">
             <Icon name="clock" />
             <div>
-              <strong>Yêu cầu hủy đơn hàng đang chờ duyệt</strong>
-              <p className="small muted">{order.cancellationRequestReason}</p>
+              <strong>Đơn hàng đang chờ duyệt yêu cầu hoàn tiền</strong>
+              <p className="small muted">Yêu cầu của bạn đang được quản trị viên xem xét.</p>
             </div>
           </div>
         )}
@@ -175,28 +168,22 @@ export const OrderDetailPage = () => {
             </div>
           </div>
         )}
+        {!canPayVnpay && payment?.method === 'VNPAY' && payment?.status === 'PAID' && order.status === 'CONFIRMED' && (
+          <div className="notice" role="status">
+            <Icon name="check" />
+            <div>
+              <strong>Đã thanh toán qua VNPay</strong>
+              <p className="small muted">Đơn hàng đã được xác nhận thanh toán thành công và đang chờ cửa hàng chuẩn bị giao.</p>
+            </div>
+          </div>
+        )}
 
         <section className="panel">
           <div className="row between wrap">
             <h3>Hành trình đơn hàng</h3>
             <OrderStatusBadge status={order.status} />
           </div>
-          {interrupted ? (
-            <div className="notice red" style={{ marginTop: 16 }}>
-              <Icon name="alert" />
-              <div><strong>{ORDER_STATUS[order.status]?.label ?? order.status}</strong><p>Cập nhật lúc {formatDateTime(order.updatedAt)}.</p></div>
-            </div>
-          ) : (
-            <div className="timeline">
-              {STAGES.map((s, i) => (
-                <div key={s} className={`timeline-step ${i < current ? 'done' : i === current ? 'current' : ''}`}>
-                  <div className="step-dot">{i < current ? '✓' : i + 1}</div>
-                  <strong>{ORDER_STATUS[s].label}</strong>
-                  <small>{historyDate(s)}</small>
-                </div>
-              ))}
-            </div>
-          )}
+          <OrderStatusTree order={order} paymentMethod={payment?.method} />
           {order.statusHistories.some((h) => h.note) && (
             <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
               <p className="small muted" style={{ marginBottom: 6 }}>Ghi chú cập nhật trạng thái</p>
@@ -269,37 +256,33 @@ export const OrderDetailPage = () => {
             <div className="summary-line total"><span>Tổng cộng</span><strong>{formatMoney(order.totalAmount)}</strong></div>
           </section>
         </div>
-        {payment?.status === 'PAID' && payment.orderId === order.id && (
+        {canShowRefundSection && (
           <OrderRefundSection
             key={order.id}
             orderId={order.id}
-            allowNewRequest={!['RETURNED', 'CANCELLED'].includes(order.status)}
+            allowNewRequest={canShowRefundForm}
           />
         )}
       </div>
 
       <Modal
         open={cancelModalOpen}
-        title={`${canRequestCodCancellation ? 'Yêu cầu hủy đơn hàng' : 'Hủy đơn hàng'} #${order.orderCode}?`}
+        title={`Hủy đơn hàng #${order.orderCode}?`}
         onClose={() => setCancelModalOpen(false)}
         actions={(
           <>
             <button type="button" className="btn" onClick={() => setCancelModalOpen(false)}>Đóng</button>
-            <button type="button" className="btn danger" disabled={cancelling || (requiresCancelReason && !cancelReason.trim())} onClick={() => void handleCancelOrder()}>
-              {canRequestCodCancellation
-                ? (cancelling ? 'Đang gửi...' : 'Gửi yêu cầu hủy')
-                : (cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn')}
+            <button type="button" className="btn danger" disabled={cancelling} onClick={() => void handleCancelOrder()}>
+              {cancelling ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
             </button>
           </>
         )}
       >
         <p className="muted" style={{ marginBottom: 14 }}>
-          {canRequestCodCancellation
-            ? 'Đơn hàng sẽ được hủy sau khi nhân viên duyệt yêu cầu.'
-            : 'Tồn kho và mã giảm giá (nếu có) sẽ được hoàn lại sau khi hủy đơn thành công.'}
+          Tồn kho và mã giảm giá (nếu có) sẽ được hoàn lại sau khi hủy đơn thành công.
         </p>
         <label className="field">
-          <span>{requiresCancelReason ? 'Lý do hủy (bắt buộc)' : 'Lý do hủy (tùy chọn)'}</span>
+          <span>Lý do hủy (tùy chọn)</span>
           <textarea
             rows={3}
             maxLength={300}

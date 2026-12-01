@@ -18,10 +18,11 @@ public interface VnPayCallbackService {
         VnPayIpnResponse handleIpn(Map<String, String> params);
 
         /**
-         * Kiểm tra dữ liệu khi VNPay redirect trình duyệt người dùng về hệ thống.
+         * Xác minh và chốt kết quả khi VNPay redirect trình duyệt người dùng về hệ thống.
          *
-         * Chỉ dùng để hiển thị kết quả cho người dùng.
-         * Không dùng return URL để quyết định Payment = PAID.
+         * Xác thực đầy đủ chữ ký HMAC-SHA512, TMN code, số tiền khớp Payment và cập nhật
+         * trạng thái Payment/Order idempotent (hữu ích cả khi IPN không tới được localhost
+         * hoặc đến chậm hơn redirect).
          */
         VnPayReturnResponse inspectReturn(Map<String, String> params);
 }

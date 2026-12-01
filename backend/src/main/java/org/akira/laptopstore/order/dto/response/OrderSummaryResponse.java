@@ -20,4 +20,18 @@ public class OrderSummaryResponse {
     private String recipientName;
     private Instant createdAt;
     private String cancellationRequestReason;
+    private boolean refundHold;
+
+    public OrderSummaryResponse(
+            Long id,
+            String orderCode,
+            OrderStatus status,
+            Integer totalItems,
+            BigDecimal totalAmount,
+            String recipientName,
+            Instant createdAt,
+            String cancellationRequestReason
+    ) {
+        this(id, orderCode, status, totalItems, totalAmount, recipientName, createdAt, cancellationRequestReason, false);
+    }
 }

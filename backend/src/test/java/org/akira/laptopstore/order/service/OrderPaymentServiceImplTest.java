@@ -1,6 +1,7 @@
 package org.akira.laptopstore.order.service;
 
 import org.akira.laptopstore.order.entity.Order;
+import org.akira.laptopstore.order.entity.OrderStatusHistory;
 import org.akira.laptopstore.order.entity.enums.CheckoutPaymentMethod;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.event.OrderStatusChangedEvent;
@@ -60,7 +61,9 @@ class OrderPaymentServiceImplTest {
         assertTrue(confirmed);
         assertEquals(OrderStatus.CONFIRMED, order.getStatus());
         verify(orderRepository).save(order);
-        verify(orderStatusHistoryRepository).save(any());
+        ArgumentCaptor<OrderStatusHistory> historyCaptor = ArgumentCaptor.forClass(OrderStatusHistory.class);
+        verify(orderStatusHistoryRepository).save(historyCaptor.capture());
+        assertEquals("Thanh toán trực tuyến VNPay thành công", historyCaptor.getValue().getNote());
 
         ArgumentCaptor<OrderStatusChangedEvent> eventCaptor = ArgumentCaptor.forClass(OrderStatusChangedEvent.class);
         verify(eventPublisher).publishEvent(eventCaptor.capture());

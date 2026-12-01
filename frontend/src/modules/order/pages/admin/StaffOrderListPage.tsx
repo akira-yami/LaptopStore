@@ -1,16 +1,18 @@
 import { apiErrorMessage, Badge, formatDateTime, formatMoney, Icon, Modal, ORDER_STATUS, OrderStatusBadge, PageHeading, Pager, Spinner, useToast } from '@/components/ui';
 import { paymentApi } from '@/modules/payment/api/paymentApi';
 import { refundApi } from '@/modules/payment/api/refundApi';
-import { AdminRefundReviewModal, canReturnRefund } from '@/modules/payment/components/AdminRefundReviewModal';
+import { AdminRefundReviewModal } from '@/modules/payment/components/AdminRefundReviewModal';
 import { PAYMENT_METHOD_LABEL, PaymentResponse, RefundRequest } from '@/modules/payment/types';
 import { useCallback, useEffect, useState } from 'react';
 import { orderApi } from '../../api/orderApi';
+import { OrderStatusTree } from '../../components/OrderStatusTree';
 import { OrderDetail, OrderStatus, OrderSummary } from '../../types';
 
 const formatPaymentBadge = (payment?: PaymentResponse): { label: string; tone: 'green' | 'orange' | 'red' | 'neutral' } | null => {
   if (!payment) return null;
   const methodLabel = PAYMENT_METHOD_LABEL[payment.method];
   if (payment.status === 'PAID') return { label: `${methodLabel} · Đã thanh toán`, tone: 'green' };
+  if (payment.status === 'REFUNDED') return { label: `${methodLabel} · Đã hoàn tiền`, tone: 'neutral' };
   if (payment.status === 'PENDING') {
     return {
       label: payment.method === 'COD' ? 'COD · Chờ thu' : 'VNPay · Chờ TT',
@@ -21,7 +23,7 @@ const formatPaymentBadge = (payment?: PaymentResponse): { label: string; tone: '
   return { label: `${methodLabel} · Thất bại`, tone: 'red' };
 };
 
-// Các bước xử lý thông thường. Đơn có yêu cầu hủy chờ staff/admin duyệt.
+// Các bước xử lý thông thường. Đơn có refundHold tạm khóa chuyển trạng thái chờ duyệt hoàn tiền.
 const NEXT: Record<string, OrderStatus[]> = {
   CREATED: ['WAITING_CONFIRMATION', 'PENDING_PAYMENT'],
   PENDING_PAYMENT: ['CANCELLED'],
@@ -65,7 +67,6 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
   const [recordingCod, setRecordingCod] = useState(false);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
-  const isCancellationApproval = pending?.to === 'CANCELLED' && Boolean(pending.order.cancellationRequestReason);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -88,18 +89,19 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
       setOrders(res.content);
       setTotalPages(res.totalPages);
       const ids = res.content.map((o) => o.id);
-      const deliveredIds = res.content.filter((o) => o.status === 'DELIVERED').map((o) => o.id);
       const [payments, refunds] = await Promise.all([
         paymentApi.getByOrderIdsForStaff(ids).catch(() => [] as PaymentResponse[]),
-        canReviewReturns && deliveredIds.length > 0
-          ? refundApi.list(0, 'PENDING', deliveredIds).then((result) => result.content).catch(() => {
+        canReviewReturns && ids.length > 0
+          ? refundApi.list(0, 'PENDING', ids).then((result) => result.content).catch(() => {
             setReturnLoadError(true);
             return [];
           })
           : Promise.resolve([]),
       ]);
       setPaymentsByOrderId(Object.fromEntries(payments.map((pay) => [pay.orderId, pay])));
-      setReturnsByOrderId(Object.fromEntries(refunds.filter(canReturnRefund).map((refund) => [refund.orderId, refund])));
+      setReturnsByOrderId(Object.fromEntries(
+        refunds.filter((refund) => refund.status === 'PENDING').map((refund) => [refund.orderId, refund]),
+      ));
     } catch {
       setError('Không thể tải danh sách đơn hàng.');
     } finally {
@@ -180,7 +182,7 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
           ))}
         </div>
       </div>
-      {returnLoadError && <p role="alert" className="notice red">Không thể tải yêu cầu trả hàng. Bấm Làm mới để thử lại.</p>}
+      {returnLoadError && <p role="alert" className="notice red">Không thể tải yêu cầu hoàn tiền. Bấm Làm mới để thử lại.</p>}
 
       {loading ? <Spinner /> : (
         <div className="table-wrap">
@@ -193,9 +195,9 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
                 <tr><td colSpan={7} className="table-empty">Không có đơn hàng phù hợp. Thử đổi bộ lọc.</td></tr>
               ) : orders.map((o) => {
                 const payment = paymentsByOrderId[o.id];
-                const returnRequest = canReviewReturns && o.status === 'DELIVERED' ? returnsByOrderId[o.id] : undefined;
+                const returnRequest = canReviewReturns ? returnsByOrderId[o.id] : undefined;
                 const paymentBadge = formatPaymentBadge(payment);
-                const transitions: OrderStatus[] = o.cancellationRequestReason ? ['CANCELLED'] : NEXT[o.status] ?? [];
+                const transitions: OrderStatus[] = o.refundHold ? [] : NEXT[o.status] ?? [];
                 const canRecordCod = o.status === 'DELIVERED'
                   && payment?.method === 'COD'
                   && payment.status === 'PENDING';
@@ -208,13 +210,15 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
                   <td>{paymentBadge ? <Badge tone={paymentBadge.tone}>{paymentBadge.label}</Badge> : <span className="muted small">—</span>}</td>
                   <td>
                     <OrderStatusBadge status={o.status} />
-                    {o.cancellationRequestReason && <div className="subcell">Chờ duyệt yêu cầu hủy</div>}
+                    {o.refundHold && <div className="subcell">Chờ duyệt hoàn tiền</div>}
                   </td>
                   <td>
                     <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
                       <button type="button" className="btn sm" onClick={() => void openDetail(o.id)}>Xem</button>
                       {returnRequest && (
-                        <button type="button" className="btn sm soft" onClick={() => setReturnTarget(returnRequest)}>Trả hàng</button>
+                        <button type="button" className="btn sm soft" onClick={() => setReturnTarget(returnRequest)}>
+                          {o.status === 'DELIVERED' ? 'Trả hàng' : 'Duyệt hoàn tiền'}
+                        </button>
                       )}
                       {canRecordCod && (
                         <button
@@ -232,7 +236,7 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
                           className={`btn sm ${to === 'CANCELLED' || to === 'DELIVERY_FAILED' ? 'danger' : 'soft'}`}
                           onClick={() => { setNote(''); setPending({ order: o, to }); }}
                         >
-                          {o.cancellationRequestReason ? 'Duyệt yêu cầu hủy' : ORDER_STATUS[to]?.label ?? to}
+                          {ORDER_STATUS[to]?.label ?? to}
                         </button>
                       ))}
                     </div>
@@ -256,25 +260,19 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
 
       <Modal
         open={!!pending}
-        title={pending ? (isCancellationApproval
-          ? `Duyệt yêu cầu hủy đơn #${pending.order.orderCode}?`
-          : `Chuyển đơn #${pending.order.orderCode} sang “${ORDER_STATUS[pending.to]?.label ?? pending.to}”?`) : ''}
+        title={pending ? `Chuyển đơn #${pending.order.orderCode} sang “${ORDER_STATUS[pending.to]?.label ?? pending.to}”?` : ''}
         onClose={() => setPending(null)}
         actions={<>
           <button type="button" className="btn" onClick={() => setPending(null)}>Hủy</button>
           <button type="button" className="btn primary" disabled={saving} onClick={() => void confirmTransition()}>
-            {saving ? 'Đang lưu...' : isCancellationApproval ? 'Xác nhận duyệt hủy' : 'Xác nhận'}
+            {saving ? 'Đang lưu...' : 'Xác nhận'}
           </button>
         </>}
       >
         <p className="muted" style={{ marginBottom: 14 }}>Thao tác được ghi vào lịch sử đơn hàng.</p>
-        {isCancellationApproval ? (
-          <p><strong>Lý do khách yêu cầu hủy</strong><br />{pending?.order.cancellationRequestReason}</p>
-        ) : (
-          <label className="field"><span>Ghi chú (tùy chọn)</span>
-            <textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 70 }} />
-          </label>
-        )}
+        <label className="field"><span>Ghi chú (tùy chọn)</span>
+          <textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 70 }} />
+        </label>
       </Modal>
 
       <Modal
@@ -312,8 +310,8 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
               </div>
               <OrderStatusBadge status={detail.status} />
             </div>
-            {detail.cancellationRequestReason && (
-              <p><strong>Yêu cầu hủy đang chờ duyệt</strong><br />{detail.cancellationRequestReason}</p>
+            {detail.refundHold && (
+              <p className="small muted">Đơn hàng đang chờ duyệt yêu cầu hoàn tiền.</p>
             )}
             <div className="table-wrap">
               <table className="data-table">
@@ -329,6 +327,13 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
               </table>
             </div>
             <div className="summary-line total"><span>Tổng cộng</span><strong>{formatMoney(detail.totalAmount)}</strong></div>
+            <div>
+              <h3 style={{ marginBottom: 4 }}>Cây trạng thái đơn hàng</h3>
+              <OrderStatusTree
+                order={detail}
+                paymentMethod={paymentsByOrderId[detail.id]?.method ?? detail.paymentMethod}
+              />
+            </div>
             <div>
               <h3 style={{ marginBottom: 8 }}>Lịch sử trạng thái</h3>
               {detail.statusHistories.map((h) => (

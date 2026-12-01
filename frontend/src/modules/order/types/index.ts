@@ -20,7 +20,7 @@ export interface OrderSummary {
   totalAmount: number;
   recipientName: string;
   createdAt: string;
-  cancellationRequestReason?: string | null;
+  refundHold?: boolean;
 }
 
 export interface OrderItem {

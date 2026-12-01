@@ -10,6 +10,8 @@ import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.repository.OrderItemRepository;
 import org.akira.laptopstore.order.repository.OrderRepository;
 import org.akira.laptopstore.order.service.OrderQueryService;
+import org.akira.laptopstore.user.dto.PublicUserProfile;
+import org.akira.laptopstore.user.service.UserService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,7 @@ public class OrderQueryServiceImpl implements OrderQueryService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
+    private final UserService userService;
 
     @Override
     public BigDecimal getOrderTotalAmount(Long orderId) {
@@ -41,7 +44,11 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         OrderItem orderItem = orderItemRepository.findById(orderItemId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order item not found: " + orderItemId));
 
-        return toReviewInfo(orderItem);
+        Long userId = orderItem.getOrder() != null ? orderItem.getOrder().getUserId() : null;
+        Map<Long, PublicUserProfile> profiles = userId != null
+                ? userService.getPublicProfiles(List.of(userId))
+                : Map.of();
+        return toReviewInfo(orderItem, profiles.get(userId));
     }
 
     // Lấy thông tin cả một trang review trong một lần gọi
@@ -50,9 +57,15 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         if (orderItemIds == null || orderItemIds.isEmpty()) {
             return List.of();
         }
-        return orderItemRepository.findAllWithOrderByIdIn(orderItemIds)
-                .stream()
-                .map(this::toReviewInfo)
+        List<OrderItem> items = orderItemRepository.findAllWithOrderByIdIn(orderItemIds);
+        List<Long> userIds = items.stream()
+                .map(item -> item.getOrder() != null ? item.getOrder().getUserId() : null)
+                .filter(id -> id != null && id > 0)
+                .distinct()
+                .toList();
+        Map<Long, PublicUserProfile> profiles = userService.getPublicProfiles(userIds);
+        return items.stream()
+                .map(item -> toReviewInfo(item, item.getOrder() != null ? profiles.get(item.getOrder().getUserId()) : null))
                 .toList();
     }
 
@@ -74,13 +87,15 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         return orderItemRepository.findIdsByUserId(userId);
     }
 
-    private OrderItemReviewInfo toReviewInfo(OrderItem orderItem) {
+    private OrderItemReviewInfo toReviewInfo(OrderItem orderItem, PublicUserProfile profile) {
         Order order = orderItem.getOrder();
 
         return OrderItemReviewInfo.builder()
                 .orderItemId(orderItem.getId())
                 .orderId(order.getId())
                 .userId(order.getUserId())
+                .reviewerName(profile != null ? profile.displayName() : null)
+                .reviewerAvatarUrl(profile != null ? profile.avatarUrl() : null)
                 .productId(orderItem.getProductId())
                 .variantId(orderItem.getVariantId())
                 .productName(orderItem.getProductName())

@@ -14,6 +14,10 @@ public class OrderItemReviewInfo {
 
     private Long userId;
 
+    private String reviewerName;
+
+    private String reviewerAvatarUrl;
+
     private Long productId;
 
     private Long variantId;

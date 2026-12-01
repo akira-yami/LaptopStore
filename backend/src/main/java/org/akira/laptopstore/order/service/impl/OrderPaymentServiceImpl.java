@@ -82,6 +82,7 @@ public class OrderPaymentServiceImpl
                         .toStatus(OrderStatus.CONFIRMED)
                         .changedAt(changedAt)
                         .changedByUserId(null)
+                        .note("Thanh toán trực tuyến VNPay thành công")
                         .build());
 
         eventPublisher.publishEvent(new OrderStatusChangedEvent(

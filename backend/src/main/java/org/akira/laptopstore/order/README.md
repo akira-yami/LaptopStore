@@ -14,10 +14,10 @@
 | Entity | `Order`, `OrderItem`, `OrderStatusHistory` |
 | Enum | `OrderStatus`, `CheckoutPaymentMethod` |
 | Repository | `OrderRepository`, `OrderItemRepository`, `OrderStatusHistoryRepository` |
-| Service | `OrderService`, `OrderServiceImpl`, `OrderQueryService`, `OrderQueryServiceImpl` |
+| Service | `OrderService`, `OrderServiceImpl`, `OrderQueryService`, `OrderQueryServiceImpl`, `OrderRefundService`, `OrderRefundServiceImpl` |
 | Controller | `OrderController` |
 | Request DTO | `CreateOrderRequest`, `CheckoutPreviewRequest`, `UpdateOrderStatusRequest` |
-| Response DTO | `OrderResponse`, `OrderSummaryResponse`, `OrderPageResponse`, `OrderItemResponse`, `OrderStatusHistoryResponse`, `CheckoutPreviewResponse`, `OrderItemReviewInfo` |
+| Response DTO | `OrderResponse`, `OrderSummaryResponse`, `OrderPageResponse`, `OrderItemResponse`, `OrderStatusHistoryResponse`, `CheckoutPreviewResponse`, `OrderItemReviewInfo`, `RefundEligibility` |
 
 ## Dữ liệu và phụ thuộc
 
@@ -39,18 +39,18 @@
 - Hỗ trợ chọn địa chỉ qua `addressId` (kiểm tra quyền sở hữu qua `AddressService.getAddressById` và ghép snapshot địa chỉ) hoặc truyền trực tiếp `recipientName`, `recipientPhone`, `shippingAddress`.
 - Validate phương thức thanh toán (`COD`, `VNPAY`, `STORE_CREDIT`), kiểm tra tồn kho khả dụng (`availableQuantity`) của từng biến thể và hiệu lực/điều kiện mã giảm giá (`CouponService.evaluateForCheckout`) trước khi lưu `Order`.
 - Đơn StoreCredit bắt đầu ở `CONFIRMED` sau khi module payment trừ đủ số dư và tạo payment `PAID` trong transaction checkout.
-- `OrderRefundService.confirmRefund` ghi `RETURNED` và nhập lại kho khi ADMIN chấp nhận yêu cầu của đơn đã giao, trong transaction duyệt hoàn tiền.
+- `OrderRefundService` cung cấp hợp đồng cho `payment`: `prepareRefund(Long orderId) -> RefundEligibility`, `confirmRefund(Long orderId, Long adminId, Long refundRequestId) -> Long`, `releaseRefundHold(Long orderId) -> void`. Server tự quyết định chuyển `CANCELLED` (từ `CONFIRMED`, `PACKING`, `DELIVERY_FAILED` → `restoreForOrder` + `releaseForOrder` + `OrderCancelledEvent(orderId, false)`) hoặc `RETURNED` (từ `DELIVERED` → `restoreForReturnedOrder` + `releaseForOrder` + `LoyaltyService.reversePointsForReturnedOrder` với key `REVERSE_ORDER_{orderId}`).
+- `OrderResponse` và `OrderSummaryResponse` trả thêm trường `refundHold` (`boolean`) phản ánh `orders.refund_hold`.
 - Giá, phí vận chuyển, giảm giá và tổng thanh toán được tính hoàn toàn ở server.
 - Hỗ trợ `Idempotency-Key` ràng buộc theo user; cùng key và cùng payload trả lại đơn đã tạo, khác payload trả lỗi.
 
 ## Lifecycle và API xử lý đơn
 
 - Trạng thái đóng gói là `PACKING`; V6 chuyển dữ liệu `PACKED` cũ trong orders/history.
-- STAFF/ADMIN đọc chi tiết qua GET /api/v1/staff/orders/{orderId}.
-- PUT /api/v1/staff/orders/{orderId}/status chỉ cho bước kế tiếp hợp lệ; đơn online chỉ xác nhận sau payment đã xác minh. DELIVERY_FAILED giao lại dưới 3 lần thất bại.
-- Chủ đơn COD dùng `POST /api/v1/me/orders/{orderId}/cancel` để hủy ngay ở `WAITING_CONFIRMATION`, với lý do tùy chọn. Ở `CONFIRMED` hoặc `PACKING`, khách phải nhập lý do để gửi yêu cầu. Đơn giữ nguyên trạng thái và hiển thị `cancellationRequestReason` trong danh sách và chi tiết trong lúc chờ duyệt.
-- STAFF/ADMIN duyệt bằng `PUT /api/v1/staff/orders/{orderId}/status` với `{"status":"CANCELLED"}`. Yêu cầu đang chờ duyệt chặn các bước xử lý tiếp theo. Khi duyệt, lý do của khách và người duyệt được ghi vào lịch sử trạng thái, sau đó thực hiện hoàn kho, giải phóng lượt dùng mã giảm giá và hủy thanh toán COD đang chờ thu.
-- Flyway V11 bổ sung `orders.payment_method` và `orders.cancellation_request_reason`, đồng thời điền phương thức của đơn cũ từ bản ghi thanh toán hoặc trạng thái lúc tạo đơn.
+- STAFF/ADMIN đọc chi tiết qua `GET /api/v1/staff/orders/{orderId}`.
+- `PUT /api/v1/staff/orders/{orderId}/status` chỉ cho bước kế tiếp hợp lệ và bị chặn với `409 REFUND_REVIEW_PENDING` khi `refundHold = true`. Đơn online chỉ xác nhận sau payment đã xác minh. `DELIVERY_FAILED` giao lại dưới 3 lần thất bại.
+- Chủ đơn dùng `POST /api/v1/me/orders/{orderId}/cancel` để hủy trực tiếp ở `CREATED`, `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION` (với `reason` tùy chọn; chặn với `409 REFUND_REVIEW_PENDING` nếu `refundHold = true`). Ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}`, khách gửi yêu cầu hủy/hoàn hợp nhất qua `POST /api/v1/me/orders/{orderId}/refund-request` (áp dụng cả `COD`, `VNPAY`, `STORE_CREDIT`) làm bật `orders.refund_hold = true`.
+- Luồng cũ `cancellationRequestReason` (`COD_CANCELLATION_STATUSES`, `CANCELLATION_REQUEST_PENDING`) đã được gỡ bỏ. Flyway V19 thêm `orders.refund_hold`, migrate yêu cầu mở ở `CONFIRMED`/`PACKING` sang `refund_requests` (`PENDING`) và xóa `cancellation_request_reason` của chúng trong khi giữ lại cột để tương thích ngược V11.
 - Hủy và cập nhật trạng thái khóa hàng order. Lặp cùng trạng thái/hủy trả kết quả hiện tại, không ghi lại lịch sử hoặc hoàn kho/coupon.
 - Quét hết hạn khóa các đơn PENDING_PAYMENT, xử lý status/history/stock/coupon cùng transaction; lỗi bất kỳ rollback cả đợt và được báo ra scheduler.
 - UI flow theo Figma: /cart → /checkout → /orders/:id; /orders; /staff/orders → /staff/orders/:id. Các trạng thái loading, rỗng, lỗi, hết hạn và giao thất bại được xử lý trên từng màn.

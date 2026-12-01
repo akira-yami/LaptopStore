@@ -45,6 +45,12 @@ public class Payment {
     @Column(name = "expires_at")
     private Instant expiresAt;
 
+    @Column(name = "collected_by_user_id")
+    private Long collectedByUserId;
+
+    @Column(name = "collected_at")
+    private Instant collectedAt;
+
     @PrePersist
     public void prePersist() {
         Instant now = Instant.now();

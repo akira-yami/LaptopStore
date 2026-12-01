@@ -48,6 +48,10 @@ public class Order {
     @Column(name = "cancellation_request_reason", length = 500)
     private String cancellationRequestReason;
 
+    @Column(name = "refund_hold", nullable = false)
+    @Builder.Default
+    private boolean refundHold = false;
+
     @Column(name = "subtotal", nullable = false)
     private BigDecimal subtotal;
 

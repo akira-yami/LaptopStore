@@ -20,7 +20,7 @@ public interface RefundRequestService {
     Page<RefundRequestResponse> list(RefundRequestStatus status, List<Long> orderIds, Pageable pageable);
 
     // Duyệt hoặc từ chối yêu cầu hoàn tiền
-    RefundRequestResponse review(Long adminId, Long requestId, boolean approved, boolean returnOrder, String note);
+    RefundRequestResponse review(Long adminId, Long requestId, boolean approved, String note);
     
     // Xem ảnh minh chứng thuộc yêu cầu của mình
     EvidenceFile getOwnEvidence(Long userId, Long requestId, Long evidenceId);

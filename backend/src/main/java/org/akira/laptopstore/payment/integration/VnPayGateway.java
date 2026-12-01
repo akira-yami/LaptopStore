@@ -35,9 +35,22 @@ public class VnPayGateway {
                         String clientIp,
                         Instant expiresAt) {
 
+                return createPaymentUrl(amount, transactionRef, clientIp, expiresAt, null);
+        }
+
+        public String createPaymentUrl(
+                        BigDecimal amount,
+                        String transactionRef,
+                        String clientIp,
+                        Instant expiresAt,
+                        String returnUrlOverride) {
+
                 validateConfiguration();
 
                 Instant now = Instant.now();
+                String effectiveReturnUrl = StringUtils.hasText(returnUrlOverride)
+                                ? returnUrlOverride.trim()
+                                : properties.getReturnUrl();
 
                 Map<String, String> params = new TreeMap<>();
 
@@ -70,7 +83,7 @@ public class VnPayGateway {
 
                 params.put(
                                 "vnp_ReturnUrl",
-                                properties.getReturnUrl());
+                                effectiveReturnUrl);
 
                 params.put(
                                 "vnp_IpAddr",

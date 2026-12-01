@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.order.dto.RefundEligibility;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.service.OrderQueryService;
 import org.akira.laptopstore.order.service.OrderRefundService;
@@ -27,6 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -68,20 +70,22 @@ public class RefundRequestServiceImpl implements RefundRequestService {
         if (files.size() > MAX_IMAGES) {
             throw new ValidationException("Chỉ được đính kèm tối đa 3 ảnh minh chứng");
         }
+        List<EvidenceFile> evidence = files.stream().map(this::readImage).toList();
 
-        var payment = paymentRepository.findByOrderIdForUpdate(orderId)
-                .filter(p -> p.getStatus() == PaymentStatus.PAID)
-                .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "ORDER_NOT_PAID",
-                        "Chỉ có thể yêu cầu hoàn tiền cho đơn đã thanh toán"));
+        RefundEligibility eligibility = orderRefundService.prepareRefund(orderId);
+        var payment = paymentRepository.findByOrderIdForUpdate(orderId).orElse(null);
         if (refundRepository.existsByOrderIdAndStatusIn(orderId, BLOCKING_STATUSES)) {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REQUEST_EXISTS",
                     "Đơn hàng đã có yêu cầu hoàn tiền đang chờ duyệt hoặc đã được duyệt");
         }
 
-        List<EvidenceFile> evidence = files.stream().map(this::readImage).toList();
+        BigDecimal refundAmount = (payment != null && payment.getStatus() == PaymentStatus.PAID)
+                ? payment.getAmount()
+                : (eligibility.totalAmount() != null ? eligibility.totalAmount() : orderQueryService.getOrderTotalAmount(orderId));
+
         var refund = refundRepository.save(RefundRequest.builder()
                 .orderId(orderId)
-                .amount(payment.getAmount())
+                .amount(refundAmount)
                 .reason(normalizedReason)
                 .status(RefundRequestStatus.PENDING)
                 .createdAt(Instant.now())
@@ -93,7 +97,7 @@ public class RefundRequestServiceImpl implements RefundRequestService {
                         .content(file.content())
                         .build())
                 .toList());
-        return toResponse(refund, getOrderStatus(orderId), savedImages.stream().map(RefundRequestEvidence::getId).toList());
+        return toResponse(refund, eligibility.status(), savedImages.stream().map(RefundRequestEvidence::getId).toList());
     }
 
     @Override
@@ -119,10 +123,7 @@ public class RefundRequestServiceImpl implements RefundRequestService {
 
     @Override
     @Transactional
-    public RefundRequestResponse review(Long adminId, Long requestId, boolean approved, boolean returnOrder, String note) {
-        if (returnOrder && !approved) {
-            throw new ValidationException("Chọn chấp nhận yêu cầu để xác nhận trả hàng");
-        }
+    public RefundRequestResponse review(Long adminId, Long requestId, boolean approved, String note) {
         var refund = refundRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu hoàn tiền"));
         var decision = approved ? RefundRequestStatus.APPROVED : RefundRequestStatus.REJECTED;
@@ -138,14 +139,26 @@ public class RefundRequestServiceImpl implements RefundRequestService {
             throw new ValidationException("Vui lòng nhập lý do từ chối. Ghi chú tối đa 1.000 ký tự");
         }
         if (approved) {
-            Long userId = orderRefundService.confirmRefund(refund.getOrderId(), adminId, refund.getId(), returnOrder);
-            storeCreditService.creditRefund(userId, refund.getOrderId(), refund.getId(), refund.getAmount());
-            refund.setCreditedToStoreCredit(true);
+            Long userId = orderRefundService.confirmRefund(refund.getOrderId(), adminId, refund.getId());
+            var payment = paymentRepository.findByOrderIdForUpdate(refund.getOrderId()).orElse(null);
+            if (payment != null && payment.getStatus() == PaymentStatus.PAID) {
+                storeCreditService.creditRefund(userId, refund.getOrderId(), refund.getId(), refund.getAmount());
+                payment.setStatus(PaymentStatus.REFUNDED);
+                payment.setUpdatedAt(Instant.now());
+                paymentRepository.save(payment);
+                refund.setCreditedToStoreCredit(true);
+            } else {
+                refund.setCreditedToStoreCredit(false);
+            }
+        } else {
+            orderRefundService.releaseRefundHold(refund.getOrderId());
+            refund.setCreditedToStoreCredit(false);
         }
         refund.setStatus(decision);
         refund.setReviewedByUserId(adminId);
         refund.setReviewedAt(Instant.now());
         refund.setReviewNote(normalizedNote.isEmpty() ? null : normalizedNote);
+        refundRepository.save(refund);
         return toResponse(refund);
     }
 

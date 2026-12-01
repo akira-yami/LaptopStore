@@ -7,7 +7,7 @@ import { userApi } from '@/modules/user/api/userApi';
 import { Address, AvailableCoupon } from '@/modules/user/types';
 import { paymentApi } from '@/modules/payment/api/paymentApi';
 import { storeCreditApi } from '@/modules/payment/api/storeCreditApi';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import { CheckoutPaymentMethod, CheckoutPreviewResponse } from '../../types';
@@ -74,6 +74,7 @@ export const CheckoutPage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
   const [submitting, setSubmitting] = useState<boolean>(false);
+  const submitLockRef = useRef<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
 
@@ -203,6 +204,7 @@ export const CheckoutPage: React.FC = () => {
 
   const handleSubmitOrder = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (submitLockRef.current) return;
     if (!cart || checkoutItems.length === 0) {
       setError('Giỏ hàng đang trống, không thể tạo đơn hàng.');
       return;
@@ -225,6 +227,8 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
+    submitLockRef.current = true;
+    let redirected = false;
     try {
       setSubmitting(true);
       setError(null);
@@ -253,6 +257,7 @@ export const CheckoutPage: React.FC = () => {
           const payment = await paymentApi.startPayment({ orderId: createdOrder.id, method: 'VNPAY' });
           const session = await paymentApi.createVnpaySession(payment.id);
           toast(`Đã tạo đơn ${createdOrder.orderCode}. Đang chuyển tới cổng thanh toán VNPay...`);
+          redirected = true;
           window.location.assign(session.paymentUrl);
           return;
         } catch (payErr) {
@@ -281,7 +286,10 @@ export const CheckoutPage: React.FC = () => {
     } catch (err) {
       setError(apiErrorMessage(err, 'Không thể tạo đơn hàng. Vui lòng kiểm tra lại tồn kho, địa chỉ hoặc mã giảm giá.'));
     } finally {
-      setSubmitting(false);
+      if (!redirected) {
+        submitLockRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 

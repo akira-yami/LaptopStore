@@ -1,7 +1,17 @@
 package org.akira.laptopstore.order.service.impl;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import org.akira.laptopstore.cart.dto.response.CartItemResponse;
 import org.akira.laptopstore.cart.dto.response.CartResponse;
 import org.akira.laptopstore.cart.dto.response.CartSnapshot;
@@ -14,6 +24,7 @@ import org.akira.laptopstore.exception.UnauthenticatedException;
 import org.akira.laptopstore.exception.ValidationException;
 import org.akira.laptopstore.inventory.dto.request.OrderStockDeduction;
 import org.akira.laptopstore.inventory.service.InventoryService;
+import org.akira.laptopstore.order.dto.RefundEligibility;
 import org.akira.laptopstore.order.dto.request.CheckoutPreviewRequest;
 import org.akira.laptopstore.order.dto.request.CreateOrderRequest;
 import org.akira.laptopstore.order.dto.request.UpdateOrderStatusRequest;
@@ -34,8 +45,8 @@ import org.akira.laptopstore.order.mapper.OrderMapper;
 import org.akira.laptopstore.order.repository.OrderItemRepository;
 import org.akira.laptopstore.order.repository.OrderRepository;
 import org.akira.laptopstore.order.repository.OrderStatusHistoryRepository;
-import org.akira.laptopstore.order.service.OrderService;
 import org.akira.laptopstore.order.service.OrderRefundService;
+import org.akira.laptopstore.order.service.OrderService;
 import org.akira.laptopstore.order.service.impl.OrderCheckoutSupport.CheckoutPricing;
 import org.akira.laptopstore.order.service.impl.OrderCheckoutSupport.ResolvedShippingAddress;
 import org.akira.laptopstore.order.statemachine.OrderStateMachine;
@@ -50,20 +61,11 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
@@ -71,8 +73,10 @@ import java.util.stream.Collectors;
 public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private static final int EXPIRATION_BATCH_SIZE = 50;
-    private static final Set<OrderStatus> COD_CANCELLATION_STATUSES = Set.of(
-            OrderStatus.CONFIRMED, OrderStatus.PACKING);
+    private static final Set<OrderStatus> PRE_DELIVERY_REFUND_STATUSES = Set.of(
+            OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.DELIVERY_FAILED);
+    private static final Set<OrderStatus> REFUND_ELIGIBLE_STATUSES = Set.of(
+            OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.DELIVERY_FAILED, OrderStatus.DELIVERED);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -100,8 +104,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 safeRequest.getRecipientName(),
                 safeRequest.getRecipientPhone(),
                 safeRequest.getShippingAddress(),
-                false
-        );
+                false);
 
         CartResponse cart = cartService.getCart(userId);
         if (cart == null || cart.getItems() == null || cart.getItems().isEmpty()) {
@@ -140,8 +143,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                     variant.getSku(),
                     variant.getUnitPrice(),
                     item.getQuantity(),
-                    lineTotal
-            ));
+                    lineTotal));
         }
 
         return CheckoutPreviewResponse.builder()
@@ -177,8 +179,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 request.getRecipientName(),
                 request.getRecipientPhone(),
                 request.getShippingAddress(),
-                true
-        );
+                true);
         String requestedCouponCode = checkoutSupport.normalizeUpper(request.getCouponCode());
         List<Long> selectedCartItemIds = normalizeSelectedCartItemIds(request.getCartItemIds());
 
@@ -187,41 +188,43 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         if (idempotencyKey != null) {
             Order previous = orderRepository.findByIdempotencyKeyAndUserId(idempotencyKey, userId).orElse(null);
             if (previous != null) {
-                List<OrderStatusHistory> previousHistories =
-                        orderStatusHistoryRepository.findByOrderIdOrderByChangedAtDesc(previous.getId());
-                    if (!sameCheckoutPayload(previous, previousHistories, resolvedShipping, requestedCouponCode, paymentMethod)) {
-                    log.warn("Xung đột Idempotency-Key={} cho userId={}: thông tin nhận hàng/coupon/thanh toán không khớp đơn cũ orderId={}",
+                List<OrderStatusHistory> previousHistories = orderStatusHistoryRepository
+                        .findByOrderIdOrderByChangedAtDesc(previous.getId());
+                if (!sameCheckoutPayload(previous, previousHistories, resolvedShipping, requestedCouponCode,
+                        paymentMethod)) {
+                    log.warn(
+                            "Xung đột Idempotency-Key={} cho userId={}: thông tin nhận hàng/coupon/thanh toán không khớp đơn cũ orderId={}",
                             idempotencyKey, userId, previous.getId());
                     throw new BusinessException(
                             HttpStatus.CONFLICT,
                             "IDEMPOTENCY_CONFLICT",
-                            "Idempotency-Key đã được sử dụng với dữ liệu đặt hàng khác"
-                    );
+                            "Idempotency-Key đã được sử dụng với dữ liệu đặt hàng khác");
                 }
 
                 List<OrderItem> previousItems = orderItemRepository.findByOrderId(previous.getId());
                 CartResponse currentCart = cartService.getCart(userId);
                 if (!sameCartAndAmountPayload(previous, previousItems, currentCart, selectedCartItemIds)) {
-                    log.warn("Xung đột Idempotency-Key={} cho userId={}: danh sách sản phẩm, số lượng hoặc giá trị giỏ hàng không khớp đơn cũ orderId={}",
+                    log.warn(
+                            "Xung đột Idempotency-Key={} cho userId={}: danh sách sản phẩm, số lượng hoặc giá trị giỏ hàng không khớp đơn cũ orderId={}",
                             idempotencyKey, userId, previous.getId());
                     throw new BusinessException(
                             HttpStatus.CONFLICT,
                             "IDEMPOTENCY_CONFLICT",
-                            "Idempotency-Key đã được sử dụng với giỏ hàng hoặc giá trị đơn hàng khác"
-                    );
+                            "Idempotency-Key đã được sử dụng với giỏ hàng hoặc giá trị đơn hàng khác");
                 }
 
-                log.info("Phát hiện yêu cầu đặt hàng lặp với Idempotency-Key={} cho userId={}, trả về đơn cũ orderId={}",
+                log.info(
+                        "Phát hiện yêu cầu đặt hàng lặp với Idempotency-Key={} cho userId={}, trả về đơn cũ orderId={}",
                         idempotencyKey, userId, previous.getId());
                 return orderMapper.toResponse(
                         previous,
                         previousItems,
-                        previousHistories
-                );
+                        previousHistories);
             }
         }
 
-        // 3. Khóa cart để dữ liệu checkout không bị thay đổi đồng thời (hỗ trợ mua một phần hoặc toàn bộ giỏ).
+        // 3. Khóa cart để dữ liệu checkout không bị thay đổi đồng thời (hỗ trợ mua một
+        // phần hoặc toàn bộ giỏ).
         CartSnapshot cart = selectedCartItemIds == null
                 ? cartService.lockAndGetCheckoutCart(userId)
                 : cartService.lockAndGetCheckoutCart(userId, selectedCartItemIds);
@@ -229,7 +232,8 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             throw new ValidationException("Giỏ hàng đang trống");
         }
 
-        // 4. Khóa variant theo ID tăng dần, xác minh còn bán và lấy snapshot giá/tồn hiện tại.
+        // 4. Khóa variant theo ID tăng dần, xác minh còn bán và lấy snapshot giá/tồn
+        // hiện tại.
         Map<Long, CheckoutVariantSnapshot> variants = catalogCheckoutService
                 .lockAndGetSellableVariants(cart.getItems().stream()
                         .map(CartSnapshot.Item::getVariantId)
@@ -240,13 +244,17 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         // 5. Validate tồn kho của từng biến thể trước khi tạo order.
         checkoutSupport.validateStockBeforeOrder(cart.getItems(), variants);
 
-        // 6. Tính lại subtotal/discount/shipping/total ở server, validate coupon trước khi tạo order.
+        // 6. Tính lại subtotal/discount/shipping/total ở server, validate coupon trước
+        // khi tạo order.
         CheckoutPricing pricing = checkoutSupport.evaluatePricing(
                 cart.getItems(), variants, userId, requestedCouponCode);
 
-        // 7. Lưu order để có ID cho item, coupon usage, lịch sử trạng thái và lịch sử kho.
-        // Nếu có 2 request cùng userId + Idempotency-Key chạy song song vượt qua bước 2,
-        // ràng buộc uq_orders_user_idempotency_key ở DB sẽ chặn tại đây -> trả về 409 IDEMPOTENCY_CONFLICT thay vì 500.
+        // 7. Lưu order để có ID cho item, coupon usage, lịch sử trạng thái và lịch sử
+        // kho.
+        // Nếu có 2 request cùng userId + Idempotency-Key chạy song song vượt qua bước
+        // 2,
+        // ràng buộc uq_orders_user_idempotency_key ở DB sẽ chặn tại đây -> trả về 409
+        // IDEMPOTENCY_CONFLICT thay vì 500.
         Order pendingOrder = Order.builder()
                 .userId(userId)
                 .orderCode(OrderCodeGenerator.generate())
@@ -268,25 +276,25 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             order = orderRepository.saveAndFlush(pendingOrder);
         } catch (DataIntegrityViolationException ex) {
             if (idempotencyKey != null && isUserIdempotencyConstraintViolation(ex)) {
-                log.warn("Phát hiện request đặt hàng đồng thời bị trùng (userId={}, Idempotency-Key={}) bởi constraint DB",
+                log.warn(
+                        "Phát hiện request đặt hàng đồng thời bị trùng (userId={}, Idempotency-Key={}) bởi constraint DB",
                         userId, idempotencyKey);
                 throw new BusinessException(
                         HttpStatus.CONFLICT,
                         "IDEMPOTENCY_CONFLICT",
-                        "Yêu cầu đặt hàng với Idempotency-Key này đang được xử lý hoặc đã tồn tại"
-                );
+                        "Yêu cầu đặt hàng với Idempotency-Key này đang được xử lý hoặc đã tồn tại");
             }
             throw ex;
         }
 
-        // 8. Khóa và ghi nhận lượt sử dụng coupon gắn với orderId trong cùng transaction.
+        // 8. Khóa và ghi nhận lượt sử dụng coupon gắn với orderId trong cùng
+        // transaction.
         if (requestedCouponCode != null) {
             CouponEvaluation reservedEvaluation = couponService.reserveForOrder(
                     requestedCouponCode,
                     userId,
                     order.getId(),
-                    pricing.subtotal()
-            );
+                    pricing.subtotal());
             if (reservedEvaluation != null) {
                 BigDecimal reservedDiscount = checkoutSupport.normalizeDiscount(
                         reservedEvaluation.discountAmount(), pricing.subtotal());
@@ -337,24 +345,22 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 userId,
                 cart.getItems().stream()
                         .map(item -> new OrderStockDeduction(item.getVariantId(), item.getQuantity()))
-                        .toList()
-        );
+                        .toList());
 
         // 12. Chỉ xóa cart sau khi đã tạo order và trừ tồn thành công.
         cartService.clearPurchasedItems(
                 userId,
-                cart.getItems().stream().map(CartSnapshot.Item::getCartItemId).toList()
-        );
+                cart.getItems().stream().map(CartSnapshot.Item::getCartItemId).toList());
 
-        // 13. Module payment tạo bản ghi thanh toán và trừ StoreCredit nếu được chọn, trong cùng transaction.
+        // 13. Module payment tạo bản ghi thanh toán và trừ StoreCredit nếu được chọn,
+        // trong cùng transaction.
         eventPublisher.publishEvent(new OrderCreatedEvent(
                 order.getId(),
                 order.getOrderCode(),
                 userId,
                 paymentMethod,
                 order.getTotalAmount(),
-                order.getCreatedAt()
-        ));
+                order.getCreatedAt()));
 
         log.info("Tạo đơn hàng thành công: orderId={}, orderCode={}, userId={}, trạng thái={}, tổng tiền={}",
                 order.getId(), order.getOrderCode(), userId, initialStatus, order.getTotalAmount());
@@ -489,17 +495,14 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         OrderStatus currentStatus = order.getStatus();
         OrderStatus targetStatus = request.getStatus();
 
-        // Lệnh cập nhật lặp lại cùng trạng thái: trả về kết quả hiện tại, không ghi thêm lịch sử hay hoàn kho/coupon lần hai.
+        // Lệnh cập nhật lặp lại cùng trạng thái: trả về kết quả hiện tại, không ghi
+        // thêm lịch sử hay hoàn kho/coupon lần hai.
         if (currentStatus == targetStatus) {
             return toDetailResponse(order);
         }
-        String cancellationReason = order.getCancellationRequestReason();
-        if (cancellationReason != null && targetStatus != OrderStatus.CANCELLED) {
-            throw new BusinessException(HttpStatus.CONFLICT, "CANCELLATION_REQUEST_PENDING",
-                    "Đơn hàng đang chờ duyệt yêu cầu hủy");
-        }
-        if (currentStatus == OrderStatus.PACKING && targetStatus == OrderStatus.CANCELLED && cancellationReason == null) {
-            throw new ValidationException("Đơn đang chuẩn bị chỉ được hủy khi khách hàng đã gửi yêu cầu");
+        if (order.isRefundHold()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REVIEW_PENDING",
+                    "Đơn hàng đang có yêu cầu hoàn tiền chờ quản trị viên duyệt");
         }
         if (currentStatus == OrderStatus.PENDING_PAYMENT && targetStatus == OrderStatus.CONFIRMED) {
             throw new ValidationException("Đơn online phải được xác nhận qua kết quả thanh toán");
@@ -512,19 +515,17 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         OrderStateMachine.validateTransition(currentStatus, targetStatus, true, deliveryAttempts);
 
         order.setCancellationRequestReason(null);
-        recordStatusChange(order, targetStatus, actorId,
-                cancellationReason != null ? cancellationReason : checkoutSupport.normalize(request.getNote()));
+        recordStatusChange(order, targetStatus, actorId, checkoutSupport.normalize(request.getNote()));
 
         if (targetStatus == OrderStatus.CANCELLED) {
             handleOrderCancellationSideEffects(order, actorId);
-            eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), false));
+            eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), order.getUserId(), false, false));
         } else if (targetStatus == OrderStatus.DELIVERED) {
             loyaltyService.awardPointsForDeliveredOrder(
                     order.getUserId(),
                     order.getId(),
                     order.getOrderCode(),
-                    order.getTotalAmount()
-            );
+                    order.getTotalAmount());
         }
 
         log.info("Cập nhật trạng thái đơn hàng thành công: orderId={}, từ [{}] sang [{}], actorId={}",
@@ -535,22 +536,63 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Long confirmRefund(Long orderId, Long adminId, Long refundRequestId, boolean returnOrder) {
+    public RefundEligibility prepareRefund(Long orderId) {
+        requireOrderId(orderId);
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderId));
-        boolean delivered = order.getStatus() == OrderStatus.DELIVERED;
-        if (returnOrder != delivered) {
-            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_ORDER_STATUS_CHANGED",
-                    delivered ? "Đơn đã giao. Hãy xác nhận trả hàng để duyệt yêu cầu."
-                            : "Thao tác trả hàng chỉ áp dụng cho đơn đã giao.");
+        OrderStatus status = order.getStatus();
+        if (status == OrderStatus.WAITING_CONFIRMATION) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
+                    "Đơn hàng đang chờ xác nhận, vui lòng sử dụng nút hủy đơn trực tiếp");
         }
-        if (returnOrder) {
-            OrderStateMachine.validateTransition(order.getStatus(), OrderStatus.RETURNED, true, 0);
+        if (!REFUND_ELIGIBLE_STATUSES.contains(status)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
+                    "Không thể gửi yêu cầu hoàn tiền cho đơn hàng ở trạng thái: " + status);
+        }
+        if (order.isRefundHold()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REQUEST_EXISTS",
+                    "Đơn hàng đã có yêu cầu hoàn tiền đang chờ duyệt hoặc đã được duyệt");
+        }
+        order.setRefundHold(true);
+        orderRepository.save(order);
+        return new RefundEligibility(order.getId(), order.getStatus(), order.getTotalAmount());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Long confirmRefund(Long orderId, Long adminId, Long refundRequestId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderId));
+        OrderStatus status = order.getStatus();
+        if (status == OrderStatus.DELIVERED) {
+            OrderStateMachine.validateTransition(OrderStatus.DELIVERED, OrderStatus.RETURNED, true, 0);
+            order.setRefundHold(false);
             recordStatusChange(order, OrderStatus.RETURNED, adminId,
                     "Đã chấp nhận yêu cầu trả hàng #" + refundRequestId);
             handleOrderReturnSideEffects(order, adminId);
+        } else if (PRE_DELIVERY_REFUND_STATUSES.contains(status)) {
+            OrderStateMachine.validateTransition(status, OrderStatus.CANCELLED, true, 0);
+            order.setRefundHold(false);
+            recordStatusChange(order, OrderStatus.CANCELLED, adminId,
+                    "Đã chấp nhận yêu cầu hủy / hoàn tiền #" + refundRequestId);
+            handleOrderCancellationSideEffects(order, adminId);
+            // Luồng duyệt hoàn tiền (RefundRequestServiceImpl.review) tự cộng StoreCredit,
+            // listener không cộng lại.
+            eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), order.getUserId(), false, true));
+        } else {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_ORDER_STATUS_CHANGED",
+                    "Trạng thái đơn hàng hiện tại (" + status + ") không còn hợp lệ để duyệt hoàn tiền");
         }
         return order.getUserId();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void releaseRefundHold(Long orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderId));
+        order.setRefundHold(false);
+        orderRepository.save(order);
     }
 
     private void recordStatusChange(Order order, OrderStatus targetStatus, Long actorId, String note) {
@@ -574,8 +616,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 targetStatus,
                 order.getTotalAmount(),
                 note,
-                changedAt
-        ));
+                changedAt));
     }
 
     @Override
@@ -595,22 +636,13 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                     orderId, userId);
             return toDetailResponse(order);
         }
-        if (order.getPaymentMethod() == CheckoutPaymentMethod.COD && currentStatus != OrderStatus.WAITING_CONFIRMATION) {
-            if (!COD_CANCELLATION_STATUSES.contains(currentStatus)) {
-                throw new ValidationException("Không thể hủy đơn hàng khi đơn đang giao hoặc đã giao");
-            }
-            String requestReason = checkoutSupport.normalize(reason);
-            if (requestReason == null) {
-                throw new ValidationException("Vui lòng nhập lý do hủy đơn hàng khi đơn đã xác nhận hoặc đang chuẩn bị");
-            }
-            if (requestReason.length() > 500) {
-                throw new ValidationException("Lý do hủy đơn không được vượt quá 500 ký tự");
-            }
-            if (order.getCancellationRequestReason() == null) {
-                order.setCancellationRequestReason(requestReason);
-                orderRepository.save(order);
-            }
-            return toDetailResponse(order);
+        if (order.isRefundHold()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REVIEW_PENDING",
+                    "Đơn hàng đang có yêu cầu hoàn tiền chờ quản trị viên duyệt");
+        }
+        if (PRE_DELIVERY_REFUND_STATUSES.contains(currentStatus)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
+                    "Đơn hàng đã được xác nhận. Vui lòng gửi yêu cầu hủy/hoàn tiền qua biểu mẫu hoàn tiền");
         }
         OrderStateMachine.validateTransition(currentStatus, OrderStatus.CANCELLED, false, 0);
 
@@ -628,7 +660,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 .build());
 
         handleOrderCancellationSideEffects(order, userId);
-        eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), false));
+        eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), order.getUserId(), false, false));
         eventPublisher.publishEvent(new OrderStatusChangedEvent(
                 order.getId(),
                 order.getOrderCode(),
@@ -637,8 +669,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 OrderStatus.CANCELLED,
                 order.getTotalAmount(),
                 normalizedReason,
-                Instant.now()
-        ));
+                Instant.now()));
 
         log.info("Khách hàng đã hủy đơn hàng: orderId={}, từ [{}] sang [CANCELLED], userId={}, lý do={}",
                 orderId, currentStatus, userId, normalizedReason);
@@ -652,13 +683,14 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             timeout = Duration.ofMinutes(15);
         }
         Instant cutoffTime = Instant.now().minus(timeout);
-        // Quét theo lô nhỏ (tối đa 50 đơn/lượt) và xử lý từng đơn trong transaction REQUIRES_NEW độc lập,
-        // tránh lỗi ở 1 đơn làm rollback toàn bộ các đơn quá hạn khác trong cùng đợt quét.
+        // Quét theo lô nhỏ (tối đa 50 đơn/lượt) và xử lý từng đơn trong transaction
+        // REQUIRES_NEW độc lập,
+        // tránh lỗi ở 1 đơn làm rollback toàn bộ các đơn quá hạn khác trong cùng đợt
+        // quét.
         List<Long> candidateIds = orderRepository.findIdsByStatusAndCreatedAtBefore(
                 OrderStatus.PENDING_PAYMENT,
                 cutoffTime,
-                PageRequest.of(0, EXPIRATION_BATCH_SIZE)
-        );
+                PageRequest.of(0, EXPIRATION_BATCH_SIZE));
         int count = 0;
 
         for (Long orderId : candidateIds) {
@@ -698,16 +730,15 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             totalItemsByOrderId.put(id, total);
         }
 
-        return orderPage.map(order ->
-                orderMapper.toSummaryResponse(order, totalItemsByOrderId.getOrDefault(order.getId(), 0)));
+        return orderPage
+                .map(order -> orderMapper.toSummaryResponse(order, totalItemsByOrderId.getOrDefault(order.getId(), 0)));
     }
 
     private OrderResponse toDetailResponse(Order order) {
         return orderMapper.toResponse(
                 order,
                 orderItemRepository.findByOrderId(order.getId()),
-                orderStatusHistoryRepository.findByOrderIdOrderByChangedAtDesc(order.getId())
-        );
+                orderStatusHistoryRepository.findByOrderIdOrderByChangedAtDesc(order.getId()));
     }
 
     private void handleOrderCancellationSideEffects(Order order, Long actorId) {
@@ -734,6 +765,15 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         if (!lines.isEmpty()) {
             inventoryService.restoreForReturnedOrder(order.getId(), actorId, lines);
         }
+
+        if (order.getCouponCodeSnapshot() != null) {
+            couponService.releaseForOrder(order.getId());
+        }
+
+        loyaltyService.reversePointsForReturnedOrder(
+                order.getUserId(),
+                order.getId(),
+                order.getOrderCode());
     }
 
     private OrderStatus resolveInitialStatus(CheckoutPaymentMethod paymentMethod) {
@@ -744,14 +784,14 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
         };
     }
 
-    // Hàm này được dùng để kiểm tra tính Idempotency, xem 1 yêu cầu đặt hàng có bị gửi nhiều lần không
+    // Hàm này được dùng để kiểm tra tính Idempotency, xem 1 yêu cầu đặt hàng có bị
+    // gửi nhiều lần không
     private boolean sameCheckoutPayload(
             Order order,
             List<OrderStatusHistory> histories,
             ResolvedShippingAddress resolvedShipping,
             String requestedCouponCode,
-            CheckoutPaymentMethod expectedPaymentMethod
-    ) {
+            CheckoutPaymentMethod expectedPaymentMethod) {
         OrderStatus originalInitialStatus = histories.stream()
                 .filter(h -> h.getFromStatus() == null)
                 .map(OrderStatusHistory::getToStatus)
@@ -763,24 +803,27 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 && Objects.equals(order.getShippingAddress(), resolvedShipping.shippingAddress())
                 && Objects.equals(checkoutSupport.normalizeUpper(order.getCouponCodeSnapshot()), requestedCouponCode)
                 && (order.getPaymentMethod() != null
-                    ? order.getPaymentMethod() == expectedPaymentMethod
-                    : expectedPaymentMethod != CheckoutPaymentMethod.STORE_CREDIT
-                        && originalInitialStatus == resolveInitialStatus(expectedPaymentMethod));
+                        ? order.getPaymentMethod() == expectedPaymentMethod
+                        : expectedPaymentMethod != CheckoutPaymentMethod.STORE_CREDIT
+                                && originalInitialStatus == resolveInitialStatus(expectedPaymentMethod));
     }
 
     /**
-     * Đối chiếu giỏ hàng hiện tại với các dòng hàng và tổng tiền của đơn cũ khi phát hiện trùng Idempotency-Key.
-     * - Nếu giỏ hiện tại đang rỗng: lần checkout trước đã xóa giỏ sau khi commit thành công (bước 12),
-     *   nên đây là retry hợp lệ do lỗi mạng -> cho phép trả lại đơn cũ.
-     * - Nếu giỏ hiện tại còn sản phẩm: bắt buộc phải khớp toàn bộ biến thể, số lượng, đơn giá từng biến thể
-     *   và tổng tạm tính (subtotal) của đơn cũ; nếu lệch sẽ báo 409 IDEMPOTENCY_CONFLICT.
+     * Đối chiếu giỏ hàng hiện tại với các dòng hàng và tổng tiền của đơn cũ khi
+     * phát hiện trùng Idempotency-Key.
+     * - Nếu giỏ hiện tại đang rỗng: lần checkout trước đã xóa giỏ sau khi commit
+     * thành công (bước 12),
+     * nên đây là retry hợp lệ do lỗi mạng -> cho phép trả lại đơn cũ.
+     * - Nếu giỏ hiện tại còn sản phẩm: bắt buộc phải khớp toàn bộ biến thể, số
+     * lượng, đơn giá từng biến thể
+     * và tổng tạm tính (subtotal) của đơn cũ; nếu lệch sẽ báo 409
+     * IDEMPOTENCY_CONFLICT.
      */
     private boolean sameCartAndAmountPayload(
             Order previous,
             List<OrderItem> previousItems,
             CartResponse currentCart,
-            List<Long> selectedCartItemIds
-    ) {
+            List<Long> selectedCartItemIds) {
         if (currentCart == null || currentCart.getItems() == null || currentCart.getItems().isEmpty()) {
             return true;
         }
@@ -793,7 +836,8 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                     .filter(item -> selectedSet.contains(item.getCartItemId()))
                     .toList();
             if (relevantItems.isEmpty()) {
-                // Các dòng đã mua trong lần checkout đầu đã bị clearPurchasedItems xóa khỏi giỏ -> retry hợp lệ.
+                // Các dòng đã mua trong lần checkout đầu đã bị clearPurchasedItems xóa khỏi giỏ
+                // -> retry hợp lệ.
                 return true;
             }
         }
@@ -809,7 +853,8 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             previousPriceByVariant.putIfAbsent(item.getVariantId(), item.getUnitPrice());
         }
 
-        // 2. Gom số lượng theo từng variantId và tính lại tổng tạm tính từ giỏ hàng hiện tại.
+        // 2. Gom số lượng theo từng variantId và tính lại tổng tạm tính từ giỏ hàng
+        // hiện tại.
         Map<Long, Integer> currentQtyByVariant = new HashMap<>();
         BigDecimal currentSubtotal = BigDecimal.ZERO;
         for (CartItemResponse item : relevantItems) {
@@ -822,11 +867,11 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             }
             currentQtyByVariant.merge(item.getVariantId(), item.getQuantity(), Integer::sum);
             currentSubtotal = currentSubtotal.add(
-                    item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity()))
-            );
+                    item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
         }
 
-        // 3. Kiểm tra khớp hoàn toàn tập biến thể + số lượng và giá trị tạm tính của đơn hàng.
+        // 3. Kiểm tra khớp hoàn toàn tập biến thể + số lượng và giá trị tạm tính của
+        // đơn hàng.
         if (!Objects.equals(previousQtyByVariant, currentQtyByVariant)) {
             return false;
         }
@@ -849,8 +894,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private List<CartItemResponse> filterSelectedCartItems(
             List<CartItemResponse> allItems,
-            List<Long> selectedCartItemIds
-    ) {
+            List<Long> selectedCartItemIds) {
         if (selectedCartItemIds == null) {
             return allItems;
         }
@@ -881,7 +925,8 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             }
             cursor = cursor.getCause();
         }
-        return false; // Lỗi do nguyên nhân khác. VD: trùng mã đơn hàng, vi phạm khóa ngoại, sai kiểu dữ liệu
+        return false; // Lỗi do nguyên nhân khác. VD: trùng mã đơn hàng, vi phạm khóa ngoại, sai kiểu
+                      // dữ liệu
     }
 
     private void requireUserId(Long userId) {

@@ -51,5 +51,7 @@ public class VnPayReturnResponse {
 
     private Long orderId;
 
+    private Boolean orderConfirmed;
+
     private String message;
 }

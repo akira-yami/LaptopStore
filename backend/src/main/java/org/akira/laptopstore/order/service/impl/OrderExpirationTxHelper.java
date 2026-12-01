@@ -1,7 +1,8 @@
 package org.akira.laptopstore.order.service.impl;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.time.Instant;
+import java.util.List;
+
 import org.akira.laptopstore.inventory.dto.request.OrderStockDeduction;
 import org.akira.laptopstore.inventory.service.InventoryService;
 import org.akira.laptopstore.order.entity.Order;
@@ -19,13 +20,16 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-import java.util.List;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * Xử lý hủy từng đơn chờ thanh toán quá hạn trong một transaction độc lập (REQUIRES_NEW).
- * - Dùng FOR UPDATE SKIP LOCKED để nhiều instance backend không tranh chấp lock nhau.
- * - Nếu 1 đơn lỗi (vd lỗi hoàn tồn/coupon), chỉ đơn đó rollback, không làm rollback các đơn khác trong batch.
+ * Xử lý hủy từng đơn chờ thanh toán quá hạn trong một transaction độc lập
+ * (REQUIRES_NEW).
+ * - Dùng FOR UPDATE SKIP LOCKED để nhiều instance backend không tranh chấp lock
+ * nhau.
+ * - Nếu 1 đơn lỗi (vd lỗi hoàn tồn/coupon), chỉ đơn đó rollback, không làm
+ * rollback các đơn khác trong batch.
  */
 @Slf4j
 @Component
@@ -45,7 +49,8 @@ public class OrderExpirationTxHelper {
         if (order == null) {
             return false;
         }
-        // Kiểm tra lại trạng thái và thời hạn sau khi đã giữ khóa dòng, phòng trường hợp vừa thanh toán/hủy xong.
+        // Kiểm tra lại trạng thái và thời hạn sau khi đã giữ khóa dòng, phòng trường
+        // hợp vừa thanh toán/hủy xong.
         if (order.getStatus() != OrderStatus.PENDING_PAYMENT) {
             return false;
         }
@@ -75,9 +80,10 @@ public class OrderExpirationTxHelper {
             couponService.releaseForOrder(order.getId());
         }
 
-        // Phát event trong cùng transaction để đồng bộ chuyển Payment đang PENDING sang FAILED,
+        // Phát event trong cùng transaction để đồng bộ chuyển Payment đang PENDING sang
+        // FAILED,
         // đồng thời thông báo qua email cho khách hàng sau khi transaction commit.
-        eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), true));
+        eventPublisher.publishEvent(new OrderCancelledEvent(order.getId(), order.getUserId(), true, false));
         eventPublisher.publishEvent(new OrderStatusChangedEvent(
                 order.getId(),
                 order.getOrderCode(),
@@ -86,8 +92,7 @@ public class OrderExpirationTxHelper {
                 OrderStatus.CANCELLED,
                 order.getTotalAmount(),
                 "Tự động hủy do quá thời hạn thanh toán online",
-                Instant.now()
-        ));
+                Instant.now()));
         return true;
     }
 }

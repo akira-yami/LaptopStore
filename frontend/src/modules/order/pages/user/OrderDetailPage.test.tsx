@@ -92,6 +92,7 @@ const renderDetail = () =>
 describe('OrderDetailPage', () => {
   beforeEach(() => {
     vi.mocked(paymentApi.getByOrder).mockRejectedValue(new Error('404'));
+    vi.mocked(refundApi.getLatest).mockResolvedValue(null);
   });
 
   it('gửi lý do và ảnh minh chứng khi đơn đã thanh toán', async () => {
@@ -111,6 +112,7 @@ describe('OrderDetailPage', () => {
     renderDetail();
 
     await user.click(await screen.findByRole('button', { name: 'Yêu cầu hoàn tiền' }));
+    expect(screen.getByText(/nếu đơn đã thanh toán/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' })).toBeDisabled();
     await user.type(screen.getByLabelText('Lý do hoàn tiền'), 'Máy bị lỗi');
     const proof = new File(['proof'], 'minh-chung.png', { type: 'image/png' });
@@ -123,61 +125,101 @@ describe('OrderDetailPage', () => {
     expect(refundApi.getEvidence).toHaveBeenCalledWith(9, 5, 'me');
   });
 
-  it('cho phép khách hủy trực tiếp đơn COD đang WAITING_CONFIRMATION mà không cần lý do', async () => {
-    const user = userEvent.setup();
-    const order: OrderDetail = { ...sampleOrder('WAITING_CONFIRMATION'), paymentMethod: 'COD' };
-    vi.mocked(orderApi.getMineById).mockResolvedValue(order);
-    vi.mocked(orderApi.cancelOrder).mockResolvedValue({ ...order, status: 'CANCELLED' });
+  it.each(['CONFIRMED', 'PACKING', 'DELIVERY_FAILED', 'DELIVERED'] as const)(
+    'hiển thị form yêu cầu hoàn tiền ở trạng thái %s kể cả với đơn COD chưa thanh toán',
+    async (status) => {
+      vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod: 'COD' });
+      vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+        id: 51, orderId: 10, method: 'COD', amount: 25000000, status: 'PENDING',
+        createdAt: '2026-10-15T10:00:00Z', expiresAt: null,
+      });
 
-    renderDetail();
+      renderDetail();
 
-    const cancelBtn = await screen.findByRole('button', { name: 'Hủy đơn hàng' });
-    await user.click(cancelBtn);
-    const confirmBtn = screen.getByRole('button', { name: 'Xác nhận hủy đơn' });
-    expect(confirmBtn).toBeEnabled();
-    await user.click(confirmBtn);
+      expect(await screen.findByRole('button', { name: 'Yêu cầu hoàn tiền' })).toBeInTheDocument();
+    },
+  );
 
-    await waitFor(() => {
-      expect(orderApi.cancelOrder).toHaveBeenCalledWith(10, undefined);
-      expect(screen.getAllByText('Đã hủy').length).toBeGreaterThan(0);
-    });
-  });
+  it.each(['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION', 'SHIPPING'] as const)(
+    'ẩn form yêu cầu hoàn tiền ở trạng thái %s ngay cả khi đã thanh toán',
+    async (status) => {
+      vi.mocked(orderApi.getMineById).mockResolvedValue(sampleOrder(status));
+      vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+        id: 52, orderId: 10, method: 'VNPAY', amount: 25000000, status: 'PAID',
+        createdAt: '2026-10-15T10:00:00Z', expiresAt: null,
+      });
 
-  it.each(['CONFIRMED', 'PACKING'] as const)('bắt buộc nhập lý do khi yêu cầu hủy đơn COD ở %s', async (status) => {
-    const user = userEvent.setup();
-    const order: OrderDetail = { ...sampleOrder(status), paymentMethod: 'COD' };
-    vi.mocked(orderApi.getMineById).mockResolvedValue(order);
-    vi.mocked(orderApi.cancelOrder).mockResolvedValue({ ...order, cancellationRequestReason: 'Đổi ý' });
+      renderDetail();
 
-    renderDetail();
+      await screen.findByText('Hành trình đơn hàng');
+      expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Hoàn tiền' })).not.toBeInTheDocument();
+    },
+  );
 
-    const cancelBtn = await screen.findByRole('button', { name: 'Yêu cầu hủy đơn hàng' });
-    await user.click(cancelBtn);
-    expect(screen.getByText('Lý do hủy (bắt buộc)')).toBeInTheDocument();
-    const submitBtn = screen.getByRole('button', { name: 'Gửi yêu cầu hủy' });
-    expect(submitBtn).toBeDisabled();
+  it.each(['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION'] as const)(
+    'cho phép khách hủy trực tiếp đơn ở %s mà không cần lý do',
+    async (status) => {
+      const user = userEvent.setup();
+      const order: OrderDetail = { ...sampleOrder(status), paymentMethod: 'COD' };
+      vi.mocked(orderApi.getMineById).mockResolvedValue(order);
+      vi.mocked(orderApi.cancelOrder).mockResolvedValue({ ...order, status: 'CANCELLED' });
 
-    await user.type(screen.getByPlaceholderText(/Đổi cấu hình/i), 'Đổi ý');
-    expect(submitBtn).toBeEnabled();
-    await user.click(submitBtn);
+      renderDetail();
 
-    expect(await screen.findByText('Yêu cầu hủy đơn hàng đang chờ duyệt')).toBeInTheDocument();
-    expect(orderApi.cancelOrder).toHaveBeenCalledWith(10, 'Đổi ý');
-    expect(screen.queryByRole('button', { name: 'Yêu cầu hủy đơn hàng' })).not.toBeInTheDocument();
-  });
+      const cancelBtn = await screen.findByRole('button', { name: 'Hủy đơn hàng' });
+      await user.click(cancelBtn);
+      const confirmBtn = screen.getByRole('button', { name: 'Xác nhận hủy đơn' });
+      expect(confirmBtn).toBeEnabled();
+      await user.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(orderApi.cancelOrder).toHaveBeenCalledWith(10, undefined);
+        expect(screen.getAllByText('Đã hủy').length).toBeGreaterThan(0);
+      });
+    },
+  );
 
   it.each([
+    ['CONFIRMED', 'COD'],
+    ['PACKING', 'COD'],
     ['SHIPPING', 'COD'],
+    ['DELIVERY_FAILED', 'COD'],
     ['DELIVERED', 'COD'],
     ['SHIPPING', 'VNPAY'],
     ['PACKING', 'VNPAY'],
-  ] as const)('ẩn nút yêu cầu hủy ở %s với %s', async (status, paymentMethod) => {
+  ] as const)('ẩn nút hủy đơn trực tiếp ở %s với %s', async (status, paymentMethod) => {
     vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod });
 
     renderDetail();
 
     await screen.findByText('Hành trình đơn hàng');
     expect(screen.queryByRole('button', { name: /hủy đơn hàng/i })).not.toBeInTheDocument();
+  });
+
+  it('hiển thị thông báo refundHold và ẩn nút hủy trực tiếp khi đơn đang giữ hoàn tiền', async () => {
+    vi.mocked(orderApi.getMineById).mockResolvedValue({
+      ...sampleOrder('WAITING_CONFIRMATION'),
+      refundHold: true,
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Đơn hàng đang chờ duyệt yêu cầu hoàn tiền')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /hủy đơn hàng/i })).not.toBeInTheDocument();
+  });
+
+  it('hiển thị badge Đã hoàn tiền khi payment có trạng thái REFUNDED', async () => {
+    vi.mocked(orderApi.getMineById).mockResolvedValue(sampleOrder('CANCELLED'));
+    vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+      id: 50, orderId: 10, method: 'VNPAY', amount: 25000000, status: 'REFUNDED',
+      createdAt: '2026-10-15T10:00:00Z', expiresAt: null,
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText('Đã hoàn tiền')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
   });
 
   it('hiển thị ghi chú giao hàng và ghi chú lịch sử trạng thái, đồng thời nạp lại payment sau khi hủy đơn', async () => {
@@ -242,7 +284,7 @@ describe('OrderDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Đã hủy thanh toán')).toBeInTheDocument();
-      expect(screen.getByText(/Đổi cấu hình khác/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/Đổi cấu hình khác/i).length).toBeGreaterThan(0);
     });
   });
 
@@ -281,6 +323,47 @@ describe('OrderDetailPage', () => {
       expect(paymentApi.createVnpaySession).toHaveBeenCalledWith(50);
       expect(assignSpy).toHaveBeenCalledWith('https://sandbox.vnpayment.vn/pay?test=1');
     });
+    expect(screen.getByRole('button', { name: 'Đang mở VNPay...' })).toBeDisabled();
+    const tree = screen.getByLabelText('Cây trạng thái đơn hàng');
+    expect(tree).toHaveTextContent('Chờ thanh toán');
+    expect(tree).not.toHaveTextContent('Chờ xác nhận');
+  });
+
+  it('chặn bấm spam nút Thanh toán VNPay nhiều lần liên tiếp', async () => {
+    const user = userEvent.setup();
+    let resolveSession!: (val: { paymentId: number; paymentUrl: string; expiresAt: string }) => void;
+    vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder('PENDING_PAYMENT'), paymentMethod: 'VNPAY' });
+    vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+      id: 50,
+      orderId: 10,
+      method: 'VNPAY',
+      amount: 25000000,
+      status: 'PENDING',
+      createdAt: '2026-10-15T10:00:00Z',
+      expiresAt: '2026-10-15T10:15:00Z',
+    });
+    vi.mocked(paymentApi.createVnpaySession).mockImplementation(
+      () => new Promise((resolve) => { resolveSession = resolve; }),
+    );
+    Object.defineProperty(window, 'location', {
+      value: { ...window.location, assign: vi.fn() },
+      writable: true,
+    });
+
+    renderDetail();
+    const payBtn = await screen.findByRole('button', { name: 'Thanh toán VNPay' });
+    await user.click(payBtn);
+    await user.click(payBtn);
+
+    expect(paymentApi.createVnpaySession).toHaveBeenCalledTimes(1);
+    resolveSession({
+      paymentId: 50,
+      paymentUrl: 'https://sandbox.vnpayment.vn/pay?test=2',
+      expiresAt: '2026-10-15T10:15:00Z',
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Đang mở VNPay...' })).toBeDisabled();
+    });
   });
 
   it('hiển thị link Viết đánh giá cho từng dòng hàng khi đơn đã DELIVERED', async () => {
@@ -291,5 +374,24 @@ describe('OrderDetailPage', () => {
     const reviewLink = await screen.findByRole('link', { name: /Viết đánh giá/i });
     expect(reviewLink).toHaveAttribute('href', '/me/order-items/77/review');
     expect(screen.queryByRole('button', { name: 'Hủy đơn hàng' })).not.toBeInTheDocument();
+  });
+
+  it('ẩn nút Thanh toán VNPay và hiển thị xác nhận đã thanh toán khi đơn VNPay đã CONFIRMED & PAID', async () => {
+    vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder('CONFIRMED'), paymentMethod: 'VNPAY' });
+    vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+      id: 50,
+      orderId: 10,
+      method: 'VNPAY',
+      amount: 25000000,
+      status: 'PAID',
+      createdAt: '2026-10-15T10:00:00Z',
+      expiresAt: null,
+    });
+
+    renderDetail();
+
+    expect(await screen.findByText(/Đã thanh toán qua VNPay/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thanh toán VNPay' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Đơn hàng đang chờ thanh toán online qua VNPay/i)).not.toBeInTheDocument();
   });
 });

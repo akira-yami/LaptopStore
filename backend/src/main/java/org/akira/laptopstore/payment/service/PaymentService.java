@@ -38,7 +38,7 @@ public interface PaymentService {
      * Chỉ áp dụng cho Payment có method = COD và status = PENDING.
      * Sau khi xác nhận, Payment chuyển sang PAID.
      */
-    PaymentResponse recordCodPayment(RecordCodPaymentRequest request);
+    PaymentResponse recordCodPayment(Long actorId, RecordCodPaymentRequest request);
 
     /**
      * Tạo phiên thanh toán VNPay.
@@ -46,6 +46,13 @@ public interface PaymentService {
      * sinh mã tham chiếu giao dịch và URL để chuyển người dùng sang VNPay.
      */
     PaymentSessionResponse createVnpaySession(Long userId, Long paymentId, String clientIp);
+
+    /**
+     * Tạo phiên thanh toán VNPay, cho phép ưu tiên callback về localhost khi request xuất phát từ môi trường local.
+     */
+    default PaymentSessionResponse createVnpaySession(Long userId, Long paymentId, String clientIp, String requestOrigin) {
+        return createVnpaySession(userId, paymentId, clientIp);
+    }
 
     /**
      * Quét các Payment online đã quá thời hạn thanh toán.

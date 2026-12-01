@@ -69,21 +69,23 @@ class OrderControllerTest {
     void userCanReadOnlyTheirOrderEndpoints() throws Exception {
         CustomUserDetails principal = principal(42L, "ROLE_USER");
         OrderSummaryResponse summary = new OrderSummaryResponse(10L, "ORD-10", OrderStatus.CONFIRMED,
-                2, new BigDecimal("25000000"), "Nguyen Van A", Instant.parse("2026-10-01T10:00:00Z"), "Đổi cấu hình");
+                2, new BigDecimal("25000000"), "Nguyen Van A", Instant.parse("2026-10-01T10:00:00Z"), null, true);
         OrderResponse detail = new OrderResponse(10L, 42L, "ORD-10", OrderStatus.CONFIRMED,
                 new BigDecimal("25000000"), BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("25000000"),
                 "Nguyen Van A", "0900000000", "Ho Chi Minh City", null,
                 List.of(), List.of(), Instant.parse("2026-10-01T10:00:00Z"), Instant.parse("2026-10-01T10:00:00Z"));
+        detail.setRefundHold(true);
         when(orderService.getOwnOrders(eq(42L), any())).thenReturn(new PageImpl<>(List.of(summary)));
         when(orderService.getOwnOrder(42L, 10L)).thenReturn(detail);
 
         mockMvc.perform(get("/api/v1/me/orders").with(user(principal)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].orderCode").value("ORD-10"))
-                .andExpect(jsonPath("$.content[0].cancellationRequestReason").value("Đổi cấu hình"));
+                .andExpect(jsonPath("$.content[0].refundHold").value(true));
         mockMvc.perform(get("/api/v1/me/orders/10").with(user(principal)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(42L));
+                .andExpect(jsonPath("$.userId").value(42L))
+                .andExpect(jsonPath("$.refundHold").value(true));
 
         verify(orderService).getOwnOrders(eq(42L), any());
         verify(orderService).getOwnOrder(42L, 10L);

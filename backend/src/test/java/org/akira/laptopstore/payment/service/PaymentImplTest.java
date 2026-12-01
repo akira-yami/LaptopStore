@@ -3,6 +3,7 @@ package org.akira.laptopstore.payment.service;
 import org.akira.laptopstore.common.exception.InvalidPaymentStatusException;
 import org.akira.laptopstore.common.exception.PaymentAlreadyExistsException;
 import org.akira.laptopstore.order.service.OrderQueryService;
+import org.akira.laptopstore.payment.dto.request.RecordCodPaymentRequest;
 import org.akira.laptopstore.payment.dto.request.StartPaymentRequest;
 import org.akira.laptopstore.payment.entity.Payment;
 import org.akira.laptopstore.payment.entity.PaymentTransaction;
@@ -151,5 +152,159 @@ class PaymentImplTest {
                 .status(PaymentStatus.CANCELLED).expiresAt(Instant.now().plusSeconds(300)).build();
         when(paymentRepository.findByIdForUpdate(62L)).thenReturn(Optional.of(cancelled));
         assertThrows(InvalidPaymentStatusException.class, () -> paymentService.createVnpaySession(42L, 62L, "127.0.0.1"));
+
+        Payment refunded = Payment.builder().id(63L).orderId(204L).method(PaymentMethod.VNPAY)
+                .status(PaymentStatus.REFUNDED).expiresAt(Instant.now().plusSeconds(300)).build();
+        when(paymentRepository.findByIdForUpdate(63L)).thenReturn(Optional.of(refunded));
+        assertThrows(InvalidPaymentStatusException.class, () -> paymentService.createVnpaySession(42L, 63L, "127.0.0.1"));
+    }
+
+    @Test
+    void recordCodPaymentRecordsCollectorAndTimestamp() {
+        Payment pendingCod = Payment.builder()
+                .id(70L)
+                .orderId(300L)
+                .method(PaymentMethod.COD)
+                .amount(new BigDecimal("19000000"))
+                .status(PaymentStatus.PENDING)
+                .createdAt(Instant.now())
+                .build();
+        when(paymentRepository.findByOrderIdForUpdate(300L)).thenReturn(Optional.of(pendingCod));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        RecordCodPaymentRequest request = new RecordCodPaymentRequest();
+        request.setOrderId(300L);
+
+        var response = paymentService.recordCodPayment(84L, request);
+
+        assertEquals(PaymentStatus.PAID, response.getStatus());
+        assertEquals(84L, response.getCollectedByUserId());
+        assertNotNull(response.getCollectedAt());
+        assertEquals(84L, pendingCod.getCollectedByUserId());
+        assertEquals(response.getCollectedAt(), pendingCod.getCollectedAt());
+        verify(orderQueryService).validateOrderDelivered(300L);
+    }
+
+    @Test
+    void createVnpaySessionUsesLocalhostReturnUrlWhenRequestOriginIsLocalhost() {
+        Instant deadline = Instant.now().plusSeconds(900);
+        Payment payment = Payment.builder()
+                .id(55L)
+                .orderId(100L)
+                .method(PaymentMethod.VNPAY)
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentStatus.PENDING)
+                .expiresAt(deadline)
+                .build();
+
+        when(paymentRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(payment));
+        when(paymentTransactionRepository.findByPaymentId(55L)).thenReturn(List.of());
+        when(vnPayGateway.createPaymentUrl(
+                eq(new BigDecimal("25000000")),
+                anyString(),
+                eq("127.0.0.1"),
+                eq(deadline),
+                eq("http://localhost:5173/payment/vnpay-return")))
+                .thenReturn("https://sandbox.vnpayment.vn/pay/local");
+
+        var session = paymentService.createVnpaySession(42L, 55L, "127.0.0.1", "http://localhost:5173");
+
+        assertEquals("https://sandbox.vnpayment.vn/pay/local", session.getPaymentUrl());
+        verify(vnPayGateway).createPaymentUrl(
+                eq(new BigDecimal("25000000")),
+                anyString(),
+                eq("127.0.0.1"),
+                eq(deadline),
+                eq("http://localhost:5173/payment/vnpay-return"));
+    }
+
+    @Test
+    void createVnpaySessionIgnoresUntrustedExternalOrigin() {
+        Instant deadline = Instant.now().plusSeconds(900);
+        Payment payment = Payment.builder()
+                .id(55L)
+                .orderId(100L)
+                .method(PaymentMethod.VNPAY)
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentStatus.PENDING)
+                .expiresAt(deadline)
+                .build();
+
+        when(paymentRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(payment));
+        when(paymentTransactionRepository.findByPaymentId(55L)).thenReturn(List.of());
+        when(vnPayGateway.createPaymentUrl(eq(new BigDecimal("25000000")), anyString(), eq("127.0.0.1"), eq(deadline)))
+                .thenReturn("https://sandbox.vnpayment.vn/pay/default");
+
+        var session = paymentService.createVnpaySession(42L, 55L, "127.0.0.1", "https://evil.example.com");
+
+        assertEquals("https://sandbox.vnpayment.vn/pay/default", session.getPaymentUrl());
+        verify(vnPayGateway).createPaymentUrl(eq(new BigDecimal("25000000")), anyString(), eq("127.0.0.1"), eq(deadline));
+    }
+
+    @Test
+    void createVnpaySessionReusesRecentPendingTransactionWithinCooldown() {
+        Instant deadline = Instant.now().plusSeconds(600);
+        Payment payment = Payment.builder()
+                .id(55L)
+                .orderId(200L)
+                .method(PaymentMethod.VNPAY)
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentStatus.PENDING)
+                .expiresAt(deadline)
+                .build();
+        PaymentTransaction recentPending = PaymentTransaction.builder()
+                .id(902L)
+                .payment(payment)
+                .provider(PaymentProvider.VNPAY)
+                .providerReference("recent-ref-123")
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentTransactionStatus.PENDING)
+                .createdAt(Instant.now().minusSeconds(5))
+                .build();
+
+        when(paymentRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(payment));
+        when(paymentTransactionRepository.findByPaymentId(55L)).thenReturn(List.of(recentPending));
+        when(vnPayGateway.createPaymentUrl(eq(new BigDecimal("25000000")), eq("recent-ref-123"), eq("127.0.0.1"), eq(deadline)))
+                .thenReturn("https://sandbox.vnpayment.vn/pay/reused");
+
+        var session = paymentService.createVnpaySession(42L, 55L, "127.0.0.1");
+
+        assertEquals("https://sandbox.vnpayment.vn/pay/reused", session.getPaymentUrl());
+        assertEquals(PaymentTransactionStatus.PENDING, recentPending.getStatus());
+        verify(paymentTransactionRepository, never()).save(any(PaymentTransaction.class));
+        verify(paymentTransactionService, never()).createPendingTransaction(anyLong(), any(), any(), anyString());
+    }
+
+    @Test
+    void createVnpaySessionRejectsWhenAttemptLimitExceeded() {
+        Instant deadline = Instant.now().plusSeconds(600);
+        Payment payment = Payment.builder()
+                .id(55L)
+                .orderId(200L)
+                .method(PaymentMethod.VNPAY)
+                .amount(new BigDecimal("25000000"))
+                .status(PaymentStatus.PENDING)
+                .expiresAt(deadline)
+                .build();
+        List<PaymentTransaction> fiveFailedTxs = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> PaymentTransaction.builder()
+                        .id(1000L + i)
+                        .payment(payment)
+                        .provider(PaymentProvider.VNPAY)
+                        .providerReference("ref-" + i)
+                        .amount(new BigDecimal("25000000"))
+                        .status(PaymentTransactionStatus.FAILED)
+                        .createdAt(Instant.now().minusSeconds(120L + i))
+                        .build())
+                .toList();
+
+        when(paymentRepository.findByIdForUpdate(55L)).thenReturn(Optional.of(payment));
+        when(paymentTransactionRepository.findByPaymentId(55L)).thenReturn(fiveFailedTxs);
+
+        var ex = assertThrows(org.akira.laptopstore.exception.BusinessException.class,
+                () -> paymentService.createVnpaySession(42L, 55L, "127.0.0.1"));
+        assertEquals(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, ex.getStatus());
+        assertEquals("VNPAY_ATTEMPT_LIMIT_EXCEEDED", ex.getCode());
+        verify(paymentTransactionService, never()).createPendingTransaction(anyLong(), any(), any(), anyString());
     }
 }

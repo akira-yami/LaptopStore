@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
 
+import org.akira.laptopstore.order.service.OrderPaymentService;
 import org.akira.laptopstore.payment.dto.response.VnPayIpnResponse;
 import org.akira.laptopstore.payment.dto.response.VnPayReturnResponse;
 import org.akira.laptopstore.payment.entity.Payment;
@@ -18,271 +19,207 @@ import org.akira.laptopstore.payment.service.VnPayCallbackService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import org.akira.laptopstore.order.service.OrderPaymentService;
+
 import lombok.RequiredArgsConstructor;
-import org.akira.laptopstore.payment.enums.PaymentProvider;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class VnPayCallbackServiceImpl
-                implements VnPayCallbackService {
+public class VnPayCallbackServiceImpl implements VnPayCallbackService {
 
-        private final VnPayGateway vnPayGateway;
+    private final VnPayGateway vnPayGateway;
+    private final PaymentRepository paymentRepository;
+    private final PaymentTransactionRepository paymentTransactionRepository;
+    private final OrderPaymentService orderPaymentService;
 
-        private final PaymentRepository paymentRepository;
+    private enum CallbackOutcome {
+        INVALID_SIGNATURE,
+        ORDER_NOT_FOUND,
+        INVALID_AMOUNT,
+        ALREADY_SUCCESS,
+        ALREADY_FAILED,
+        CONFIRMED,
+        CONFIRMED_LATE_ORDER_CANCELLED,
+        FAILED_AT_GATEWAY,
+        DUPLICATE_PROVIDER_TX
+    }
 
-        private final PaymentTransactionRepository paymentTransactionRepository;
-        private final OrderPaymentService orderPaymentService;
+    private record CallbackResult(CallbackOutcome outcome, Long orderId, boolean orderConfirmed) {}
 
-        @Override
-        @Transactional
-        public VnPayIpnResponse handleIpn(
-                        Map<String, String> params) {
+    @Override
+    @Transactional
+    public VnPayIpnResponse handleIpn(Map<String, String> params) {
+        CallbackResult result = processVerifiedCallback(params);
+        return switch (result.outcome()) {
+            case INVALID_SIGNATURE -> VnPayIpnResponse.invalidSignature();
+            case ORDER_NOT_FOUND -> VnPayIpnResponse.notFound();
+            case INVALID_AMOUNT -> VnPayIpnResponse.invalidAmount();
+            case ALREADY_SUCCESS, ALREADY_FAILED -> VnPayIpnResponse.alreadyProcessed();
+            case DUPLICATE_PROVIDER_TX -> VnPayIpnResponse.systemError();
+            case CONFIRMED, CONFIRMED_LATE_ORDER_CANCELLED, FAILED_AT_GATEWAY -> VnPayIpnResponse.success();
+        };
+    }
 
-                // Bước 1: kiểm tra chữ ký VNPay
-                if (!vnPayGateway.verifySignature(params)) {
+    @Override
+    @Transactional
+    public VnPayReturnResponse inspectReturn(Map<String, String> params) {
+        String txnRef = params.get("vnp_TxnRef");
+        String responseCode = params.get("vnp_ResponseCode");
+        String transactionStatus = params.get("vnp_TransactionStatus");
+        String transactionNo = params.get("vnp_TransactionNo");
 
-                        return VnPayIpnResponse
-                                        .invalidSignature();
-                }
+        CallbackResult result = processVerifiedCallback(params);
+        boolean signatureValid = result.outcome() != CallbackOutcome.INVALID_SIGNATURE;
+        boolean gatewayReportedSuccess = "00".equals(responseCode) && "00".equals(transactionStatus);
 
-                // Bước 2: kiểm tra đúng TMN Code của merchant
-                if (!vnPayGateway.isExpectedTmnCode(
-                                params.get("vnp_TmnCode"))) {
+        boolean successful = switch (result.outcome()) {
+            case CONFIRMED, CONFIRMED_LATE_ORDER_CANCELLED -> true;
+            case ALREADY_SUCCESS -> gatewayReportedSuccess;
+            default -> false;
+        };
 
-                        return VnPayIpnResponse
-                                        .invalidSignature();
-                }
+        Boolean orderConfirmed = switch (result.outcome()) {
+            case CONFIRMED -> Boolean.TRUE;
+            case CONFIRMED_LATE_ORDER_CANCELLED -> Boolean.FALSE;
+            case ALREADY_SUCCESS -> successful ? result.orderConfirmed() : null;
+            default -> null;
+        };
 
-                // Bước 3: lấy TxnRef
-                String transactionRef = params.get("vnp_TxnRef");
+        String message = switch (result.outcome()) {
+            case INVALID_SIGNATURE -> "Chữ ký giao dịch VNPay không hợp lệ.";
+            case INVALID_AMOUNT -> "Số tiền giao dịch VNPay không khớp với đơn hàng.";
+            case CONFIRMED, ALREADY_SUCCESS -> successful
+                    ? "Thanh toán VNPay thành công."
+                    : "Giao dịch chưa được xác nhận hoặc đã bị hủy.";
+            case CONFIRMED_LATE_ORDER_CANCELLED ->
+                    "Thanh toán VNPay đã được ghi nhận, nhưng đơn hàng đã hết hạn hủy trước đó.";
+            case ORDER_NOT_FOUND, ALREADY_FAILED, FAILED_AT_GATEWAY, DUPLICATE_PROVIDER_TX ->
+                    "Giao dịch chưa được xác nhận hoặc đã bị hủy.";
+        };
 
-                if (!StringUtils.hasText(
-                                transactionRef)) {
+        return VnPayReturnResponse.builder()
+                .signatureValid(signatureValid)
+                .successful(successful)
+                .transactionRef(txnRef)
+                .responseCode(responseCode)
+                .transactionStatus(transactionStatus)
+                .transactionNo(transactionNo)
+                .orderId(result.orderId())
+                .orderConfirmed(orderConfirmed)
+                .message(message)
+                .build();
+    }
 
-                        return VnPayIpnResponse
-                                        .notFound();
-                }
-
-                // Bước 4: tìm transaction của hệ thống mình
-                PaymentTransaction transaction = paymentTransactionRepository
-                                .findByProviderAndProviderReferenceForUpdate(
-                                                PaymentProvider.VNPAY,
-                                                transactionRef)
-                                .orElse(null);
-
-                if (transaction == null) {
-
-                        return VnPayIpnResponse
-                                        .notFound();
-                }
-
-                // Bước 5: lấy payment tương ứng
-                Payment payment = paymentRepository
-                                .findByIdForUpdate(
-                                                transaction
-                                                                .getPayment()
-                                                                .getId())
-                                .orElse(null);
-
-                if (payment == null) {
-
-                        return VnPayIpnResponse
-                                        .notFound();
-                }
-
-                // Bước 6: kiểm tra amount
-                BigDecimal callbackAmount = parseVnpAmount(
-                                params.get("vnp_Amount"));
-
-                if (callbackAmount == null
-                                || payment
-                                                .getAmount()
-                                                .compareTo(callbackAmount) != 0) {
-
-                        return VnPayIpnResponse
-                                        .invalidAmount();
-                }
-
-                // Bước 7: transaction đã xử lý rồi
-                if (transaction.getStatus() != PaymentTransactionStatus.PENDING) {
-
-                        return VnPayIpnResponse
-                                        .alreadyProcessed();
-                }
-
-                // Bước 8: lấy mã giao dịch VNPay
-                Long providerTransactionId = parseLong(
-                                params.get(
-                                                "vnp_TransactionNo"));
-
-                if (providerTransactionId != null) {
-
-                        var existingTransaction = paymentTransactionRepository
-                                        .findByProviderTransactionId(
-                                                        providerTransactionId);
-
-                        if (existingTransaction.isPresent()
-                                        && !existingTransaction.get()
-                                                        .getId()
-                                                        .equals(transaction.getId())) {
-
-                                return VnPayIpnResponse.systemError();
-                        }
-                }
-
-                // Bước 9: kiểm tra giao dịch thành công
-                boolean success = "00".equals(
-                                params.get(
-                                                "vnp_ResponseCode"))
-                                &&
-                                "00".equals(
-                                                params.get(
-                                                                "vnp_TransactionStatus"));
-
-                if (success) {
-
-                        transaction.setStatus(
-                                        PaymentTransactionStatus.SUCCESS);
-
-                        payment.setStatus(
-                                        PaymentStatus.PAID);
-
-                        payment.setUpdatedAt(
-                                        Instant.now());
-
-                        boolean orderConfirmed = orderPaymentService.confirmOnlinePayment(
-                                        payment.getOrderId());
-
-                        if (!orderConfirmed) {
-
-                                log.warn("Late VNPay payment detected. "
-                                                + "Payment ID={}, Order ID={} "
-                                                + "was already CANCELLED. "
-                                                + "Payment recorded as PAID but "
-                                                + "order remains CANCELLED.",
-                                                payment.getId(),
-                                                payment.getOrderId());
-                        }
-                } else {
-
-                        transaction.setStatus(
-                                        PaymentTransactionStatus.FAILED);
-
-                        /*
-                         * Payment vẫn PENDING vì khách
-                         * có thể thử thanh toán lại
-                         * nếu chưa hết hạn.
-                         */
-                        if (payment.getStatus() != PaymentStatus.PAID) {
-
-                                payment.setStatus(
-                                                PaymentStatus.PENDING);
-
-                                payment.setUpdatedAt(
-                                                Instant.now());
-                        }
-                }
-
-                // Bước 10: lưu DB
-                paymentTransactionRepository.save(transaction);
-
-                paymentRepository.save(payment);
-
-                return VnPayIpnResponse.success();
+    /**
+     * Xác minh chữ ký HMAC-SHA512, TMN code, số tiền khớp với Payment và chốt giao dịch
+     * idempotent trong cùng transaction cho cả IPN server-to-server lẫn Return URL.
+     */
+    private CallbackResult processVerifiedCallback(Map<String, String> params) {
+        if (!vnPayGateway.verifySignature(params) || !vnPayGateway.isExpectedTmnCode(params.get("vnp_TmnCode"))) {
+            return new CallbackResult(CallbackOutcome.INVALID_SIGNATURE, null, false);
         }
 
-        @Override
-        @Transactional(readOnly = true)
-        public VnPayReturnResponse inspectReturn(
-                        Map<String, String> params) {
-
-                boolean signatureValid = vnPayGateway
-                                .verifySignature(params)
-                                &&
-                                vnPayGateway
-                                                .isExpectedTmnCode(
-                                                                params.get(
-                                                                                "vnp_TmnCode"));
-
-                boolean successful = signatureValid
-                                &&
-                                "00".equals(
-                                                params.get(
-                                                                "vnp_ResponseCode"))
-                                &&
-                                "00".equals(
-                                                params.get(
-                                                                "vnp_TransactionStatus"));
-
-                String txnRef = params.get("vnp_TxnRef");
-                Long orderId = StringUtils.hasText(txnRef)
-                                ? paymentTransactionRepository.findByProviderReference(txnRef)
-                                                .map(tx -> tx.getPayment() != null ? tx.getPayment().getOrderId() : null)
-                                                .orElse(null)
-                                : null;
-
-                return VnPayReturnResponse
-                                .builder()
-                                .signatureValid(
-                                                signatureValid)
-                                .successful(
-                                                successful)
-                                .transactionRef(
-                                                txnRef)
-                                .responseCode(
-                                                params.get(
-                                                                "vnp_ResponseCode"))
-                                .transactionStatus(
-                                                params.get(
-                                                                "vnp_TransactionStatus"))
-                                .transactionNo(
-                                                params.get(
-                                                                "vnp_TransactionNo"))
-                                .orderId(orderId)
-                                .message(
-                                                successful
-                                                                ? "Thanh toán VNPay thành công."
-                                                                : "Giao dịch chưa được xác nhận hoặc đã bị hủy.")
-                                .build();
+        String transactionRef = params.get("vnp_TxnRef");
+        if (!StringUtils.hasText(transactionRef)) {
+            return new CallbackResult(CallbackOutcome.ORDER_NOT_FOUND, null, false);
         }
 
-        private BigDecimal parseVnpAmount(
-                        String rawAmount) {
-
-                try {
-
-                        if (!StringUtils.hasText(
-                                        rawAmount)) {
-
-                                return null;
-                        }
-
-                        return new BigDecimal(
-                                        rawAmount)
-                                        .movePointLeft(2);
-
-                } catch (NumberFormatException ex) {
-
-                        return null;
-                }
+        PaymentTransaction transaction = paymentTransactionRepository
+                .findByProviderAndProviderReferenceForUpdate(PaymentProvider.VNPAY, transactionRef)
+                .orElse(null);
+        if (transaction == null) {
+            return new CallbackResult(CallbackOutcome.ORDER_NOT_FOUND, null, false);
         }
 
-        private Long parseLong(
-                        String value) {
-
-                try {
-
-                        return StringUtils.hasText(
-                                        value)
-                                                        ? Long.valueOf(value)
-                                                        : null;
-
-                } catch (NumberFormatException ex) {
-
-                        return null;
-                }
+        Payment payment = paymentRepository
+                .findByIdForUpdate(transaction.getPayment().getId())
+                .orElse(null);
+        if (payment == null) {
+            return new CallbackResult(CallbackOutcome.ORDER_NOT_FOUND, null, false);
         }
+
+        BigDecimal callbackAmount = parseVnpAmount(params.get("vnp_Amount"));
+        if (callbackAmount == null || payment.getAmount().compareTo(callbackAmount) != 0) {
+            return new CallbackResult(CallbackOutcome.INVALID_AMOUNT, payment.getOrderId(), false);
+        }
+
+        if (transaction.getStatus() == PaymentTransactionStatus.SUCCESS) {
+            return new CallbackResult(CallbackOutcome.ALREADY_SUCCESS, payment.getOrderId(),
+                    payment.getStatus() == PaymentStatus.PAID);
+        }
+        if (transaction.getStatus() != PaymentTransactionStatus.PENDING) {
+            return new CallbackResult(CallbackOutcome.ALREADY_FAILED, payment.getOrderId(), false);
+        }
+
+        Long providerTransactionId = parsePositiveLong(params.get("vnp_TransactionNo"));
+        if (providerTransactionId != null) {
+            var existingTransaction = paymentTransactionRepository.findByProviderTransactionId(providerTransactionId);
+            if (existingTransaction.isPresent()
+                    && !existingTransaction.get().getId().equals(transaction.getId())) {
+                return new CallbackResult(CallbackOutcome.DUPLICATE_PROVIDER_TX, payment.getOrderId(), false);
+            }
+        }
+
+        boolean success = "00".equals(params.get("vnp_ResponseCode"))
+                && "00".equals(params.get("vnp_TransactionStatus"));
+
+        if (success) {
+            transaction.setStatus(PaymentTransactionStatus.SUCCESS);
+            if (providerTransactionId != null) {
+                transaction.setProviderTransactionId(providerTransactionId);
+            }
+            payment.setStatus(PaymentStatus.PAID);
+            payment.setUpdatedAt(Instant.now());
+
+            boolean orderConfirmed = orderPaymentService.confirmOnlinePayment(payment.getOrderId());
+            if (!orderConfirmed) {
+                log.warn("Late VNPay payment detected. Payment ID={}, Order ID={} was already CANCELLED. "
+                                + "Payment recorded as PAID but order remains CANCELLED.",
+                        payment.getId(), payment.getOrderId());
+            }
+
+            paymentTransactionRepository.save(transaction);
+            paymentRepository.save(payment);
+
+            return new CallbackResult(
+                    orderConfirmed ? CallbackOutcome.CONFIRMED : CallbackOutcome.CONFIRMED_LATE_ORDER_CANCELLED,
+                    payment.getOrderId(),
+                    orderConfirmed);
+        }
+
+        transaction.setStatus(PaymentTransactionStatus.FAILED);
+        if (payment.getStatus() != PaymentStatus.PAID && payment.getStatus() != PaymentStatus.REFUNDED) {
+            payment.setStatus(PaymentStatus.PENDING);
+            payment.setUpdatedAt(Instant.now());
+        }
+
+        paymentTransactionRepository.save(transaction);
+        paymentRepository.save(payment);
+
+        return new CallbackResult(CallbackOutcome.FAILED_AT_GATEWAY, payment.getOrderId(), false);
+    }
+
+    private BigDecimal parseVnpAmount(String rawAmount) {
+        try {
+            if (!StringUtils.hasText(rawAmount)) {
+                return null;
+            }
+            return new BigDecimal(rawAmount).movePointLeft(2);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private Long parsePositiveLong(String value) {
+        try {
+            if (!StringUtils.hasText(value)) {
+                return null;
+            }
+            long parsed = Long.parseLong(value);
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
 }

@@ -114,10 +114,12 @@ export const VnPayReturnPage: React.FC = () => {
         </div>
 
         <div className="notice" style={{ marginTop: 4 }}>
-          <Icon name={isSuccess ? 'check' : 'alert'} />
+          <Icon name={isSuccess && result.orderConfirmed !== false ? 'check' : 'alert'} />
           <div>
             {isSuccess
-              ? 'Trạng thái đơn hàng sẽ được cập nhật chính thức ngay khi hệ thống nhận xác nhận IPN từ VNPay.'
+              ? result.orderConfirmed === false
+                ? 'Giao dịch VNPay đã ghi nhận thành công, nhưng đơn hàng đã hết hạn hoặc đã hủy trước đó. Bộ phận hỗ trợ sẽ kiểm tra và xử lý hoàn tiền/đối soát cho bạn.'
+                : 'Đã xác nhận thanh toán đơn hàng qua VNPay. Đơn hàng của bạn đã chuyển sang trạng thái Đã xác nhận.'
               : 'Nếu tiền đã bị trừ hoặc bạn muốn thử lại, hãy vào chi tiết đơn hàng để thanh toán lại trong thời hạn 15 phút.'}
           </div>
         </div>

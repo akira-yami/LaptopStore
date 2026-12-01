@@ -1,7 +1,8 @@
 package org.akira.laptopstore.payment.service.Impl;
 
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import java.time.Duration;
+import java.time.Instant;
+
 import org.akira.laptopstore.order.event.OrderCancelledEvent;
 import org.akira.laptopstore.order.event.OrderCreatedEvent;
 import org.akira.laptopstore.payment.entity.Payment;
@@ -12,11 +13,12 @@ import org.akira.laptopstore.payment.service.StoreCreditService;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-import java.time.Duration;
-import java.time.Instant;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * Lắng nghe sự kiện vòng đời đơn hàng trong cùng transaction để đồng bộ dữ liệu Payment
+ * Lắng nghe sự kiện vòng đời đơn hàng trong cùng transaction để đồng bộ dữ liệu
+ * Payment
  * mà không tạo phụ thuộc ngược từ module order sang module payment.
  */
 @Slf4j
@@ -30,7 +32,8 @@ public class OrderLifecyclePaymentListener {
     private final StoreCreditService storeCreditService;
 
     /**
-     * Khởi tạo bản ghi Payment khi tạo đơn và trừ số dư nếu đơn thanh toán bằng StoreCredit.
+     * Khởi tạo bản ghi Payment khi tạo đơn và trừ số dư nếu đơn thanh toán bằng
+     * StoreCredit.
      */
     @EventListener
     public void onOrderCreated(OrderCreatedEvent event) {
@@ -67,9 +70,13 @@ public class OrderLifecyclePaymentListener {
     }
 
     /**
-     * Đồng bộ trạng thái Payment khi đơn hàng bị hủy hoặc hết hạn thanh toán online:
-     * - Chỉ cập nhật Payment còn đang PENDING (hết hạn -> FAILED, hủy chủ động -> CANCELLED).
-     * - Không bao giờ ghi đè Payment đã PAID để giữ bằng chứng đối soát/hoàn tiền.
+     * Đồng bộ trạng thái Payment khi đơn hàng bị hủy hoặc hết hạn thanh toán
+     * online:
+     * - Payment còn PENDING: hết hạn -> FAILED, hủy chủ động -> CANCELLED.
+     * - Payment đã PAID (VNPAY/STORE_CREDIT) mà đơn bị hủy: hoàn tiền vào
+     * StoreCredit và chuyển Payment sang REFUNDED,
+     * trừ khi việc hoàn tiền đã được xử lý ở luồng duyệt yêu cầu hoàn tiền
+     * (paidRefundHandledExternally = true).
      */
     @EventListener
     public void onOrderCancelled(OrderCancelledEvent event) {
@@ -77,15 +84,33 @@ public class OrderLifecyclePaymentListener {
             return;
         }
         paymentRepository.findByOrderIdForUpdate(event.orderId()).ifPresent(payment -> {
-            if (payment.getStatus() != PaymentStatus.PENDING) {
+            if (payment.getStatus() == PaymentStatus.PENDING) {
+                PaymentStatus nextStatus = event.expired() ? PaymentStatus.FAILED : PaymentStatus.CANCELLED;
+                payment.setStatus(nextStatus);
+                payment.setUpdatedAt(Instant.now());
+                paymentRepository.save(payment);
+                log.info("Đã đồng bộ Payment paymentId={} của đơn orderId={} sang trạng thái {}",
+                        payment.getId(), event.orderId(), nextStatus);
                 return;
             }
-            PaymentStatus nextStatus = event.expired() ? PaymentStatus.FAILED : PaymentStatus.CANCELLED;
-            payment.setStatus(nextStatus);
-            payment.setUpdatedAt(Instant.now());
-            paymentRepository.save(payment);
-            log.info("Đã đồng bộ Payment paymentId={} của đơn orderId={} sang trạng thái {}",
-                    payment.getId(), event.orderId(), nextStatus);
+
+            // Đơn đã thanh toán bị hủy: hoàn tiền vào ví, trừ khi luồng duyệt hoàn tiền đã
+            // lo phần tiền.
+            if (payment.getStatus() == PaymentStatus.PAID
+                    && !event.expired()
+                    && !event.paidRefundHandledExternally()
+                    && event.userId() != null) {
+                boolean credited = storeCreditService.creditCancellation(
+                        event.userId(), event.orderId(), payment.getAmount());
+                if (credited) {
+                    payment.setStatus(PaymentStatus.REFUNDED);
+                    payment.setUpdatedAt(Instant.now());
+                    paymentRepository.save(payment);
+                    log.info(
+                            "Đã hoàn {} vào StoreCredit và chuyển Payment paymentId={} của đơn orderId={} sang REFUNDED",
+                            payment.getAmount(), payment.getId(), event.orderId());
+                }
+            }
         });
     }
 }

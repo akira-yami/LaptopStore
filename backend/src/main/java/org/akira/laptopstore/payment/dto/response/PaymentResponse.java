@@ -26,4 +26,8 @@ public class PaymentResponse {
     private Instant createdAt;
 
     private Instant expiresAt;
+
+    private Long collectedByUserId;
+
+    private Instant collectedAt;
 }

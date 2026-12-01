@@ -181,8 +181,10 @@ class OrderLifecycleE2ETest {
 
         RecordCodPaymentRequest codReq = new RecordCodPaymentRequest();
         codReq.setOrderId(created.getId());
-        var paidPayment = paymentService.recordCodPayment(codReq);
+        var paidPayment = paymentService.recordCodPayment(staffId, codReq);
         assertEquals(PaymentStatus.PAID, paidPayment.getStatus());
+        assertEquals(staffId, paidPayment.getCollectedByUserId());
+        assertNotNull(paidPayment.getCollectedAt());
     }
 
     @Test
@@ -218,8 +220,8 @@ class OrderLifecycleE2ETest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"CONFIRMED", "PACKING"})
-    void codCancellationWaitsForApprovalAndRestoresStockAndCouponOnce(OrderStatus status) {
+    @EnumSource(value = OrderStatus.class, names = {"CONFIRMED", "PACKING", "DELIVERY_FAILED"})
+    void codCancellationViaUnifiedRefundRequestRestoresStockAndCouponOnce(OrderStatus status) {
         cartService.addItemToCart(userId, new AddCartItemRequest(variantId, 3));
         var created = orderService.createOrder(userId, CreateOrderRequest.builder()
                 .addressId(addressId)
@@ -227,17 +229,22 @@ class OrderLifecycleE2ETest {
                 .couponCode(couponCode)
                 .build());
         orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.CONFIRMED, null));
-        var approval = new UpdateOrderStatusRequest(OrderStatus.CANCELLED, null);
-        if (status == OrderStatus.PACKING) {
+        if (status == OrderStatus.PACKING || status == OrderStatus.DELIVERY_FAILED) {
             orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.PACKING, null));
-            assertThrows(ValidationException.class, () -> orderService.updateOrderStatus(staffId, created.getId(), approval));
+        }
+        if (status == OrderStatus.DELIVERY_FAILED) {
+            orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.SHIPPING, null));
+            orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.DELIVERY_FAILED, null));
         }
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.cancelOrder(staffId, created.getId(), null));
-        var requested = orderService.cancelOrder(userId, created.getId(), "Đổi cấu hình khác");
-        assertEquals(status, requested.getStatus());
-        assertEquals("Đổi cấu hình khác", requested.getCancellationRequestReason());
-        assertEquals("Đổi cấu hình khác", orderService.cancelOrder(userId, created.getId(), "Gửi lại").getCancellationRequestReason());
+        BusinessException directCancel = assertThrows(BusinessException.class,
+                () -> orderService.cancelOrder(userId, created.getId(), "Đổi cấu hình khác"));
+        assertEquals("REFUND_NOT_ALLOWED_FOR_STATUS", directCancel.getCode());
+
+        var refundReq = refundRequestService.submit(userId, created.getId(), "Đổi cấu hình khác", List.of());
+        assertEquals(0, new BigDecimal("59500000.00").compareTo(refundReq.amount()));
+        assertTrue(orderService.getOwnOrder(userId, created.getId()).isRefundHold());
         assertEquals(7, currentStock(variantId));
         assertEquals("ACTIVE", couponUsageStatus(created.getId()));
         assertEquals("PENDING", paymentStatus(created.getId()));
@@ -245,23 +252,27 @@ class OrderLifecycleE2ETest {
         var nextStatus = switch (status) {
             case CONFIRMED -> OrderStatus.PACKING;
             case PACKING -> OrderStatus.SHIPPING;
+            case DELIVERY_FAILED -> OrderStatus.SHIPPING;
             default -> throw new AssertionError(status);
         };
         var blocked = assertThrows(BusinessException.class, () -> orderService.updateOrderStatus(
                 staffId, created.getId(), new UpdateOrderStatusRequest(nextStatus, null)));
-        assertEquals("CANCELLATION_REQUEST_PENDING", blocked.getCode());
+        assertEquals("REFUND_REVIEW_PENDING", blocked.getCode());
 
-        var cancelled = orderService.updateOrderStatus(staffId, created.getId(), approval);
+        var approved = refundRequestService.review(staffId, refundReq.id(), true, "Chấp nhận hủy đơn");
+        assertEquals(OrderStatus.CANCELLED, approved.orderStatus());
+        assertFalse(approved.creditedToStoreCredit());
+
+        var cancelled = orderService.getOwnOrder(userId, created.getId());
         assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
-        assertNull(cancelled.getCancellationRequestReason());
+        assertFalse(cancelled.isRefundHold());
         assertEquals(10, currentStock(variantId));
         assertEquals("RELEASED", couponUsageStatus(created.getId()));
         assertEquals("CANCELLED", paymentStatus(created.getId()));
-        assertEquals("Đổi cấu hình khác", cancelled.getStatusHistories().getFirst().getNote());
         assertEquals(staffId, cancelled.getStatusHistories().getFirst().getChangedBy());
 
-        // Hủy lặp lần 2 không được cộng tồn kho thêm lần nữa
-        orderService.updateOrderStatus(staffId, created.getId(), approval);
+        // Duyệt lặp lần 2 idempotent, không được cộng tồn kho thêm lần nữa
+        refundRequestService.review(staffId, refundReq.id(), true, "Chấp nhận hủy đơn");
         assertEquals(10, currentStock(variantId));
     }
 
@@ -400,13 +411,16 @@ class OrderLifecycleE2ETest {
         }
         var collection = new RecordCodPaymentRequest();
         collection.setOrderId(original.getId());
-        paymentService.recordCodPayment(collection);
+        paymentService.recordCodPayment(staffId, collection);
+        assertEquals(400, loyaltyService.getMyLoyaltyOverview(userId).getPointsBalance());
 
         var refund = refundRequestService.submit(userId, original.getId(), "Yêu cầu hoàn tiền", List.of());
-        var approved = refundRequestService.review(staffId, refund.id(), true, true, null);
+        var approved = refundRequestService.review(staffId, refund.id(), true, null);
         assertEquals(OrderStatus.RETURNED, approved.orderStatus());
         assertEquals(10, currentStock(variantId));
-        refundRequestService.review(staffId, refund.id(), true, true, null);
+        assertEquals("REFUNDED", paymentStatus(original.getId()));
+        assertEquals(0, loyaltyService.getMyLoyaltyOverview(userId).getPointsBalance());
+        refundRequestService.review(staffId, refund.id(), true, null);
         assertEquals(10, currentStock(variantId));
         assertEquals(new BigDecimal("40000000.00"), storeCreditService.getWallet(userId).balance());
 

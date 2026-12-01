@@ -85,7 +85,7 @@ export const RefundRequestDetails = ({ request, scope }: { request: RefundReques
           </p>
         )}
         {request.status === 'APPROVED' && !request.creditedToStoreCredit && (
-          <p>Yêu cầu được duyệt theo quy trình hoàn tiền trước đây.</p>
+          <p>Yêu cầu đã được duyệt và hủy đơn (không phát sinh hoàn tiền StoreCredit vì đơn chưa thanh toán).</p>
         )}
       </div>
     )}

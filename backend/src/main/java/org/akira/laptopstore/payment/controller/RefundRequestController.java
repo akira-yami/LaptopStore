@@ -67,8 +67,7 @@ public class RefundRequestController {
     public RefundRequestResponse review(
             @AuthenticationPrincipal CustomUserDetails user, @PathVariable Long requestId,
             @Valid @RequestBody ReviewRefundRequest request) {
-        return refundService.review(user.getId(), requestId, request.approved(),
-                Boolean.TRUE.equals(request.returnOrder()), request.note());
+        return refundService.review(user.getId(), requestId, request.approved(), request.note());
     }
 
     @GetMapping("/admin/refund-requests/{requestId}/evidence/{evidenceId}")

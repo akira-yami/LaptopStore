@@ -55,7 +55,7 @@ describe('StaffOrderListPage', () => {
     const noRefund = screen.getByText('#ORD-NO-REFUND').closest('tr')!;
     expect(within(noRefund).queryByRole('button', { name: 'Trả hàng' })).not.toBeInTheDocument();
     if (admin) {
-      expect(refundApi.list).toHaveBeenCalledWith(0, 'PENDING', [1, 2]);
+      expect(refundApi.list).toHaveBeenCalledWith(0, 'PENDING', [1, 2, 3]);
       await userEvent.click(within(eligible).getByRole('button', { name: 'Trả hàng' }));
       expect(within(screen.getByRole('dialog')).getByText('Lỗi màn hình')).toBeInTheDocument();
     } else {
@@ -64,35 +64,65 @@ describe('StaffOrderListPage', () => {
     }
   });
 
-  it('hiển thị lý do và cho phép duyệt yêu cầu hủy của đơn COD đang chuẩn bị', async () => {
+  it('ẩn nút chuyển trạng thái khi refundHold=true và cho phép admin mở modal duyệt hoàn tiền cho đơn chưa giao', async () => {
     const user = userEvent.setup();
     vi.mocked(orderApi.getAllForStaff).mockResolvedValue({
       content: [{
         id: 12,
-        orderCode: 'ORD-CANCEL',
+        orderCode: 'ORD-HOLD',
         status: 'PACKING',
         totalItems: 1,
         totalAmount: 18000000,
         recipientName: 'Khách COD',
         createdAt: '2026-10-15T09:00:00Z',
-        cancellationRequestReason: 'Đổi cấu hình',
+        refundHold: true,
       }],
       totalElements: 1,
       totalPages: 1,
       number: 0,
       size: 20,
     });
-    vi.mocked(paymentApi.getByOrderIdsForStaff).mockResolvedValue([]);
+    vi.mocked(paymentApi.getByOrderIdsForStaff).mockResolvedValue([{
+      id: 90,
+      orderId: 12,
+      method: 'VNPAY',
+      amount: 18000000,
+      status: 'REFUNDED',
+      createdAt: '2026-10-15T09:00:00Z',
+      expiresAt: null,
+    }]);
+    vi.mocked(refundApi.list).mockResolvedValue({
+      content: [{
+        id: 21,
+        orderId: 12,
+        orderStatus: 'PACKING',
+        amount: 18000000,
+        reason: 'Đổi cấu hình',
+        status: 'PENDING',
+        createdAt: '2026-10-15T09:05:00Z',
+        reviewedAt: null,
+        reviewedByUserId: null,
+        reviewNote: null,
+        creditedToStoreCredit: false,
+        evidenceIds: [],
+      }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 20,
+    });
 
-    render(<ToastProvider><MemoryRouter><StaffOrderListPage /></MemoryRouter></ToastProvider>);
+    render(<ToastProvider><MemoryRouter><StaffOrderListPage canReviewReturns /></MemoryRouter></ToastProvider>);
 
-    const row = (await screen.findByText('#ORD-CANCEL')).closest('tr')!;
+    const row = (await screen.findByText('#ORD-HOLD')).closest('tr')!;
+    expect(row).toHaveTextContent('VNPay · Đã hoàn tiền');
+    expect(row).toHaveTextContent('Chờ duyệt hoàn tiền');
     expect(within(row).queryByRole('button', { name: 'Đang giao' })).not.toBeInTheDocument();
-    await user.click(within(row).getByRole('button', { name: 'Duyệt yêu cầu hủy' }));
-    expect(screen.getByText('Đổi cấu hình')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Xác nhận duyệt hủy' }));
 
-    await waitFor(() => expect(orderApi.updateStatus).toHaveBeenCalledWith(12, 'CANCELLED', undefined));
+    await user.click(within(row).getByRole('button', { name: 'Duyệt hoàn tiền' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText('Đổi cấu hình')).toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Duyệt và hủy đơn' })).toBeInTheDocument();
   });
 
   it('chỉ hiển thị nút Thu tiền COD cho đơn DELIVERED có payment COD đang PENDING, ẩn với đơn VNPay hoặc COD đã thu', async () => {

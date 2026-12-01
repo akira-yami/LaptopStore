@@ -8,5 +8,7 @@ public enum PaymentStatus {
     // thanh toán thất bại
     FAILED,
     // payment bị hủy
-    CANCELLED
+    CANCELLED,
+    // đã hoàn tiền sau khi duyệt yêu cầu hoàn tiền
+    REFUNDED
 }

@@ -33,6 +33,7 @@ public class OrderResponse {
     private Instant updatedAt;
     private CheckoutPaymentMethod paymentMethod;
     private String cancellationRequestReason;
+    private boolean refundHold;
 
     public OrderResponse(
             Long id, Long userId, String orderCode, OrderStatus status,
@@ -44,6 +45,20 @@ public class OrderResponse {
     ) {
         this(id, userId, orderCode, status, subtotal, discountAmount, shippingFee, totalAmount,
                 recipientName, recipientPhone, shippingAddress, couponCodeSnapshot, null,
-                items, statusHistories, createdAt, updatedAt, null, null);
+                items, statusHistories, createdAt, updatedAt, null, null, false);
+    }
+
+    public OrderResponse(
+            Long id, Long userId, String orderCode, OrderStatus status,
+            BigDecimal subtotal, BigDecimal discountAmount, BigDecimal shippingFee, BigDecimal totalAmount,
+            String recipientName, String recipientPhone, String shippingAddress,
+            String couponCodeSnapshot, String note,
+            List<OrderItemResponse> items, List<OrderStatusHistoryResponse> statusHistories,
+            Instant createdAt, Instant updatedAt,
+            CheckoutPaymentMethod paymentMethod, String cancellationRequestReason
+    ) {
+        this(id, userId, orderCode, status, subtotal, discountAmount, shippingFee, totalAmount,
+                recipientName, recipientPhone, shippingAddress, couponCodeSnapshot, note,
+                items, statusHistories, createdAt, updatedAt, paymentMethod, cancellationRequestReason, false);
     }
 }

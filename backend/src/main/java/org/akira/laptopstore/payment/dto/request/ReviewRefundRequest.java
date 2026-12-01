@@ -5,6 +5,5 @@ import jakarta.validation.constraints.Size;
 
 public record ReviewRefundRequest(
         @NotNull Boolean approved,
-        Boolean returnOrder,
         @Size(max = 1000) String note
 ) {}

@@ -109,10 +109,11 @@ public class PaymentController {
         @PutMapping("/cod")
         @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
         public ResponseEntity<PaymentResponse> recordCod(
+                        @AuthenticationPrincipal CustomUserDetails userDetails,
                         @Valid @RequestBody RecordCodPaymentRequest request) {
 
                 return ResponseEntity.ok(
-                                paymentService.recordCodPayment(request));
+                                paymentService.recordCodPayment(userDetails.getId(), request));
         }
 
         /**
@@ -131,8 +132,29 @@ public class PaymentController {
                 PaymentSessionResponse response = paymentService.createVnpaySession(
                                 userDetails.getId(),
                                 paymentId,
-                                request.getRemoteAddr());
+                                request.getRemoteAddr(),
+                                resolveRequestOrigin(request));
 
                 return ResponseEntity.ok(response);
+        }
+
+        private String resolveRequestOrigin(HttpServletRequest request) {
+                String origin = request.getHeader("Origin");
+                if (origin != null && !origin.isBlank() && !"null".equalsIgnoreCase(origin.trim())) {
+                        return origin.trim();
+                }
+                String referer = request.getHeader("Referer");
+                if (referer != null && !referer.isBlank()) {
+                        try {
+                                java.net.URI uri = java.net.URI.create(referer.trim());
+                                if (uri.getScheme() != null && uri.getHost() != null) {
+                                        String portSuffix = uri.getPort() > 0 ? ":" + uri.getPort() : "";
+                                        return uri.getScheme() + "://" + uri.getHost() + portSuffix;
+                                }
+                        } catch (IllegalArgumentException ignored) {
+                                return null;
+                        }
+                }
+                return null;
         }
 }

@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -124,9 +125,11 @@ class PaymentControllerSecurityTest {
                 .amount(new BigDecimal("15000000"))
                 .status(PaymentStatus.PAID)
                 .createdAt(Instant.now())
+                .collectedByUserId(84L)
+                .collectedAt(Instant.now())
                 .build();
 
-        when(paymentService.recordCodPayment(any())).thenReturn(response);
+        when(paymentService.recordCodPayment(eq(84L), any())).thenReturn(response);
 
         mockMvc.perform(put("/api/v1/payments/cod")
                         .with(user(principal))
@@ -134,7 +137,7 @@ class PaymentControllerSecurityTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk());
 
-        verify(paymentService).recordCodPayment(any());
+        verify(paymentService).recordCodPayment(eq(84L), any());
     }
 
     @Test
@@ -165,6 +168,48 @@ class PaymentControllerSecurityTest {
                 .andExpect(status().isOk());
 
         verify(paymentService).getByOrderIdsForStaff(List.of(10L, 11L));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/payments/{id}/vnpay-session truyền Origin localhost sang PaymentService")
+    void createVnpaySession_forwardsOriginHeaderToService() throws Exception {
+        CustomUserDetails principal = principal(42L, "ROLE_USER");
+        var session = org.akira.laptopstore.payment.dto.response.PaymentSessionResponse.builder()
+                .paymentId(55L)
+                .paymentUrl("https://sandbox.vnpayment.vn/pay/local")
+                .expiresAt(Instant.now().plusSeconds(900))
+                .build();
+
+        when(paymentService.createVnpaySession(eq(42L), eq(55L), anyString(), eq("http://localhost:5173")))
+                .thenReturn(session);
+
+        mockMvc.perform(post("/api/v1/payments/55/vnpay-session")
+                        .header("Origin", "http://localhost:5173")
+                        .with(user(principal)))
+                .andExpect(status().isOk());
+
+        verify(paymentService).createVnpaySession(eq(42L), eq(55L), anyString(), eq("http://localhost:5173"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/payments/{id}/vnpay-session fallback sang Referer khi thiếu Origin")
+    void createVnpaySession_fallsBackToRefererOriginWhenOriginMissing() throws Exception {
+        CustomUserDetails principal = principal(42L, "ROLE_USER");
+        var session = org.akira.laptopstore.payment.dto.response.PaymentSessionResponse.builder()
+                .paymentId(55L)
+                .paymentUrl("https://sandbox.vnpayment.vn/pay/local")
+                .expiresAt(Instant.now().plusSeconds(900))
+                .build();
+
+        when(paymentService.createVnpaySession(eq(42L), eq(55L), anyString(), eq("http://127.0.0.1:5173")))
+                .thenReturn(session);
+
+        mockMvc.perform(post("/api/v1/payments/55/vnpay-session")
+                        .header("Referer", "http://127.0.0.1:5173/checkout")
+                        .with(user(principal)))
+                .andExpect(status().isOk());
+
+        verify(paymentService).createVnpaySession(eq(42L), eq(55L), anyString(), eq("http://127.0.0.1:5173"));
     }
 
     private CustomUserDetails principal(Long id, String role) {

@@ -33,18 +33,20 @@ Bản ghi thanh toán COD, thanh toán online mô phỏng và tích hợp VNPay 
 - Deduplicate bằng provider transaction id/event id và khóa payment; nhận callback lặp không tạo giao dịch hay cập nhật order lần hai.
 - Ghi payment/transaction và phối hợp trạng thái order qua service trong cùng transaction DB. `orders` không có cột payment projection. Gọi HTTP provider ở ngoài transaction giữ khóa.
 - Thanh toán thành công đến sau hủy: lưu chứng cứ và trạng thái cần đối soát trong `payments.status`/`payment_transactions.status`, không đổi order CANCELLED, không rollback mất giao dịch. ERD không có cột `reconciliation_status`; hoàn tiền tự động ngoài MVP.
-- Endpoint mô phỏng chỉ mở profile dev/test, có xác thực phù hợp; không dùng nó làm webhook production. COD chỉ STAFF/ADMIN xác nhận thu tiền sau giao hàng.
+- Endpoint mô phỏng chỉ mở profile dev/test, có xác thực phù hợp; không dùng nó làm webhook production. Thu COD qua `PUT /api/v1/payments/cod` chỉ STAFF/ADMIN xác nhận sau giao hàng và ghi nhận `collectedByUserId`, `collectedAt` (migration V20, trả về trong `PaymentResponse`).
+- `PaymentStatus` bổ sung `REFUNDED` (chặn khởi tạo VNPay payment session mới và không bị callback FAILED đến trễ ghi đè).
 
 ## Luồng triển khai điển hình
 
 Kiểm tra order/ownership → lập payment → tạo session ngoài khóa DB → nhận callback → khóa payment/order → ghi payment transaction, cập nhật `payments.status` và phối hợp trạng thái order.
 
-## Yêu cầu hoàn tiền
+## Yêu cầu hoàn / hủy hợp nhất (`refund-request`)
 
-- Chủ đơn có thanh toán `PAID` được gửi lý do và đính kèm ảnh minh chứng. Số tiền yêu cầu lấy từ bản ghi thanh toán. Flyway V12 lưu yêu cầu và ảnh trong PostgreSQL.
-- `ADMIN` duyệt hoặc từ chối kèm lý do. Khi duyệt, hệ thống lưu quyết định và cộng tiền vào StoreCredit trong cùng transaction. Yêu cầu được duyệt theo quy trình cũ giữ nguyên lịch sử.
-- Với đơn đã giao, ADMIN xác nhận trả hàng sau khi nhận lại hàng. Service của order cập nhật `RETURNED` và nhập lại kho trong transaction duyệt.
-- Khách có thể gửi yêu cầu mới sau khi bị từ chối. Mỗi đơn chỉ có một yêu cầu đang chờ hoặc đã duyệt. Ảnh minh chứng cần quyền chủ đơn hoặc `ADMIN`.
+- Áp dụng thống nhất cho mọi phương thức (`COD`, `VNPAY`, `STORE_CREDIT`) khi đơn ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` (`reason` bắt buộc 1–1.000 ký tự, tối đa 3 ảnh minh chứng tùy chọn). Số tiền lấy từ payment `PAID` hoặc `totalAmount` của đơn COD chưa thu tiền (Flyway V12 & V19).
+- Bị chặn tại `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`, `SHIPPING`, `CANCELLED`, `RETURNED` (`409 REFUND_NOT_ALLOWED_FOR_STATUS`). Khi gửi yêu cầu, `OrderRefundService.prepareRefund` bật `orders.refund_hold = true`.
+- `PUT /api/v1/admin/refund-requests/{id}/decision`: `ADMIN` duyệt (`{"approved":true}`, đã bỏ `returnOrder` khỏi `ReviewRefundRequest`) hoặc từ chối (`{"approved":false,"note":"..."}`). Nếu đơn đang `SHIPPING`, chặn duyệt với `409 REFUND_ORDER_STATUS_CHANGED`.
+- Khi duyệt, `OrderRefundService.confirmRefund` tự quyết định `CANCELLED` (`CONFIRMED`/`PACKING`/`DELIVERY_FAILED`) hoặc `RETURNED` (`DELIVERED`), hoàn kho, nhả coupon và đảo điểm loyalty nếu trả hàng. Nếu payment đã `PAID` (`VNPAY`/`STORE_CREDIT`), hệ thống cộng StoreCredit (`creditedToStoreCredit = true`) và chuyển `PaymentStatus.REFUNDED` trong cùng transaction; nếu COD `PENDING`, payment chuyển `CANCELLED` và không cộng StoreCredit.
+- Khi từ chối, hệ thống lưu lý do từ chối và gọi `OrderRefundService.releaseRefundHold(orderId)` để nhả `refund_hold = false`. Khách có thể gửi yêu cầu mới sau khi bị từ chối. Mỗi đơn chỉ có một yêu cầu đang chờ hoặc đã duyệt. Ảnh minh chứng cần quyền chủ đơn hoặc `ADMIN`.
 
 ## StoreCredit
 

@@ -69,6 +69,10 @@ export const OrderRefundSection = ({
     }
   };
 
+  if (!allowNewRequest && !loading && (loadError || !request)) {
+    return null;
+  }
+
   return (
     <section className="panel">
       <div className="row between wrap">
@@ -103,7 +107,7 @@ export const OrderRefundSection = ({
         )}
       >
         <div className="stack">
-          <p>Khoản hoàn sẽ được cộng vào ví StoreCredit sau khi yêu cầu được duyệt.</p>
+          <p>Khoản hoàn sẽ được cộng vào ví StoreCredit sau khi yêu cầu được duyệt nếu đơn đã thanh toán.</p>
           <label className="field">
             <span>Lý do hoàn tiền</span>
             <textarea required maxLength={1000} rows={4} value={reason} onChange={(e) => setReason(e.target.value)} />

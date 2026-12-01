@@ -24,8 +24,8 @@ export const refundApi = {
     })
   ).data,
 
-  review: async (requestId: number, approved: boolean, note?: string, returnOrder = false): Promise<RefundRequest> => (
-    await apiClient.put<RefundRequest>(`/admin/refund-requests/${requestId}/decision`, { approved, returnOrder, note })
+  review: async (requestId: number, approved: boolean, note?: string): Promise<RefundRequest> => (
+    await apiClient.put<RefundRequest>(`/admin/refund-requests/${requestId}/decision`, { approved, note })
   ).data,
 
   getEvidence: async (requestId: number, evidenceId: number, scope: 'me' | 'admin'): Promise<Blob> => (
