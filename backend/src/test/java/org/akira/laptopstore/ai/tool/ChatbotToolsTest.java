@@ -32,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
@@ -85,7 +86,8 @@ class ChatbotToolsTest {
         return new CatalogVariantAiSnapshot(
                 variantId, productId, name, "SKU-" + variantId,
                 "16GB", "512GB", "Đen", price, qty, true, true,
-                "Core i7", "RTX 4060", "15.6 inch", "76Wh", "2.1 kg", "Windows 11", "/uploads/" + productId + ".jpg"
+                "Core i7", "RTX 4060", "15.6 inch", "76Wh", "2.1 kg", "Windows 11", "/uploads/" + productId + ".jpg",
+                price.add(BigDecimal.valueOf(1_000_000)), price
         );
     }
 
@@ -128,7 +130,7 @@ class ChatbotToolsTest {
         summary.setStartingPrice(BigDecimal.valueOf(32_000_000));
 
         when(productService.searchAndFilterProducts(any(ProductSearchCriteria.class), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(summary)));
+                .thenReturn(new PageImpl<>(List.of(summary), PageRequest.of(0, 5), 50));
         var v = variant(101L, 10L, "ASUS ROG Strix", BigDecimal.valueOf(32_000_000), 3);
         when(catalogAiQueryService.getProductsForAiByIds(List.of(10L)))
                 .thenReturn(List.of(productSnapshot(10L, "ASUS ROG Strix", v)));
@@ -137,6 +139,7 @@ class ChatbotToolsTest {
         var result = tools.searchProducts(
                 "ROG", "ASUS", "Laptop Gaming", "16GB", "512GB",
                 BigDecimal.valueOf(25_000_000), BigDecimal.valueOf(40_000_000), "asc",
+                true, 0,
                 contextWith(null, collected)
         );
 
@@ -144,8 +147,15 @@ class ChatbotToolsTest {
         verify(productService).searchAndFilterProducts(criteriaCaptor.capture(), any(Pageable.class));
         assertThat(criteriaCaptor.getValue().getStatus()).isEqualTo("ACTIVE");
         assertThat(criteriaCaptor.getValue().getBrandName()).isEqualTo("ASUS");
+        assertThat(criteriaCaptor.getValue().isInStockOnly()).isTrue();
+        assertThat(result.totalMatchedProducts()).isEqualTo(50);
+        assertThat(result.hasMore()).isTrue();
         assertThat(result.products()).hasSize(1);
-        assertThat(result.products().getFirst().variants()).hasSize(1);
+        var variant = result.products().getFirst().variants().getFirst();
+        assertThat(variant.stockQuantity()).isEqualTo(3);
+        assertThat(variant.price()).isEqualByComparingTo("32000000");
+        assertThat(variant.listPrice()).isEqualByComparingTo("33000000");
+        assertThat(variant.discountPrice()).isEqualByComparingTo("32000000");
         assertThat(collected).containsKey(101L);
     }
 
@@ -160,12 +170,28 @@ class ChatbotToolsTest {
         Map<Long, ProductCard> collected = new LinkedHashMap<>();
         var result = tools.searchProducts(
                 "lập trình pin trâu", null, null, null, null, null, null, null,
+                null, null,
                 contextWith(null, collected)
         );
 
         assertThat(result.source()).isEqualTo("SEMANTIC_FALLBACK");
+        assertThat(result.totalMatchedProducts()).isZero();
         assertThat(result.semanticSummary()).contains("ThinkPad X1");
         assertThat(collected).containsKey(201L);
+    }
+
+    @Test
+    void strictSearchDoesNotOfferSemanticMatchesWhenNoProductFitsTheFilters() {
+        when(productService.searchAndFilterProducts(any(ProductSearchCriteria.class), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        var result = tools.searchProducts("ThinkPad", "Lenovo", null, null, null,
+                null, BigDecimal.valueOf(10_000_000), "asc", true, 0,
+                contextWith(null, new LinkedHashMap<>()));
+
+        assertThat(result.totalMatchedProducts()).isZero();
+        assertThat(result.source()).isEqualTo("STRUCTURED");
+        verifyNoInteractions(chatbotCatalogService);
     }
 
     @Test

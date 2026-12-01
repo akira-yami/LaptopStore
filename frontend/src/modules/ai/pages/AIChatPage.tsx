@@ -16,7 +16,7 @@ const SUGGESTIONS = [
 export const AIChatPage: React.FC = () => {
   const navigate = useNavigate();
   const { messages, loading, send, reset, variantIds, clearContext } = useAIChat(
-    'Chào bạn! Mình là trợ lý AI của LaptopStore. Mình có thể tra cứu trực tiếp laptop theo nhãn hiệu, loại sản phẩm, kiểm tra đơn hàng của bạn và cập nhật mã khuyến mãi đang hiệu lực.',
+    'Chào bạn! Mình là Ladux, trợ lý AI của LaptopStore. Mình có thể tìm laptop, kiểm tra đơn hàng của bạn và tra cứu khuyến mãi đang áp dụng.',
   );
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -33,7 +33,7 @@ export const AIChatPage: React.FC = () => {
   return (
     <div className="ls-container section">
       <PageHeading
-        eyebrow="Trợ lý thông minh · Spring AI Tool Calling &amp; RAG"
+        eyebrow="Ladux · Trợ lý AI"
         title="Hỏi đáp sản phẩm, đơn hàng &amp; khuyến mãi."
         sub="Trợ lý kết nối trực tiếp danh mục thương hiệu, loại sản phẩm, tồn kho, khuyến mãi và đơn hàng của chính bạn."
         actions={
@@ -162,7 +162,7 @@ export const AIChatPage: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ví dụ: Tư vấn laptop ASUS hoặc kiểm tra đơn hàng của mình..."
-              aria-label="Câu hỏi cho trợ lý AI"
+              aria-label="Câu hỏi cho Ladux"
               disabled={loading}
             />
             <button type="submit" className="btn primary" disabled={loading || !input.trim()}>

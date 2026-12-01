@@ -1,5 +1,6 @@
 package org.akira.laptopstore.ai.controller;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -35,24 +36,34 @@ public class ChatbotController {
     @PostMapping("/chat")
     public ResponseEntity<String> chat(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            HttpServletRequest httpRequest,
             @RequestParam @NotBlank @Size(max = 2000) String query,
             @RequestParam @NotBlank @Size(max = 100) String conversationId
     ) {
         if (userDetails != null) {
             return ResponseEntity.ok(chatbotService.chat(query, conversationId, userDetails.getId()));
         }
-        return ResponseEntity.ok(chatbotService.chat(query, conversationId));
+        return ResponseEntity.ok(chatbotService.chat(query, conversationId, null, guestSessionId(httpRequest)));
     }
 
     @PostMapping("/contextual-chat")
     public ResponseEntity<ContextualChatResponse> contextualChat(
             @AuthenticationPrincipal CustomUserDetails userDetails,
+            HttpServletRequest httpRequest,
             @Valid @RequestBody ContextualChatRequest request
     ) {
         if (userDetails != null) {
             return ResponseEntity.ok(chatbotService.contextualChat(request, userDetails.getId()));
         }
-        return ResponseEntity.ok(chatbotService.contextualChat(request));
+        return ResponseEntity.ok(chatbotService.contextualChat(request, null, guestSessionId(httpRequest)));
+    }
+
+    private String guestSessionId(HttpServletRequest request) {
+        var session = request.getSession(true);
+        if (session.isNew()) {
+            session.setMaxInactiveInterval(30 * 60);
+        }
+        return session.getId();
     }
 
     @PostMapping("/index-product/{id}")

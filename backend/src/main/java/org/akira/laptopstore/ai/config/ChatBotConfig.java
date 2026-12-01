@@ -8,9 +8,17 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 @Configuration
 public class ChatBotConfig {
+
+    @Bean(defaultCandidate = false)
+    public ThreadPoolTaskScheduler laduxEmbeddingScheduler() {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setThreadNamePrefix("ladux-embedding-");
+        return scheduler;
+    }
 
     @Bean
     @ConditionalOnBean({JdbcTemplate.class, EmbeddingModel.class})

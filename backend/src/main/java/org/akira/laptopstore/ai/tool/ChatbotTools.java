@@ -6,6 +6,7 @@ import org.akira.laptopstore.ai.service.ChatbotCatalogService;
 import org.akira.laptopstore.ai.service.result.ChatbotContext;
 import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
 import org.akira.laptopstore.catalog.dto.response.BrandResponse;
+import org.akira.laptopstore.catalog.dto.response.CatalogOverview;
 import org.akira.laptopstore.catalog.dto.response.CatalogProductAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.CategoryResponse;
@@ -99,7 +100,12 @@ public class ChatbotTools {
                 .toList();
     }
 
-    @Tool(description = "Tìm kiếm và lọc laptop đang bán theo từ khóa, nhãn hiệu, loại sản phẩm (danh mục), RAM, ổ cứng, khoảng giá (VND) và hướng sắp xếp giá (asc/desc).")
+    @Tool(description = "Đọc tổng số mẫu laptop đang hiển thị, số mẫu còn hàng, số cấu hình đang bán và tổng số máy còn hàng của toàn LaptopStore từ cơ sở dữ liệu. Dùng cho câu hỏi tổng quan hoặc đếm toàn shop.")
+    public CatalogOverview getCatalogOverview() {
+        return catalogAiQueryService.getCatalogOverview();
+    }
+
+    @Tool(description = "Tìm và đếm các mẫu laptop theo bộ lọc. totalMatchedProducts là số mẫu khớp bộ lọc trong cơ sở dữ liệu. products chỉ là trang hiện tại, tối đa 5 mẫu; số cấu hình trong từng mẫu không phải số mẫu.")
     public ProductSearchToolResult searchProducts(
             @ToolParam(required = false, description = "Từ khóa tìm theo tên máy hoặc SKU") String keyword,
             @ToolParam(required = false, description = "Tên nhãn hiệu/thương hiệu, ví dụ: ASUS, Dell, Lenovo, Apple, HP, Acer, MSI") String brandName,
@@ -109,6 +115,8 @@ public class ChatbotTools {
             @ToolParam(required = false, description = "Giá tối thiểu tính bằng VND") BigDecimal minPrice,
             @ToolParam(required = false, description = "Giá tối đa tính bằng VND") BigDecimal maxPrice,
             @ToolParam(required = false, description = "Sắp xếp giá: 'asc' (tăng dần) hoặc 'desc' (giảm dần)") String sortPriceDirection,
+            @ToolParam(required = false, description = "Chỉ tính mẫu có ít nhất một cấu hình phù hợp còn hàng và mua được") Boolean inStockOnly,
+            @ToolParam(required = false, description = "Số trang bắt đầu từ 0, mặc định 0. Chỉ gọi trang tiếp theo khi cần thêm mẫu và hasMore là true") Integer pageNumber,
             ToolContext toolContext
     ) {
         ProductSearchCriteria criteria = new ProductSearchCriteria();
@@ -119,10 +127,17 @@ public class ChatbotTools {
         criteria.setStorage(blankToNull(storage));
         criteria.setMinPrice(minPrice);
         criteria.setMaxPrice(maxPrice);
-        criteria.setSortPriceDirection(blankToNull(sortPriceDirection));
+        if ("asc".equalsIgnoreCase(sortPriceDirection) || "desc".equalsIgnoreCase(sortPriceDirection)) {
+            criteria.setSortPriceDirection(sortPriceDirection);
+        }
+        criteria.setInStockOnly(Boolean.TRUE.equals(inStockOnly));
         criteria.setStatus("ACTIVE");
 
-        var page = productService.searchAndFilterProducts(criteria, PageRequest.of(0, MAX_CARDS));
+        int requestedPage = pageNumber == null ? 0 : pageNumber;
+        if (requestedPage < 0 || requestedPage > Integer.MAX_VALUE / MAX_CARDS) {
+            throw new ValidationException("Số trang tìm sản phẩm không hợp lệ");
+        }
+        var page = productService.searchAndFilterProducts(criteria, PageRequest.of(requestedPage, MAX_CARDS, Sort.by("id")));
         List<Long> productIds = page.getContent().stream()
                 .map(ProductSummaryResponse::getId)
                 .filter(Objects::nonNull)
@@ -131,20 +146,23 @@ public class ChatbotTools {
                 .toList();
 
         if (productIds.isEmpty()) {
-            String fallbackQuery = buildFallbackQuery(keyword, brandName, categoryName, ram, storage);
-            if (fallbackQuery != null) {
-                SemanticSearchToolResult semantic = semanticSearchProducts(fallbackQuery, toolContext);
+            if (page.getTotalElements() == 0 && requestedPage == 0 && isFreeTextSearch(criteria)) {
+                SemanticSearchToolResult semantic = semanticSearchProducts(criteria.getKeyword(), toolContext);
                 if (semantic.available() && !semantic.products().isEmpty()) {
                     return new ProductSearchToolResult(
                             "SEMANTIC_FALLBACK",
+                            0, requestedPage, false,
                             List.of(),
                             semantic.summary(),
                             "Không khớp trực tiếp bộ lọc SQL; đã tìm theo ngữ nghĩa."
                     );
                 }
             }
-            return new ProductSearchToolResult("STRUCTURED", List.of(), null,
-                    "Không tìm thấy laptop phù hợp với tiêu chí đã chọn.");
+            String message = page.getTotalElements() == 0
+                    ? "Không tìm thấy laptop phù hợp với tiêu chí đã chọn."
+                    : "Trang hiện tại không có thêm mẫu laptop.";
+            return new ProductSearchToolResult("STRUCTURED", page.getTotalElements(), requestedPage,
+                    page.hasNext(), List.of(), null, message);
         }
 
         Map<Long, CatalogProductAiSnapshot> snapshots = catalogAiQueryService.getProductsForAiByIds(productIds).stream()
@@ -161,10 +179,11 @@ public class ChatbotTools {
                 })
                 .toList();
 
-        return new ProductSearchToolResult("STRUCTURED", views, null, null);
+        return new ProductSearchToolResult("STRUCTURED", page.getTotalElements(), requestedPage,
+                page.hasNext(), views, null, null);
     }
 
-    @Tool(description = "Tìm kiếm ngữ nghĩa laptop theo nhu cầu sử dụng (ví dụ: đồ họa, lập trình, sinh viên, pin trâu, mỏng nhẹ) bằng VectorStore PgVector.")
+    @Tool(description = "Gợi ý một số laptop theo nhu cầu sử dụng. Danh sách này chỉ là gợi ý, không dùng để đếm tổng số sản phẩm hay số sản phẩm khớp bộ lọc.")
     public SemanticSearchToolResult semanticSearchProducts(
             @ToolParam(description = "Mô tả nhu cầu hoặc câu truy vấn ngữ nghĩa về laptop") String query,
             ToolContext toolContext
@@ -238,9 +257,7 @@ public class ChatbotTools {
                         statusLabel(o.getStatus()),
                         o.getTotalItems(),
                         o.getTotalAmount(),
-                        o.getRecipientName(),
-                        o.getCreatedAt(),
-                        o.getCancellationRequestReason()
+                        o.getCreatedAt()
                 ))
                 .toList();
 
@@ -284,7 +301,7 @@ public class ChatbotTools {
                 ? couponService.getAvailableCouponsForUser(currentUserId)
                 : couponService.getPublicActiveCoupons();
 
-        List<CouponToolView> views = coupons.stream()
+        List<CouponToolView> views = coupons.stream().limit(30)
                 .map(c -> new CouponToolView(
                         c.getCode(),
                         c.getDiscountType() != null ? c.getDiscountType().name() : null,
@@ -326,12 +343,14 @@ public class ChatbotTools {
             return;
         }
         Map<Long, ProductCard> target = (Map<Long, ProductCard>) rawMap;
-        for (ProductCard card : cards) {
-            if (target.size() >= MAX_CARDS) {
-                break;
-            }
-            if (card != null && card.variantId() != null) {
-                target.putIfAbsent(card.variantId(), card);
+        synchronized (target) {
+            for (ProductCard card : cards) {
+                if (target.size() >= MAX_CARDS) {
+                    break;
+                }
+                if (card != null && card.variantId() != null) {
+                    target.putIfAbsent(card.variantId(), card);
+                }
             }
         }
     }
@@ -360,13 +379,17 @@ public class ChatbotTools {
                 .filter(v -> v != null && v.active())
                 .map(v -> new VariantToolView(
                         v.variantId(), v.sku(), v.ram(), v.storage(), v.color(),
-                        v.price(), v.quantity(), v.quantity() > 0
+                        v.price(), v.listPrice(), v.discountPrice(), v.quantity(), v.quantity() > 0
                 ))
                 .toList();
         return new ProductDetailToolView(
-                p.productId(), p.name(), p.brandName(), p.categoryName(), p.description(),
+                p.productId(), p.name(), p.brandName(), p.categoryName(), descriptionExcerpt(p.description()),
                 p.cpu(), p.gpu(), p.display(), p.battery(), p.weight(), p.os(), variants
         );
+    }
+
+    private String descriptionExcerpt(String description) {
+        return description == null || description.length() <= 2000 ? description : description.substring(0, 2000);
     }
 
     private OrderDetailToolView toOrderDetailView(OrderResponse order) {
@@ -393,10 +416,7 @@ public class ChatbotTools {
                 order.getShippingFee(),
                 order.getTotalAmount(),
                 order.getCouponCodeSnapshot(),
-                order.getRecipientName(),
-                order.getShippingAddress(),
                 order.getCreatedAt(),
-                order.getCancellationRequestReason(),
                 items
         );
     }
@@ -419,12 +439,10 @@ public class ChatbotTools {
         };
     }
 
-    private String buildFallbackQuery(String keyword, String brandName, String categoryName, String ram, String storage) {
-        String joined = java.util.stream.Stream.of(keyword, brandName, categoryName, ram, storage)
-                .map(this::blankToNull)
-                .filter(Objects::nonNull)
-                .collect(Collectors.joining(" "));
-        return joined.isBlank() ? null : joined;
+    private boolean isFreeTextSearch(ProductSearchCriteria criteria) {
+        return criteria.getKeyword() != null && criteria.getBrandName() == null && criteria.getCategoryName() == null
+                && criteria.getRam() == null && criteria.getStorage() == null
+                && criteria.getMinPrice() == null && criteria.getMaxPrice() == null && !criteria.isInStockOnly();
     }
 
     private String blankToNull(String value) {
@@ -440,13 +458,15 @@ public class ChatbotTools {
     public record CategoryToolView(Long id, String name, String description) {}
 
     public record VariantToolView(Long variantId, String sku, String ram, String storage, String color,
-                                  BigDecimal price, int stockQuantity, boolean inStock) {}
+                                  BigDecimal price, BigDecimal listPrice, BigDecimal discountPrice,
+                                  int stockQuantity, boolean inStock) {}
 
     public record ProductDetailToolView(Long productId, String name, String brandName, String categoryName,
                                         String description, String cpu, String gpu, String display,
                                         String battery, String weight, String os, List<VariantToolView> variants) {}
 
-    public record ProductSearchToolResult(String source, List<ProductDetailToolView> products,
+    public record ProductSearchToolResult(String source, long totalMatchedProducts, int pageNumber,
+                                          boolean hasMore, List<ProductDetailToolView> products,
                                           String semanticSummary, String message) {}
 
     public record SemanticSearchToolResult(boolean available, List<ProductCard> products,
@@ -455,8 +475,7 @@ public class ChatbotTools {
     public record ProductDetailLookupResult(boolean found, ProductDetailToolView product, String message) {}
 
     public record OrderSummaryToolView(Long orderId, String orderCode, String status, String statusLabel,
-                                       Integer totalItems, BigDecimal totalAmount, String recipientName,
-                                       Instant createdAt, String cancellationRequestReason) {}
+                                       Integer totalItems, BigDecimal totalAmount, Instant createdAt) {}
 
     public record MyOrdersToolResult(boolean authenticated, List<OrderSummaryToolView> orders, String message) {}
 
@@ -466,8 +485,7 @@ public class ChatbotTools {
     public record OrderDetailToolView(Long orderId, String orderCode, String status, String statusLabel,
                                       String paymentMethod, BigDecimal subtotal, BigDecimal discountAmount,
                                       BigDecimal shippingFee, BigDecimal totalAmount, String couponCode,
-                                      String recipientName, String shippingAddress, Instant createdAt,
-                                      String cancellationRequestReason, List<OrderItemToolView> items) {}
+                                      Instant createdAt, List<OrderItemToolView> items) {}
 
     public record MyOrderDetailToolResult(boolean authenticated, boolean found, OrderDetailToolView order, String message) {}
 

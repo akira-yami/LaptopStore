@@ -109,12 +109,12 @@ class ProductEmbeddingServiceTest {
     }
 
     @Test
-    void syncProductBestEffortNoOpsWithoutVectorStoreAndSwallowsRuntimeFailure() {
+    void synchronizationDeletesMissingProductsAndLetsTheQueueRetryProviderFailures() {
         CatalogAiQueryService catalog = mock(CatalogAiQueryService.class);
         ProductEmbeddingService withoutStore = new ProductEmbeddingService(
                 catalog, new ProductDocumentMapper(), providerOf(null), providerOf(null), 20);
 
-        assertThatCode(() -> withoutStore.syncProductBestEffort(10L)).doesNotThrowAnyException();
+        assertThat(withoutStore.isVectorStoreAvailable()).isFalse();
         verifyNoInteractions(catalog);
 
         VectorStore vectorStore = mock(VectorStore.class);
@@ -123,7 +123,10 @@ class ProductEmbeddingServiceTest {
         ProductEmbeddingService failingStore = new ProductEmbeddingService(
                 catalog, new ProductDocumentMapper(), providerOf(vectorStore), providerOf(null), 20);
 
-        assertThatCode(() -> failingStore.syncProductBestEffort(10L)).doesNotThrowAnyException();
+        when(catalog.getProductForAi(11L)).thenReturn(Optional.empty());
+        failingStore.synchronizeProduct(11L);
+        verify(vectorStore).delete(List.of(ProductDocumentMapper.documentId(11L)));
+        assertThatThrownBy(() -> failingStore.synchronizeProduct(10L)).hasMessage("Gemini embedding timeout");
     }
 
     @Test

@@ -5,7 +5,6 @@ import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 import org.springframework.ai.document.Document;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.Comparator;
 import java.util.List;
@@ -42,32 +41,15 @@ public class ProductDocumentMapper {
                         .toList();
 
         if (!activeVariants.isEmpty()) {
-            List<BigDecimal> prices = activeVariants.stream()
-                    .map(CatalogVariantAiSnapshot::price)
-                    .filter(p -> p != null && p.signum() > 0)
-                    .sorted(Comparator.naturalOrder())
-                    .toList();
-            if (!prices.isEmpty()) {
-                BigDecimal minPrice = prices.getFirst();
-                BigDecimal maxPrice = prices.getLast();
-                text.append("Khoảng giá (VND): ").append(minPrice.toPlainString());
-                if (maxPrice.compareTo(minPrice) > 0) {
-                    text.append(" - ").append(maxPrice.toPlainString());
-                }
-                text.append('\n');
-            }
-
             text.append("Các cấu hình:\n");
-            for (CatalogVariantAiSnapshot variant : activeVariants) {
-                text.append("- RAM: ").append(variant.ram() != null ? variant.ram() : "N/A")
+            for (CatalogVariantAiSnapshot variant : activeVariants.stream()
+                    .sorted(Comparator.comparing(CatalogVariantAiSnapshot::variantId)).toList()) {
+                text.append("- SKU: ").append(variant.sku())
+                        .append(", RAM: ").append(variant.ram() != null ? variant.ram() : "N/A")
                         .append(", Ổ cứng: ").append(variant.storage() != null ? variant.storage() : "N/A");
                 if (variant.color() != null && !variant.color().isBlank()) {
                     text.append(", màu: ").append(variant.color());
                 }
-                if (variant.price() != null && variant.price().signum() > 0) {
-                    text.append(", giá: ").append(variant.price().toPlainString()).append(" VND");
-                }
-                text.append(", trạng thái: ").append(variant.quantity() > 0 ? "Còn hàng" : "Hết hàng");
                 text.append('\n');
             }
         }

@@ -142,7 +142,7 @@ export const SmartFitPage: React.FC = () => {
           </h1>
           <p>
             Chọn ngân sách và mục đích sử dụng. SmartFit đối chiếu cấu hình đang bán và còn hàng để chấm điểm,
-            so sánh trực tiếp 2–3 cấu hình và chuyển ngữ cảnh sang trợ lý AI LaptopStore.
+            so sánh trực tiếp 2–3 cấu hình và tiếp tục tư vấn với Ladux.
           </p>
         </div>
         <div className="smartfit-hero-note">

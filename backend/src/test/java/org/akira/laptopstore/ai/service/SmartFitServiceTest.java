@@ -92,7 +92,8 @@ class SmartFitServiceTest {
         return new CatalogVariantAiSnapshot(
                 variantId, productId, "Laptop " + productId, "SKU-" + variantId,
                 ram, storage, "Đen", BigDecimal.valueOf(price), qty, active, productActive,
-                cpu, gpu, "14 inch FHD", battery, weight, "Windows 11", "/uploads/products/" + productId + ".jpg"
+                cpu, gpu, "14 inch FHD", battery, weight, "Windows 11", "/uploads/products/" + productId + ".jpg",
+                BigDecimal.valueOf(price), null
         );
     }
 }

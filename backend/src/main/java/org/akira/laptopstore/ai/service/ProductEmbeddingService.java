@@ -56,7 +56,6 @@ public class ProductEmbeddingService {
         this.batchSize = Math.max(1, batchSize);
     }
 
-    @Transactional(readOnly = true)
     public void indexProduct(Long id) {
         VectorStore vectorStore = requireVectorStore();
         CatalogProductAiSnapshot product = catalogAiQueryService.getProductForAi(id)
@@ -73,7 +72,6 @@ public class ProductEmbeddingService {
         vectorStore.delete(List.of(ProductDocumentMapper.documentId(id)));
     }
 
-    @Transactional(readOnly = true)
     public int indexAllProducts() {
         VectorStore vectorStore = requireVectorStore();
         List<Document> documents = catalogAiQueryService.getAllActiveProductsForAi().stream()
@@ -86,25 +84,19 @@ public class ProductEmbeddingService {
         return documents.size();
     }
 
-    @Transactional(readOnly = true)
-    public void syncProductBestEffort(Long productId) {
-        if (productId == null || productId <= 0) {
+    public boolean isVectorStoreAvailable() {
+        return vectorStoreProvider.getIfAvailable() != null;
+    }
+
+    public void synchronizeProduct(long productId) {
+        VectorStore vectorStore = requireVectorStore();
+        Optional<CatalogProductAiSnapshot> product = catalogAiQueryService.getProductForAi(productId)
+                .filter(CatalogProductAiSnapshot::active);
+        if (product.isEmpty()) {
+            vectorStore.delete(List.of(ProductDocumentMapper.documentId(productId)));
             return;
         }
-        VectorStore vectorStore = vectorStoreProvider.getIfAvailable();
-        if (vectorStore == null) {
-            return;
-        }
-        try {
-            Optional<CatalogProductAiSnapshot> productOpt = catalogAiQueryService.getProductForAi(productId);
-            if (productOpt.isEmpty() || !productOpt.get().active()) {
-                vectorStore.delete(List.of(ProductDocumentMapper.documentId(productId)));
-                return;
-            }
-            vectorStore.add(List.of(productDocumentMapper.toDocument(productOpt.get())));
-        } catch (RuntimeException ex) {
-            log.warn("Best-effort embedding sync failed for productId={}: {}", productId, ex.getMessage());
-        }
+        vectorStore.add(List.of(productDocumentMapper.toDocument(product.get())));
     }
 
     @Transactional(readOnly = true)

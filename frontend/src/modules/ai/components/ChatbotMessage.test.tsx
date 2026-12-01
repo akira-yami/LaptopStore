@@ -25,4 +25,18 @@ describe('ChatbotMessage & chatbotContext', () => {
     expect(contextVariantIds({ variantIds: [10, 10, -1, 0, 'abc', 20, 30, 40, 50, 60] })).toEqual([10, 20, 30, 40, 50]);
     expect(contextVariantIds(null)).toEqual([]);
   });
+
+  it('chỉ cho phép liên kết nội bộ và kênh hỗ trợ đã cấu hình', () => {
+    render(<ChatbotMessage text={
+      '[Máy trong shop](/products/10) [Zalo](https://zalo.me/0352060306) '
+      + '[Trang lạ](https://example.org) [Phishing](//example.org) '
+      + '[Giả nội bộ](' + window.location.origin + '//example.org)'
+    } />);
+
+    expect(screen.getByRole('link', { name: 'Máy trong shop' })).toHaveAttribute('href', window.location.origin + '/products/10');
+    expect(screen.getByRole('link', { name: 'Zalo' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Trang lạ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Phishing' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Giả nội bộ' })).toHaveAttribute('href', window.location.origin + '//example.org');
+  });
 });

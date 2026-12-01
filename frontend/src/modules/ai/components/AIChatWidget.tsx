@@ -25,7 +25,7 @@ export const AIChatWidget: React.FC = () => {
   const [showInvitation, setShowInvitation] = useState(false);
   const [input, setInput] = useState('');
   const { messages, loading, send, variantIds, clearContext } = useAIChat(
-    'Chọn một gợi ý bên dưới hoặc đặt câu hỏi của bạn.',
+    'Chào bạn, mình là Ladux. Chọn một gợi ý bên dưới hoặc đặt câu hỏi của bạn.',
   );
   const panelRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -113,12 +113,12 @@ export const AIChatWidget: React.FC = () => {
   return (
     <div className="chat-fab">
       {isOpen ? (
-        <div className="chat-panel" role="dialog" aria-label="Trợ lý AI LaptopStore" tabIndex={-1} ref={panelRef}>
+        <div className="chat-panel" role="dialog" aria-label="Ladux, trợ lý AI của LaptopStore" tabIndex={-1} ref={panelRef}>
           <div className="chat-panel-head">
             <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={40} height={40} />
             <div className="chat-panel-title">
-              <strong>Trợ lý AI</strong>
-              <small>LaptopStore</small>
+              <strong>Ladux</strong>
+              <small>Trợ lý AI của LaptopStore</small>
             </div>
             <Link to="/ai-assistant" className="chat-panel-action" aria-label="Mở trang tư vấn" title="Mở trang tư vấn" onClick={() => setIsOpen(false)}>
               <Icon name="grid" />
@@ -215,7 +215,7 @@ export const AIChatWidget: React.FC = () => {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Nhập câu hỏi của bạn…"
-              aria-label="Câu hỏi cho trợ lý AI"
+              aria-label="Câu hỏi cho Ladux"
               disabled={loading}
             />
             <button type="submit" disabled={loading || !input.trim()} aria-label="Gửi">
@@ -236,7 +236,7 @@ export const AIChatWidget: React.FC = () => {
                 </button>
               </div>
             )}
-            <button ref={launcherRef} type="button" className="chat-fab-btn" aria-label="Tư vấn AI" aria-haspopup="dialog" onClick={openChat}>
+            <button ref={launcherRef} type="button" className="chat-fab-btn" aria-label="Chat với Ladux" aria-haspopup="dialog" onClick={openChat}>
               <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={34} height={34} />
             </button>
           </div>

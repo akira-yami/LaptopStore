@@ -5,6 +5,7 @@ import org.akira.laptopstore.ai.dto.ContextualChatResponse.ProductCard;
 import org.akira.laptopstore.ai.service.ChatbotCatalogService;
 import org.akira.laptopstore.ai.service.ChatbotService;
 import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
+import org.akira.laptopstore.catalog.dto.response.CatalogProductAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.DiscoverySuggestionResponse;
 import org.akira.laptopstore.catalog.dto.response.SuggestionProductResponse;
 import org.akira.laptopstore.catalog.service.CatalogAiQueryService;
@@ -93,8 +94,12 @@ class DeepSeekAutoConfigurationFallbackTest {
         CatalogAiQueryService catalogAiQueryService() {
             CatalogAiQueryService catalog = mock(CatalogAiQueryService.class);
             var variant = new CatalogVariantAiSnapshot(101L, 1L, "ThinkPad T14", "T14", "16 GB", "512 GB",
-                    null, BigDecimal.valueOf(22_000_000), 1, true, true, null, null, null, null, null, null, null);
+                    null, BigDecimal.valueOf(22_000_000), 1, true, true, null, null, null, null, null, null, null,
+                    BigDecimal.valueOf(22_000_000), null);
             when(catalog.getVariantsForAiByIds(List.of(101L))).thenReturn(List.of(variant));
+            when(catalog.getProductsForAiByIds(List.of(1L))).thenReturn(List.of(new CatalogProductAiSnapshot(
+                    1L, "ThinkPad T14", null, null, null, null, null, null, null, null,
+                    null, null, null, true, null, List.of(variant))));
             return catalog;
         }
 

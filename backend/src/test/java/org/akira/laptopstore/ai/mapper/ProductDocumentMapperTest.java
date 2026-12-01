@@ -33,21 +33,21 @@ class ProductDocumentMapperTest {
                 "16GB DDR5", "512GB SSD", "Xám",
                 BigDecimal.valueOf(34_990_000), 4, true, true,
                 "Intel Core i7-13650HX", "RTX 4060 8GB", "16 inch QHD+ 165Hz",
-                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg"
+                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg", BigDecimal.valueOf(34_990_000), null
         );
         CatalogVariantAiSnapshot v2 = new CatalogVariantAiSnapshot(
                 102L, 10L, "ASUS ROG Strix G16", "ROG-G16-32",
                 "32GB DDR5", "1TB SSD", "Đen",
                 BigDecimal.valueOf(39_990_000), 0, true, true,
                 "Intel Core i7-13650HX", "RTX 4060 8GB", "16 inch QHD+ 165Hz",
-                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg"
+                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg", BigDecimal.valueOf(39_990_000), null
         );
         CatalogVariantAiSnapshot inactiveVariant = new CatalogVariantAiSnapshot(
                 103L, 10L, "ASUS ROG Strix G16", "ROG-G16-OLD",
                 "8GB", "256GB", "Bạc",
                 BigDecimal.valueOf(29_000_000), 2, false, true,
                 "Intel Core i7-13650HX", "RTX 4060 8GB", "16 inch QHD+ 165Hz",
-                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg"
+                "90Wh", "2.5 kg", "Windows 11", "/uploads/rog.jpg", BigDecimal.valueOf(29_000_000), null
         );
         CatalogProductAiSnapshot snapshot = new CatalogProductAiSnapshot(
                 10L,
@@ -82,11 +82,9 @@ class ProductDocumentMapperTest {
                 .contains("ASUS ROG Strix G16")
                 .contains("Thương hiệu: ASUS")
                 .contains("Danh mục: Laptop Gaming")
-                .contains("34990000")
-                .contains("39990000")
+                .contains("ROG-G16-16", "ROG-G16-32")
                 .contains("16GB DDR5")
-                .contains("Còn hàng")
-                .contains("Hết hàng")
+                .doesNotContain("34990000", "39990000", "Còn hàng", "Hết hàng")
                 .doesNotContain("ROG-G16-OLD");
     }
 }

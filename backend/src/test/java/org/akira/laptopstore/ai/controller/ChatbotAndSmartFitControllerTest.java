@@ -30,7 +30,9 @@ import java.math.BigDecimal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -68,7 +70,7 @@ class ChatbotAndSmartFitControllerTest {
     @Test
     @DisplayName("POST /api/v1/chatbot/contextual-chat công khai và trả về câu trả lời kèm thẻ sản phẩm")
     void contextualChat_publicEndpoint_returnsOk() throws Exception {
-        when(chatbotService.contextualChat(any(ContextualChatRequest.class)))
+        when(chatbotService.contextualChat(any(ContextualChatRequest.class), isNull(), anyString()))
                 .thenReturn(new ContextualChatResponse(
                         "ThinkPad T14 phù hợp lập trình.",
                         List.of(new ContextualChatResponse.ProductCard(1L, 10L, "ThinkPad T14", BigDecimal.valueOf(22_000_000), null))
