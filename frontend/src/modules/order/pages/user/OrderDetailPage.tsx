@@ -126,6 +126,9 @@ export const OrderDetailPage = () => {
   const canCancel = !order.refundHold && DIRECT_CANCEL_STATUSES.includes(order.status);
   const inRefundRequestWindow = REFUND_FORM_STATUSES.includes(order.status);
   const canShowRefundSection = inRefundRequestWindow || REFUND_HISTORY_STATUSES.includes(order.status);
+  // Tiền đã thực sự vào tay cửa hàng: online đã PAID, hoặc COD đã thu (có collectedAt).
+  // Chỉ khi đó mới hiển thị "Yêu cầu hoàn tiền"; nếu chưa thu thì thao tác tại chỗ là "Hủy đơn".
+  const paymentCaptured = payment?.status === 'PAID' || (payment?.method === 'COD' && !!payment?.collectedAt);
   const canPayVnpay = order.status === 'PENDING_PAYMENT';
   const canReview = order.status === 'DELIVERED';
   const paymentBadge = payment ? PAYMENT_STATUS_LABEL[payment.status] : null;
@@ -273,6 +276,7 @@ export const OrderDetailPage = () => {
             key={order.id}
             orderId={order.id}
             allowNewRequest={inRefundRequestWindow && !order.refundHold}
+            paymentCaptured={paymentCaptured}
             onSubmitted={() => setOrder(current => current?.id === order.id ? { ...current, refundHold: true } : current)}
           />
         )}

@@ -151,17 +151,34 @@ describe('OrderDetailPage', () => {
   });
 
   it.each(['CONFIRMED', 'PACKING'] as const)(
-    'hiển thị form yêu cầu hoàn tiền ở trạng thái %s kể cả với đơn COD chưa thanh toán',
+    'hiển thị nút Hủy đơn (không phải hoàn tiền) ở trạng thái %s với đơn COD chưa thu tiền',
     async (status) => {
       vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod: 'COD' });
       vi.mocked(paymentApi.getByOrder).mockResolvedValue({
         id: 51, orderId: 10, method: 'COD', amount: 25000000, status: 'PENDING',
-        createdAt: '2026-10-15T10:00:00Z', expiresAt: null,
+        createdAt: '2026-10-15T10:00:00Z', expiresAt: null, collectedAt: null,
+      });
+
+      renderDetail();
+
+      expect(await screen.findByRole('button', { name: 'Hủy đơn' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['CONFIRMED', 'PACKING'] as const)(
+    'hiển thị nút Yêu cầu hoàn tiền ở trạng thái %s với đơn COD đã thu tiền',
+    async (status) => {
+      vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod: 'COD' });
+      vi.mocked(paymentApi.getByOrder).mockResolvedValue({
+        id: 51, orderId: 10, method: 'COD', amount: 25000000, status: 'PAID',
+        createdAt: '2026-10-15T10:00:00Z', expiresAt: null, collectedAt: '2026-10-16T08:00:00Z',
       });
 
       renderDetail();
 
       expect(await screen.findByRole('button', { name: 'Yêu cầu hoàn tiền' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Hủy đơn' })).not.toBeInTheDocument();
     },
   );
 
