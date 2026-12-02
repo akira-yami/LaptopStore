@@ -37,8 +37,10 @@ public class InventoryController {
     // 1. Xem lịch sử biến động kho toàn hệ thống (STAFF / ADMIN)
     @GetMapping("/staff/inventory/movements")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    public ResponseEntity<Page<StockMovementResponse>> getAllMovements(Pageable pageable) {
-        return ResponseEntity.ok(inventoryService.getAllMovements(pageable));
+    public ResponseEntity<Page<StockMovementResponse>> getAllMovements(
+            @RequestParam(required = false) String type,
+            Pageable pageable) {
+        return ResponseEntity.ok(inventoryService.getAllMovements(type, pageable));
     }
 
     // 2. Xem lịch sử biến động kho của 1 biến thể (STAFF / ADMIN)

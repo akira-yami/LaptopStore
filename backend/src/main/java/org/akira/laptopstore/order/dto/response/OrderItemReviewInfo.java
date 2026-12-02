@@ -12,6 +12,8 @@ public class OrderItemReviewInfo {
 
     private Long orderId;
 
+    private String orderCode;
+
     private Long userId;
 
     private String reviewerName;

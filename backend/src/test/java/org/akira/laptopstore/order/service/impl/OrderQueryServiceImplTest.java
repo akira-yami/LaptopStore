@@ -34,8 +34,8 @@ class OrderQueryServiceImplTest {
 
     @Test
     void getOrderItemsForReviewEnrichesReviewerNameAndAvatarInBatch() {
-        Order order1 = Order.builder().id(10L).userId(42L).status(OrderStatus.DELIVERED).build();
-        Order order2 = Order.builder().id(11L).userId(99L).status(OrderStatus.DELIVERED).build();
+        Order order1 = Order.builder().id(10L).userId(42L).orderCode("ORD-10").status(OrderStatus.DELIVERED).build();
+        Order order2 = Order.builder().id(11L).userId(99L).orderCode("ORD-11").status(OrderStatus.DELIVERED).build();
         OrderItem item1 = OrderItem.builder()
                 .id(101L).order(order1).productId(7L).variantId(70L)
                 .productName("HP Envy 16").variantName("16GB - 512GB").build();
@@ -51,6 +51,7 @@ class OrderQueryServiceImplTest {
         List<OrderItemReviewInfo> infos = orderQueryService.getOrderItemsForReview(List.of(101L, 102L));
 
         assertEquals(2, infos.size());
+        assertEquals("ORD-10", infos.get(0).getOrderCode());
         assertEquals("Phan Anh Khang", infos.get(0).getReviewerName());
         assertEquals("/api/v1/users/42/avatar?v=1", infos.get(0).getReviewerAvatarUrl());
         assertNull(infos.get(1).getReviewerName());

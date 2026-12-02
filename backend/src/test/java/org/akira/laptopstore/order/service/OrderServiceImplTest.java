@@ -1093,6 +1093,39 @@ class OrderServiceImplTest {
                 assertThrows(ResourceNotFoundException.class, () -> service.getOwnOrderByCode(42L, "UNKNOWN"));
         }
 
+        @Test
+        void getStaffOrderEnrichesStatusHistoryActorNames() {
+                var userService = org.mockito.Mockito.mock(org.akira.laptopstore.user.service.UserService.class);
+                OrderCheckoutSupport checkoutSupport = new OrderCheckoutSupport(addressService, couponService);
+                OrderServiceImpl serviceWithUsers = new OrderServiceImpl(
+                                orders, orderItems, histories, new OrderMapper(),
+                                cartService, catalogCheckoutService, inventoryService,
+                                couponService, loyaltyService, checkoutSupport,
+                                expirationTxHelper, eventPublisher, userService);
+
+                Order order = order(50L, 42L);
+                OrderStatusHistory h1 = OrderStatusHistory.builder()
+                                .id(1L).order(order).fromStatus(null).toStatus(OrderStatus.WAITING_CONFIRMATION)
+                                .changedAt(Instant.parse("2026-10-01T10:00:00Z")).changedByUserId(42L).build();
+                OrderStatusHistory h2 = OrderStatusHistory.builder()
+                                .id(2L).order(order).fromStatus(OrderStatus.WAITING_CONFIRMATION).toStatus(OrderStatus.CONFIRMED)
+                                .changedAt(Instant.parse("2026-10-01T10:05:00Z")).changedByUserId(99L).note("Đã gọi xác nhận").build();
+
+                when(orders.findById(50L)).thenReturn(Optional.of(order));
+                when(orderItems.findByOrderId(50L)).thenReturn(List.of());
+                when(histories.findByOrderIdOrderByChangedAtDesc(50L)).thenReturn(List.of(h2, h1));
+                when(userService.getPublicProfiles(java.util.Set.of(99L, 42L))).thenReturn(java.util.Map.of(
+                                42L, new org.akira.laptopstore.user.dto.PublicUserProfile(42L, "Nguyễn Văn A", null),
+                                99L, new org.akira.laptopstore.user.dto.PublicUserProfile(99L, "Nhân Viên B", null)
+                ));
+
+                var response = serviceWithUsers.getStaffOrder(50L);
+
+                assertEquals(2, response.getStatusHistories().size());
+                assertEquals("Nhân Viên B", response.getStatusHistories().get(0).getChangedByName());
+                assertEquals("Nguyễn Văn A", response.getStatusHistories().get(1).getChangedByName());
+        }
+
         private Order order(Long id, Long userId) {
                 return Order.builder().id(id).userId(userId).orderCode("ORD-" + id).status(OrderStatus.CONFIRMED)
                                 .subtotal(new BigDecimal("25000000")).discountAmount(BigDecimal.ZERO)

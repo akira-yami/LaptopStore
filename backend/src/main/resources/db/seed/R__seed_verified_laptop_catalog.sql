@@ -153,9 +153,14 @@ INSERT INTO verified_laptop_variant_seed VALUES
 
 LOCK TABLE brands, categories, products, product_specifications, product_images IN SHARE ROW EXCLUSIVE MODE;
 
-INSERT INTO brands (name, description, active)
-SELECT 'MSI', 'Thương hiệu máy tính và linh kiện đến từ Đài Loan.', TRUE
+INSERT INTO brands (name, description, logo_url, active)
+SELECT 'MSI', 'Thương hiệu máy tính và linh kiện đến từ Đài Loan.', 'https://cdn.simpleicons.org/msi', TRUE
 WHERE NOT EXISTS (SELECT 1 FROM brands WHERE lower(name) = 'msi');
+
+UPDATE brands
+SET logo_url = 'https://cdn.simpleicons.org/' || lower(btrim(name))
+WHERE (logo_url IS NULL OR btrim(logo_url) = '')
+  AND lower(btrim(name)) IN ('apple', 'asus', 'dell', 'hp', 'lenovo', 'acer', 'msi');
 
 CREATE TEMP TABLE verified_laptop_parents ON COMMIT DROP AS
 SELECT s.media_key, b.id AS brand_id, c.id AS category_id

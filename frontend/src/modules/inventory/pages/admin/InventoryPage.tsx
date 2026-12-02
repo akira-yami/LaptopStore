@@ -130,6 +130,7 @@ export const InventoryPage: React.FC = () => {
         title="Tồn kho luôn trong tầm mắt."
         sub="Theo dõi tồn thực tế theo từng SKU."
         actions={<>
+          <Link to="../inventory/movements" className="btn sm"><Icon name="clock" /> Lịch sử kho</Link>
           <button type="button" className="btn sm" onClick={() => void load()}><Icon name="refresh" /> Làm mới</button>
           <Link to="../procurement?new=1" className="btn sm primary"><Icon name="plus" /> Tạo phiếu nhập</Link>
         </>}
@@ -210,6 +211,21 @@ export const InventoryPage: React.FC = () => {
           <label className="field"><span>Số lượng thay đổi (âm để giảm)</span>
             <input type="number" step={1} required value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="Ví dụ: 5 hoặc -2" />
           </label>
+          {adjusting && delta.trim() !== '' && Number.isInteger(Number(delta)) && Number(delta) !== 0 && (
+            <div
+              className="row between"
+              style={{
+                padding: '9px 12px',
+                borderRadius: 8,
+                background: adjusting.quantity + Number(delta) < 0 ? 'var(--red-soft)' : 'var(--canvas)',
+                color: adjusting.quantity + Number(delta) < 0 ? 'var(--red)' : 'var(--ink)',
+                fontSize: 13,
+              }}
+            >
+              <span>Tồn sau điều chỉnh</span>
+              <strong>{`${adjusting.quantity} → ${adjusting.quantity + Number(delta)}`}</strong>
+            </div>
+          )}
           <label className="field"><span>Lý do *</span>
             <textarea required minLength={5} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Kiểm kê cuối tháng, hàng lỗi..." style={{ minHeight: 70 }} />
           </label>
@@ -220,18 +236,40 @@ export const InventoryPage: React.FC = () => {
         {history?.rows === null ? <Spinner /> : (
           <div className="table-wrap">
             <table className="data-table">
-              <thead><tr><th>Thời gian</th><th>Loại</th><th>Thay đổi</th><th>Tồn</th><th>Ghi chú</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Loại</th>
+                  <th>Thay đổi</th>
+                  <th>Tồn</th>
+                  <th>Tham chiếu</th>
+                  <th>Người thực hiện</th>
+                  <th>Ghi chú</th>
+                </tr>
+              </thead>
               <tbody>
-                {(history?.rows ?? []).length === 0 ? <tr><td colSpan={5} className="table-empty">Chưa có biến động kho.</td></tr>
-                  : history!.rows!.map((m) => (
+                {(history?.rows ?? []).length === 0 ? (
+                  <tr><td colSpan={7} className="table-empty">Chưa có biến động kho.</td></tr>
+                ) : history!.rows!.map((m) => {
+                  const actorName = m.createdByName?.trim()
+                    || (m.createdByUserId ? `Người dùng #${m.createdByUserId}` : 'Hệ thống');
+                  const refLabel = m.referenceType && m.referenceId && m.referenceId !== 'N/A'
+                    ? `${m.referenceType} #${m.referenceId}`
+                    : (m.referenceType || '—');
+                  return (
                     <tr key={m.id}>
                       <td>{formatDateTime(m.createdAt)}</td>
                       <td>{m.type}</td>
-                      <td style={{ color: m.delta > 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
+                      <td style={{ color: m.delta > 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>
+                        {m.delta > 0 ? `+${m.delta}` : m.delta}
+                      </td>
                       <td>{m.quantityBefore} → {m.quantityAfter}</td>
-                      <td style={{ whiteSpace: 'normal' }}>{m.note || m.referenceType || '—'}</td>
+                      <td className="small muted">{refLabel}</td>
+                      <td className="primary-cell">{actorName}</td>
+                      <td style={{ whiteSpace: 'normal' }}>{m.note || '—'}</td>
                     </tr>
-                  ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

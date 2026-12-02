@@ -332,10 +332,11 @@ class UserServiceImplTest {
     }
 
     @Test
-    @DisplayName("getAllUsers: Khi mọi bộ lọc rỗng -> searchUsers với null và clamp page/size, sort id DESC")
+    @DisplayName("getAllUsers: Khi mọi bộ lọc rỗng -> dùng Specification findAll và clamp page/size, sort id DESC")
+    @SuppressWarnings("unchecked")
     void getAllUsers_whenFiltersBlank_returnsPagedSearch() {
         Pageable expectedPageable = PageRequest.of(0, 20, Sort.by(Sort.Direction.DESC, "id"));
-        when(userRepository.searchUsers(null, null, null, expectedPageable))
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), org.mockito.ArgumentMatchers.eq(expectedPageable)))
                 .thenReturn(new PageImpl<>(List.of(sampleUser), expectedPageable, 1));
 
         PageResponse<UserProfileResponse> result = userService.getAllUsers(-1, 0, "   ", null, null);
@@ -345,14 +346,15 @@ class UserServiceImplTest {
         assertThat(result.getTotalElements()).isEqualTo(1);
         assertThat(result.getNumber()).isEqualTo(0);
         assertThat(result.getSize()).isEqualTo(20);
-        verify(userRepository).searchUsers(null, null, null, expectedPageable);
+        verify(userRepository).findAll(any(org.springframework.data.jpa.domain.Specification.class), org.mockito.ArgumentMatchers.eq(expectedPageable));
     }
 
     @Test
-    @DisplayName("getAllUsers: Khi có keyword/status/role và size > 100 -> chuẩn hóa tham số, cap size=100 và gọi searchUsers")
+    @DisplayName("getAllUsers: Khi có keyword/status/role và size > 100 -> chuẩn hóa tham số, cap size=100 và gọi Specification findAll")
+    @SuppressWarnings("unchecked")
     void getAllUsers_whenFiltersPresent_capsSizeAndSearches() {
         Pageable expectedPageable = PageRequest.of(1, 100, Sort.by(Sort.Direction.DESC, "id"));
-        when(userRepository.searchUsers("nguyen", "ACTIVE", "ROLE_STAFF", expectedPageable))
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), org.mockito.ArgumentMatchers.eq(expectedPageable)))
                 .thenReturn(new PageImpl<>(List.of(sampleUser), expectedPageable, 101));
 
         PageResponse<UserProfileResponse> result = userService.getAllUsers(1, 500, "  nguyen  ", " active ",
@@ -362,7 +364,7 @@ class UserServiceImplTest {
         assertThat(result.getTotalElements()).isEqualTo(101);
         assertThat(result.getNumber()).isEqualTo(1);
         assertThat(result.getSize()).isEqualTo(100);
-        verify(userRepository).searchUsers("nguyen", "ACTIVE", "ROLE_STAFF", expectedPageable);
+        verify(userRepository).findAll(any(org.springframework.data.jpa.domain.Specification.class), org.mockito.ArgumentMatchers.eq(expectedPageable));
     }
 
     @Test

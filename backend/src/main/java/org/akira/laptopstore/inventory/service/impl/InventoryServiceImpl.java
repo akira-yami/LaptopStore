@@ -1,7 +1,5 @@
 package org.akira.laptopstore.inventory.service.impl;
 
-import lombok.RequiredArgsConstructor;
-
 import org.akira.laptopstore.inventory.entity.StockMovement;
 import org.akira.laptopstore.inventory.repository.StockMovementRepository;
 import org.akira.laptopstore.inventory.service.InventoryService;
@@ -17,7 +15,10 @@ import org.akira.laptopstore.catalog.service.CatalogCheckoutService;
 import org.akira.laptopstore.catalog.service.CatalogVariantQueryService;
 
 import org.akira.laptopstore.exception.ValidationException;
+import org.akira.laptopstore.user.dto.PublicUserProfile;
+import org.akira.laptopstore.user.service.UserService;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -27,14 +28,15 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class InventoryServiceImpl implements InventoryService {
 
     private final StockMovementRepository stockMovementRepository;
@@ -42,6 +44,26 @@ public class InventoryServiceImpl implements InventoryService {
 
     // Inject thêm Query Service của Catalog để lấy tên sản phẩm & SKU
     private final CatalogVariantQueryService catalogVariantQueryService;
+    private final UserService userService;
+
+    public InventoryServiceImpl(
+            StockMovementRepository stockMovementRepository,
+            CatalogCheckoutService catalogCheckoutService,
+            CatalogVariantQueryService catalogVariantQueryService) {
+        this(stockMovementRepository, catalogCheckoutService, catalogVariantQueryService, null);
+    }
+
+    @Autowired
+    public InventoryServiceImpl(
+            StockMovementRepository stockMovementRepository,
+            CatalogCheckoutService catalogCheckoutService,
+            CatalogVariantQueryService catalogVariantQueryService,
+            UserService userService) {
+        this.stockMovementRepository = stockMovementRepository;
+        this.catalogCheckoutService = catalogCheckoutService;
+        this.catalogVariantQueryService = catalogVariantQueryService;
+        this.userService = userService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -60,32 +82,82 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     @Transactional(readOnly = true)
     public Page<StockMovementResponse> getAllMovements(Pageable pageable) {
-        Page<StockMovement> movements = stockMovementRepository.findAllByOrderByCreatedAtDesc(pageable);
+        return getAllMovements(null, pageable);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<StockMovementResponse> getAllMovements(String type, Pageable pageable) {
+        String normalizedType = type == null || type.trim().isEmpty()
+                ? null
+                : type.trim().toUpperCase(Locale.ROOT);
+        Page<StockMovement> movements = normalizedType == null
+                ? stockMovementRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : stockMovementRepository.findByTypeOrderByCreatedAtDesc(normalizedType, pageable);
         return mapMovementsToResponsesPage(movements);
     }
 
     // --- CÁC HÀM MAPPER NỘI BỘ (Chống lỗi N+1 Query khi gọi chéo Module) ---
 
     private Page<StockMovementResponse> mapMovementsToResponsesPage(Page<StockMovement> movements) {
-        // Gom tất cả variantId lại để gọi Catalog 1 lần duy nhất (Batch Fetching)
-        Set<Long> variantIds = movements.stream().map(StockMovement::getVariantId).collect(Collectors.toSet());
-        Map<Long, VariantStockSnapshot> variantMap = catalogVariantQueryService.getVariantStocks(variantIds).stream()
-                .collect(Collectors.toMap(VariantStockSnapshot::getVariantId, v -> v));
+        // Gom tất cả variantId và createdByUserId lại để batch fetch 1 lần duy nhất
+        List<StockMovement> content = movements.getContent();
+        Set<Long> variantIds = content.stream().map(StockMovement::getVariantId).collect(Collectors.toSet());
+        Map<Long, VariantStockSnapshot> variantMap = variantIds.isEmpty()
+                ? Map.of()
+                : catalogVariantQueryService.getVariantStocks(variantIds).stream()
+                        .collect(Collectors.toMap(VariantStockSnapshot::getVariantId, v -> v));
+        Map<Long, PublicUserProfile> actorMap = resolveActors(content);
 
-        return movements.map(movement -> buildResponse(movement, variantMap.get(movement.getVariantId())));
+        return movements.map(movement -> buildResponse(
+                movement,
+                variantMap.get(movement.getVariantId()),
+                actorMap));
     }
 
     private List<StockMovementResponse> mapMovementsToResponses(List<StockMovement> movements) {
         Set<Long> variantIds = movements.stream().map(StockMovement::getVariantId).collect(Collectors.toSet());
-        Map<Long, VariantStockSnapshot> variantMap = catalogVariantQueryService.getVariantStocks(variantIds).stream()
-                .collect(Collectors.toMap(VariantStockSnapshot::getVariantId, v -> v));
+        Map<Long, VariantStockSnapshot> variantMap = variantIds.isEmpty()
+                ? Map.of()
+                : catalogVariantQueryService.getVariantStocks(variantIds).stream()
+                        .collect(Collectors.toMap(VariantStockSnapshot::getVariantId, v -> v));
+        Map<Long, PublicUserProfile> actorMap = resolveActors(movements);
 
         return movements.stream()
-                .map(movement -> buildResponse(movement, variantMap.get(movement.getVariantId())))
+                .map(movement -> buildResponse(movement, variantMap.get(movement.getVariantId()), actorMap))
                 .toList();
     }
 
-    private StockMovementResponse buildResponse(StockMovement movement, VariantStockSnapshot variant) {
+    private Map<Long, PublicUserProfile> resolveActors(Collection<StockMovement> movements) {
+        if (userService == null || movements == null || movements.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> actorIds = movements.stream()
+                .map(StockMovement::getCreatedByUserId)
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toSet());
+        if (actorIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, PublicUserProfile> profiles = userService.getPublicProfiles(actorIds);
+        return profiles != null ? profiles : Map.of();
+    }
+
+    private String resolveActorDisplayName(Long userId, Map<Long, PublicUserProfile> actorMap) {
+        if (userId == null) {
+            return "Hệ thống";
+        }
+        PublicUserProfile profile = actorMap.get(userId);
+        if (profile != null && profile.displayName() != null && !profile.displayName().isBlank()) {
+            return profile.displayName();
+        }
+        return "Người dùng #" + userId;
+    }
+
+    private StockMovementResponse buildResponse(
+            StockMovement movement,
+            VariantStockSnapshot variant,
+            Map<Long, PublicUserProfile> actorMap) {
         return StockMovementResponse.builder()
                 .id(movement.getId())
                 .variantId(movement.getVariantId())
@@ -101,6 +173,7 @@ public class InventoryServiceImpl implements InventoryService {
                 .operationKey(movement.getOperationKey())
                 .note(movement.getNote())
                 .createdByUserId(movement.getCreatedByUserId())
+                .createdByName(resolveActorDisplayName(movement.getCreatedByUserId(), actorMap))
                 .createdAt(movement.getCreatedAt())
                 .build();
     }

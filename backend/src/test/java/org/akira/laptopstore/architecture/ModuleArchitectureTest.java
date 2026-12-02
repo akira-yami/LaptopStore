@@ -40,7 +40,7 @@ class ModuleArchitectureTest {
             Map.entry("order", Set.of("user", "cart", "catalog", "inventory", "promotion")),
             Map.entry("payment", Set.of("order")),
             Map.entry("promotion", Set.of()),
-            Map.entry("inventory", Set.of("catalog")),
+            Map.entry("inventory", Set.of("catalog", "user")),
             Map.entry("procurement", Set.of("catalog", "inventory")),
             Map.entry("review", Set.of("order", "catalog")),
             Map.entry("ai", Set.of("catalog", "order", "promotion"))

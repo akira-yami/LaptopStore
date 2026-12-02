@@ -41,6 +41,7 @@ export interface OrderStatusHistory {
   toStatus: OrderStatus;
   changedAt: string;
   changedBy: number | null;
+  changedByName?: string | null;
   note?: string | null;
 }
 
@@ -53,6 +54,7 @@ export interface OrderDetail extends OrderSummary {
   shippingAddress: string;
   couponCodeSnapshot: string | null;
   paymentMethod?: CheckoutPaymentMethod | null;
+  cancellationRequestReason?: string | null;
   note?: string | null;
   items: OrderItem[];
   statusHistories: OrderStatusHistory[];

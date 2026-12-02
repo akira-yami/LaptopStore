@@ -1,5 +1,6 @@
 import { formatDateTime, formatMoney, OrderStatusBadge, PageHeading, Pager, Spinner } from '@/components/ui';
 import { useEffect, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { refundApi } from '../../api/refundApi';
 import { AdminRefundReviewModal, canReturnRefund } from '../../components/AdminRefundReviewModal';
 import { RefundStatusBadge } from '../../components/RefundRequestDetails';
@@ -12,6 +13,7 @@ const FILTERS: { status: RefundRequestStatus; label: string }[] = [
 ];
 
 export const AdminRefundRequestsPage = () => {
+  const inRouter = useInRouterContext();
   const [status, setStatus] = useState<RefundRequestStatus>('PENDING');
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -67,7 +69,18 @@ export const AdminRefundRequestsPage = () => {
               ) : requests.map((request) => (
                 <tr key={request.id}>
                   <td className="primary-cell">#{request.id}</td>
-                  <td><div>#{request.orderId}</div><OrderStatusBadge status={request.orderStatus} /></td>
+                  <td>
+                    <div>
+                      {inRouter ? (
+                        <Link to={`../orders/${request.orderId}`} className="primary-cell">
+                          #{request.orderId}
+                        </Link>
+                      ) : (
+                        <>#{request.orderId}</>
+                      )}
+                    </div>
+                    <OrderStatusBadge status={request.orderStatus} />
+                  </td>
                   <td>{formatMoney(request.amount)}</td>
                   <td>{formatDateTime(request.createdAt)}</td>
                   <td><RefundStatusBadge status={request.status} /></td>

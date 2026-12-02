@@ -6,6 +6,8 @@ export interface Review {
     variantId: number;
     productName: string;
     variantName: string;
+    reviewerId?: number | null;
+    orderCode?: string | null;
     reviewerName?: string | null;
     reviewerAvatarUrl?: string | null;
     rating: number;

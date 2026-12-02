@@ -13,6 +13,7 @@ export interface StockMovement {
     operationKey: string;
     note?: string;
     createdByUserId?: number;
+    createdByName?: string | null;
     createdAt: string;
 }
 

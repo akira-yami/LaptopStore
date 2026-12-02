@@ -28,6 +28,13 @@ public class CreateBrandRequest {
 
     @NotBlank(message = "Tên thương hiệu không được để rỗng")
     private String name;
-    
+
     private String description;
+
+    private String logoUrl;
+
+    public CreateBrandRequest(String name, String description) {
+        this.name = name;
+        this.description = description;
+    }
 }

@@ -22,6 +22,11 @@ public interface InventoryService {
     // Bổ sung hàm xem toàn bộ lịch sử biến động kho toàn hệ thống (có phân trang)
     Page<StockMovementResponse> getAllMovements(Pageable pageable);
 
+    // Lọc lịch sử biến động kho toàn hệ thống theo loại biến động (tùy chọn)
+    default Page<StockMovementResponse> getAllMovements(String type, Pageable pageable) {
+        return getAllMovements(pageable);
+    }
+
     StockMovement recordMovement(StockMovement movement);
 
     void deductForOrder(Long orderId, Long actorId, List<OrderStockDeduction> lines);

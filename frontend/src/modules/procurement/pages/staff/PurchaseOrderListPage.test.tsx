@@ -140,4 +140,58 @@ describe('PurchaseOrderListPage', () => {
       expect(screen.getByText('Không thể đóng phiếu lúc này')).toBeInTheDocument();
     });
   });
+
+  it('định dạng dấu chấm cho Đơn giá nhập, hiển thị tổng tiền dự kiến và gửi số nguyên khi tạo phiếu', async () => {
+    vi.mocked(catalogApi.getAllProducts).mockResolvedValue([
+      {
+        id: 10,
+        name: 'MacBook Pro 14',
+        brandName: 'Apple',
+        categoryName: 'Đồ họa',
+        status: 'ACTIVE',
+        variants: [
+          {
+            id: 501,
+            sku: 'APP-MBP14-16G-512G-A1B2',
+            ram: '16GB',
+            storage: '512GB SSD',
+            color: 'Bạc',
+            price: 45000000,
+            quantity: 2,
+            status: 'ACTIVE',
+            active: true,
+          },
+        ],
+      } as never,
+    ]);
+    vi.mocked(purchaseOrderApi.createPurchaseOrder).mockResolvedValue(purchaseOrdersFixture[0]);
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: /Lập phiếu nhập/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Lập phiếu nhập/i });
+
+    fireEvent.change(within(dialog).getByLabelText(/Nhà cung cấp/i), { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByLabelText(/Sản phẩm \/ SKU/i), { target: { value: '501' } });
+
+    const qtyInput = within(dialog).getByLabelText(/^Số lượng/i);
+    const costInput = within(dialog).getByLabelText(/Đơn giá nhập/i);
+    expect(costInput).toHaveValue('36.000.000');
+
+    fireEvent.change(qtyInput, { target: { value: '5' } });
+    fireEvent.change(costInput, { target: { value: '20000000' } });
+    expect(costInput).toHaveValue('20.000.000');
+    expect(within(dialog).getByText(/100\.000\.000/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: /Tạo phiếu nháp/i }));
+
+    await waitFor(() => {
+      expect(purchaseOrderApi.createPurchaseOrder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          supplierId: 1,
+          items: [{ variantId: 501, quantity: 5, unitCost: 20000000 }],
+        })
+      );
+    });
+  });
 });

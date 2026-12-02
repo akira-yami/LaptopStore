@@ -46,6 +46,8 @@ import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
 import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
 import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest;
+import org.akira.laptopstore.catalog.entity.ProductSpecification;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -123,12 +125,14 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Transactional
     public Product createProduct(CreateProductRequest request) {
-        // Đổi hàm kiểm tra sang repository của Variant
-        if (productVariantRepository.existsBySku(request.getSku())) {
-            throw new BusinessException(
-                    org.springframework.http.HttpStatus.BAD_REQUEST,
-                    "SKU_ALREADY_EXISTS",
-                    "Mã SKU '" + request.getSku() + "' đã tồn tại trong hệ thống. Vui lòng nhập mã khác!");
+        if (StringUtils.hasText(request.getSku())) {
+            String normalizedSku = request.getSku().trim().toUpperCase(java.util.Locale.ROOT);
+            if (productVariantRepository.existsBySku(normalizedSku)) {
+                throw new BusinessException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "SKU_ALREADY_EXISTS",
+                        "Mã SKU '" + normalizedSku + "' đã tồn tại trong hệ thống. Vui lòng nhập mã khác!");
+            }
         }
 
         // 1. Chặn đứng lỗi Foreign Key ngay tại đây!
@@ -391,8 +395,12 @@ public class ProductServiceImpl implements ProductService {
                 throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL", "Đường dẫn ảnh không được để trống");
             }
             String trimmedUrl = dto.getImageUrl().trim();
-            if (!trimmedUrl.startsWith("/uploads/") && !trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://")) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL", "Đường dẫn ảnh phải bắt đầu bằng /uploads/, http:// hoặc https://");
+            if (!trimmedUrl.startsWith("/uploads/")
+                    && !trimmedUrl.startsWith("/api/v1/products/media/")
+                    && !trimmedUrl.startsWith("http://")
+                    && !trimmedUrl.startsWith("https://")) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL",
+                        "Đường dẫn ảnh phải bắt đầu bằng /uploads/, /api/v1/products/media/, http:// hoặc https://");
             }
             if (primaryIndex == -1 && Boolean.TRUE.equals(dto.getIsPrimary())) {
                 primaryIndex = i;
@@ -438,6 +446,39 @@ public class ProductServiceImpl implements ProductService {
         return productSpecificationRepository.findByProductId(productId)
                 .map(productMapper::toProductSpecificationDto)
                 .orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public ProductSpecificationDto upsertProductSpecification(Long productId, UpdateProductSpecificationRequest request) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + productId));
+
+        ProductSpecification spec = productSpecificationRepository.findByProductId(productId)
+                .orElseGet(() -> ProductSpecification.builder().product(product).build());
+
+        if (request != null) {
+            spec.setCpu(normalizeSpecText(request.getCpu()));
+            spec.setGpu(normalizeSpecText(request.getGpu()));
+            spec.setScreenSize(normalizeSpecText(request.getScreenSize()));
+            spec.setScreenResolution(normalizeSpecText(request.getScreenResolution()));
+            spec.setRefreshRate(normalizeSpecText(request.getRefreshRate()));
+            spec.setBattery(normalizeSpecText(request.getBattery()));
+            spec.setWeight(normalizeSpecText(request.getWeight()));
+            spec.setOs(normalizeSpecText(request.getOs()));
+        }
+
+        ProductSpecification saved = productSpecificationRepository.save(spec);
+        publishProductChanged(productId, CatalogProductChangedEvent.ChangeType.UPSERT);
+        return productMapper.toProductSpecificationDto(saved);
+    }
+
+    private String normalizeSpecText(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
 }

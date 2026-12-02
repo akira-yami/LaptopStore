@@ -16,9 +16,11 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateVariantRequest;
 import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
 import org.akira.laptopstore.catalog.dto.response.ProductResponse;
+import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
 import org.akira.laptopstore.catalog.dto.response.VariantSnapshot;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.springframework.validation.annotation.Validated;
@@ -56,9 +58,9 @@ public class AdminProductController {
 
     // 1. API Tạo mới sản phẩm (Có kiểm tra Validation)
     @PostMapping
-    public ResponseEntity<Product> createProduct(@Valid @RequestBody CreateProductRequest request) {
+    public ResponseEntity<ProductResponse> createProduct(@Valid @RequestBody CreateProductRequest request) {
         Product createdProduct = productService.createProduct(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(createdProduct);
+        return ResponseEntity.status(HttpStatus.CREATED).body(productMapper.toResponse(createdProduct));
     }
 
     // 2. API Lấy danh sách tất cả sản phẩm
@@ -165,6 +167,15 @@ public class AdminProductController {
             @Valid @RequestBody List<@Valid UpdateProductImageRequest> images) {
 
         List<ProductImageDto> response = productService.updateProductImages(productId, images);
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{productId}/specification")
+    public ResponseEntity<ProductSpecificationDto> upsertProductSpecification(
+            @PathVariable Long productId,
+            @Valid @RequestBody UpdateProductSpecificationRequest request) {
+
+        ProductSpecificationDto response = productService.upsertProductSpecification(productId, request);
         return ResponseEntity.ok(response);
     }
 

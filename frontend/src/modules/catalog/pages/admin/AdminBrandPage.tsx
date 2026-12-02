@@ -1,23 +1,72 @@
-/**
- * =========================================================================
- * [TRANG QUẢN TRỊ THƯƠNG HIỆU - AdminBrandPage.tsx]:
- * 1. Tại sao tạo trang này:
- *    - Cung cấp giao diện trực quan cho Staff và Admin quản lý danh sách hãng máy tính (Apple, ASUS, Dell, HP...).
- *    - Hỗ trợ đầy đủ các thao tác: Tra cứu danh sách, Thêm thương hiệu mới, Sửa tên/mô tả và Xóa mềm thương hiệu.
- * 2. Giữ theo cách cũ thì ảnh hưởng xấu gì:
- *    - Trước đây hệ thống chỉ có trang quản lý danh mục (AdminCategoryPage), không có trang quản lý thương hiệu.
- *    - Mọi thao tác thêm/sửa thương hiệu đều phải chọc database thủ công hoặc phụ thuộc DatabaseSeeder.
- *    - Nhân viên không thể cập nhật thông tin hãng khi tiếp nhận lô hàng máy tính mới.
- * 3. Xử lý theo cách mới được lợi gì:
- *    - Trải nghiệm người dùng mượt mà, đồng nhất với thiết kế của toàn bộ phân hệ quản trị (AdminUI).
- *    - Tích hợp Modal nhập liệu có validation, thông báo Toast trực quan và Modal xác nhận xóa an toàn.
- * =========================================================================
- */
 import { apiErrorMessage, Badge, Icon, Modal, PageHeading, Spinner, useToast } from '@/components/ui';
-
+import { resolveImageUrl } from '@/utils/image';
 import React, { useEffect, useState } from 'react';
 import { brandApi } from '../../api/brandApi';
 import { Brand, CreateBrandRequest } from '../../types';
+
+const KNOWN_BRAND_LOGOS: Record<string, string> = {
+  apple: 'https://cdn.simpleicons.org/apple',
+  asus: 'https://cdn.simpleicons.org/asus',
+  dell: 'https://cdn.simpleicons.org/dell',
+  hp: 'https://cdn.simpleicons.org/hp',
+  lenovo: 'https://cdn.simpleicons.org/lenovo',
+  acer: 'https://cdn.simpleicons.org/acer',
+  msi: 'https://cdn.simpleicons.org/msi',
+  lg: 'https://cdn.simpleicons.org/lg',
+  gigabyte: 'https://cdn.simpleicons.org/gigabyte',
+  samsung: 'https://cdn.simpleicons.org/samsung',
+  razer: 'https://cdn.simpleicons.org/razer',
+  microsoft: 'https://cdn.simpleicons.org/microsoft',
+};
+
+const suggestBrandLogo = (brandName: string): string | null => {
+  const key = brandName.trim().toLowerCase();
+  return KNOWN_BRAND_LOGOS[key] ?? null;
+};
+
+const BrandLogoPreview: React.FC<{ name: string; logoUrl?: string | null; size?: number }> = ({
+  name,
+  logoUrl,
+  size = 36,
+}) => {
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [logoUrl]);
+
+  const resolved = logoUrl ? resolveImageUrl(logoUrl) : '';
+  const initial = (name.trim()[0] || '?').toUpperCase();
+
+  return (
+    <div
+      style={{
+        width: size + 16,
+        height: size,
+        borderRadius: 8,
+        border: '1px solid var(--line, #e5e7eb)',
+        background: '#ffffff',
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 5,
+        flexShrink: 0,
+        overflow: 'hidden',
+      }}
+    >
+      {resolved && !broken ? (
+        <img
+          src={resolved}
+          alt={`Logo ${name}`}
+          onError={() => setBroken(true)}
+          style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }}
+        />
+      ) : (
+        <span style={{ fontWeight: 700, fontSize: 13, color: '#64748b' }}>{initial}</span>
+      )}
+    </div>
+  );
+};
 
 export const AdminBrandPage: React.FC = () => {
   const toast = useToast();
@@ -29,6 +78,7 @@ export const AdminBrandPage: React.FC = () => {
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
   const [name, setName] = useState<string>('');
   const [description, setDescription] = useState<string>('');
+  const [logoUrl, setLogoUrl] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<Brand | null>(null);
 
@@ -52,7 +102,17 @@ export const AdminBrandPage: React.FC = () => {
     setEditingBrand(brand);
     setName(brand?.name ?? '');
     setDescription(brand?.description ?? '');
+    setLogoUrl(brand?.logoUrl ?? '');
     setIsModalOpen(true);
+  };
+
+  const handleApplySuggestedLogo = () => {
+    const suggested = suggestBrandLogo(name);
+    if (!suggested) {
+      toast('Không có logo gợi ý sẵn cho tên hãng này. Hãy dán URL logo trực tiếp.', { tone: 'error' });
+      return;
+    }
+    setLogoUrl(suggested);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -61,9 +121,25 @@ export const AdminBrandPage: React.FC = () => {
       toast('Tên thương hiệu không được để trống.', { tone: 'error' });
       return;
     }
+    const trimmedLogo = logoUrl.trim();
+    if (
+      trimmedLogo &&
+      !trimmedLogo.startsWith('https://') &&
+      !trimmedLogo.startsWith('http://') &&
+      !trimmedLogo.startsWith('/uploads/') &&
+      !trimmedLogo.startsWith('/images/') &&
+      !trimmedLogo.startsWith('/api/v1/')
+    ) {
+      toast('URL logo phải bắt đầu bằng https://, http://, /uploads/ hoặc /images/.', { tone: 'error' });
+      return;
+    }
     setSubmitting(true);
     try {
-      const payload: CreateBrandRequest = { name: name.trim(), description: description.trim() || undefined };
+      const payload: CreateBrandRequest = {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        ...(trimmedLogo || editingBrand?.logoUrl ? { logoUrl: trimmedLogo } : {}),
+      };
       if (editingBrand) {
         await brandApi.updateBrand(editingBrand.id, payload);
         toast('Đã cập nhật thương hiệu.');
@@ -107,16 +183,23 @@ export const AdminBrandPage: React.FC = () => {
       <PageHeading
         eyebrow="Quản trị / Thương hiệu"
         title="Hãng sản xuất"
-        sub="Quản lý danh sách các thương hiệu máy tính như Apple, ASUS, Dell, Lenovo..."
-        actions={<button type="button" className="btn sm primary" onClick={() => openModal(null)}><Icon name="plus" /> Thêm thương hiệu</button>}
+        sub="Quản lý danh sách, logo và trạng thái kinh doanh của các thương hiệu laptop."
+        actions={
+          <button type="button" className="btn sm primary" onClick={() => openModal(null)}>
+            <Icon name="plus" /> Thêm thương hiệu
+          </button>
+        }
       />
 
-      {loading ? <Spinner /> : (
+      {loading ? (
+        <Spinner />
+      ) : (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
                 <th>ID</th>
+                <th>Logo</th>
                 <th>Tên thương hiệu</th>
                 <th>Mô tả</th>
                 <th>Trạng thái</th>
@@ -125,23 +208,40 @@ export const AdminBrandPage: React.FC = () => {
             </thead>
             <tbody>
               {error ? (
-                <tr><td colSpan={5} className="table-empty">{error}</td></tr>
+                <tr>
+                  <td colSpan={6} className="table-empty">
+                    {error}
+                  </td>
+                </tr>
               ) : brands.length === 0 ? (
-                <tr><td colSpan={5} className="table-empty">Chưa có thương hiệu nào.</td></tr>
+                <tr>
+                  <td colSpan={6} className="table-empty">
+                    Chưa có thương hiệu nào.
+                  </td>
+                </tr>
               ) : (
                 brands.map((b) => (
                   <tr key={b.id}>
                     <td className="muted">{b.id}</td>
+                    <td>
+                      <BrandLogoPreview name={b.name} logoUrl={b.logoUrl} />
+                    </td>
                     <td className="primary-cell">{b.name}</td>
                     <td style={{ whiteSpace: 'normal', maxWidth: 360 }}>{b.description || '—'}</td>
                     <td>{b.active ? <Badge tone="green">Đang kinh doanh</Badge> : <Badge>Tạm ẩn</Badge>}</td>
                     <td>
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-                        <button type="button" className="btn sm" onClick={() => openModal(b)}><Icon name="edit" /> Sửa</button>
+                        <button type="button" className="btn sm" onClick={() => openModal(b)}>
+                          <Icon name="edit" /> Sửa
+                        </button>
                         {b.active ? (
-                          <button type="button" className="btn sm danger" onClick={() => setDeleting(b)}><Icon name="trash" /> Xóa</button>
+                          <button type="button" className="btn sm danger" onClick={() => setDeleting(b)}>
+                            <Icon name="trash" /> Xóa
+                          </button>
                         ) : (
-                          <button type="button" className="btn sm soft" onClick={() => void handleReactivate(b)}><Icon name="refresh" /> Kích hoạt lại</button>
+                          <button type="button" className="btn sm soft" onClick={() => void handleReactivate(b)}>
+                            <Icon name="refresh" /> Kích hoạt lại
+                          </button>
                         )}
                       </div>
                     </td>
@@ -159,19 +259,55 @@ export const AdminBrandPage: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         actions={
           <>
-            <button type="button" className="btn" onClick={() => setIsModalOpen(false)} disabled={submitting}>Hủy</button>
-            <button type="submit" form="brand-form" className="btn primary" disabled={submitting}>{submitting ? 'Đang lưu...' : 'Lưu'}</button>
+            <button type="button" className="btn" onClick={() => setIsModalOpen(false)} disabled={submitting}>
+              Hủy
+            </button>
+            <button type="submit" form="brand-form" className="btn primary" disabled={submitting}>
+              {submitting ? 'Đang lưu...' : 'Lưu'}
+            </button>
           </>
         }
       >
         <form id="brand-form" className="stack" onSubmit={handleSubmit}>
           <label className="field">
             <span>Tên thương hiệu *</span>
-            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Ví dụ: Apple, ASUS, Dell, Lenovo..." />
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Ví dụ: Apple, ASUS, Dell, Lenovo..."
+            />
           </label>
           <label className="field">
+            <span>URL Logo</span>
+            <div className="row" style={{ gap: 8 }}>
+              <input
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                placeholder="https://cdn.simpleicons.org/apple"
+                style={{ flex: 1 }}
+              />
+              {suggestBrandLogo(name) && (
+                <button type="button" className="btn sm soft" onClick={handleApplySuggestedLogo}>
+                  Gợi ý logo
+                </button>
+              )}
+            </div>
+          </label>
+          <div className="row" style={{ gap: 12, alignItems: 'center' }}>
+            <BrandLogoPreview name={name || 'Hãng'} logoUrl={logoUrl} size={40} />
+            <span className="small muted">
+              {logoUrl.trim() ? 'Xem trước logo thương hiệu' : 'Chưa có logo — có thể dán URL SVG/PNG hoặc bấm Gợi ý logo.'}
+            </span>
+          </div>
+          <label className="field">
             <span>Mô tả</span>
-            <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả tóm tắt thương hiệu" style={{ minHeight: 80 }} />
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Mô tả tóm tắt thương hiệu"
+              style={{ minHeight: 80 }}
+            />
           </label>
         </form>
       </Modal>
@@ -182,8 +318,12 @@ export const AdminBrandPage: React.FC = () => {
         onClose={() => setDeleting(null)}
         actions={
           <>
-            <button type="button" className="btn" onClick={() => setDeleting(null)}>Hủy</button>
-            <button type="button" className="btn primary" onClick={() => void confirmDelete()}>Xóa</button>
+            <button type="button" className="btn" onClick={() => setDeleting(null)}>
+              Hủy
+            </button>
+            <button type="button" className="btn primary" onClick={() => void confirmDelete()}>
+              Xóa
+            </button>
           </>
         }
       >

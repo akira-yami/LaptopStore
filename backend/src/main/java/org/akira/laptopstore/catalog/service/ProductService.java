@@ -4,6 +4,7 @@ import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
 import org.akira.laptopstore.catalog.dto.request.CreateVariantRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest;
 
 import org.akira.laptopstore.catalog.entity.Product;
 import org.springframework.data.domain.Page;
@@ -48,5 +49,5 @@ public interface ProductService {
 
     ProductSpecificationDto getProductSpecification(Long productId);
 
-
+    ProductSpecificationDto upsertProductSpecification(Long productId, UpdateProductSpecificationRequest request);
 }

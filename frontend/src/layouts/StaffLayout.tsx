@@ -18,6 +18,7 @@ const staffNavigation: { to: string; label: string; icon: IconName }[] = [
   { to: '/staff/orders', label: 'Xử lý đơn hàng', icon: 'orders' },
 
   { to: '/staff/inventory', label: 'Kho hàng', icon: 'box' },
+  { to: '/staff/inventory/movements', label: 'Lịch sử kho', icon: 'clock' },
   { to: '/staff/procurement', label: 'Nhận hàng', icon: 'truck' },
   { to: '/staff/suppliers', label: 'Nhà cung cấp', icon: 'users' },
   { to: '/staff/reviews', label: 'Duyệt đánh giá', icon: 'star' },
@@ -39,7 +40,7 @@ export const StaffLayout: React.FC = () => {
         <nav aria-label="Công việc trong ca">
           <p className="nav-label">Công việc trong ca</p>
           {staffNavigation.map(({ to, label, icon }) => (
-            <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+            <NavLink key={to} to={to} end={to === '/staff/inventory'} className={({ isActive }) => (isActive ? 'active' : '')}>
               <Icon name={icon} /><span>{label}</span>
             </NavLink>
           ))}

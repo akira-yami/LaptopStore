@@ -28,6 +28,7 @@ const adminNavigation: { label: string; links: { to: string; label: string; icon
       { to: '/admin/orders', label: 'Đơn hàng', icon: 'orders' },
       { to: '/admin/refund-requests', label: 'Hoàn tiền', icon: 'wallet' },
       { to: '/admin/inventory', label: 'Kho hàng', icon: 'box' },
+      { to: '/admin/inventory/movements', label: 'Lịch sử kho', icon: 'clock' },
       { to: '/admin/procurement', label: 'Phiếu nhập', icon: 'truck' },
       { to: '/admin/suppliers', label: 'Nhà cung cấp', icon: 'users' },
       { to: '/admin/reviews', label: 'Đánh giá', icon: 'star' },
@@ -51,7 +52,7 @@ export const AdminLayout: React.FC = () => {
           <nav key={label} aria-label={label}>
             <p className="nav-label">{label}</p>
             {links.map(({ to, label: linkLabel, icon }) => (
-              <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'active' : '')}>
+              <NavLink key={to} to={to} end={to === '/admin/inventory'} className={({ isActive }) => (isActive ? 'active' : '')}>
                 <Icon name={icon} /><span>{linkLabel}</span>
               </NavLink>
             ))}

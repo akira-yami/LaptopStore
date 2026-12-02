@@ -15,7 +15,7 @@ import java.time.LocalDateTime;
 @Builder
 public class StockMovementResponse {
     private Long id, variantId, createdByUserId;
-    private String sku, productName, variantName, type, referenceType, referenceId, operationKey, note;
+    private String sku, productName, variantName, type, referenceType, referenceId, operationKey, note, createdByName;
     private Integer delta, quantityBefore, quantityAfter;
     private LocalDateTime createdAt;
 }

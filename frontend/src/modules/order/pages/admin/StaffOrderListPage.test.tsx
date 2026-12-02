@@ -238,4 +238,82 @@ describe('StaffOrderListPage', () => {
       }));
     });
   });
+
+  it('cho phép bấm mã đơn hoặc nút Xem để mở chi tiết đơn đầy đủ kèm người thực hiện lịch sử trạng thái và breakdown giá', async () => {
+    const user = userEvent.setup();
+    vi.mocked(orderApi.getAllForStaff).mockResolvedValue({
+      content: [{
+        id: 77,
+        orderCode: 'ORD-DETAIL-77',
+        status: 'CONFIRMED',
+        totalItems: 2,
+        totalAmount: 48000000,
+        recipientName: 'Trần Minh Quang',
+        createdAt: '2026-10-15T10:00:00Z',
+      }],
+      totalElements: 1,
+      totalPages: 1,
+      number: 0,
+      size: 20,
+    });
+    vi.mocked(paymentApi.getByOrderIdsForStaff).mockResolvedValue([{
+      id: 5,
+      orderId: 77,
+      method: 'VNPAY',
+      amount: 48000000,
+      status: 'PAID',
+      createdAt: '2026-10-15T10:00:00Z',
+      expiresAt: null,
+    }]);
+    vi.mocked(orderApi.getStaffOrderById).mockResolvedValue({
+      id: 77,
+      userId: 42,
+      orderCode: 'ORD-DETAIL-77',
+      status: 'CONFIRMED',
+      totalItems: 2,
+      subtotal: 50000000,
+      discountAmount: 2000000,
+      shippingFee: 0,
+      totalAmount: 48000000,
+      recipientName: 'Trần Minh Quang',
+      recipientPhone: '0901234567',
+      shippingAddress: '123 Lê Lợi, Q.1, TP.HCM',
+      couponCodeSnapshot: 'LAPTOP2M',
+      paymentMethod: 'VNPAY',
+      note: 'Giao giờ hành chính',
+      items: [{
+        id: 1,
+        productId: 10,
+        variantId: 100,
+        productName: 'MacBook Pro 14 M5',
+        variantName: '16GB - 1TB SSD',
+        sku: 'MBP14-M5-16-1TB',
+        unitPrice: 25000000,
+        quantity: 2,
+        lineTotal: 50000000,
+      }],
+      statusHistories: [{
+        id: 9,
+        fromStatus: 'PENDING_PAYMENT',
+        toStatus: 'CONFIRMED',
+        changedAt: '2026-10-15T10:05:00Z',
+        changedBy: 99,
+        changedByName: 'Admin Kiệt',
+        note: 'VNPay xác nhận',
+      }],
+      createdAt: '2026-10-15T10:00:00Z',
+      updatedAt: '2026-10-15T10:05:00Z',
+    });
+
+    render(<ToastProvider><MemoryRouter><StaffOrderListPage /></MemoryRouter></ToastProvider>);
+
+    const codeBtn = await screen.findByRole('button', { name: /#ORD-DETAIL-77/i });
+    await user.click(codeBtn);
+
+    const dialog = await screen.findByRole('dialog', { name: /Đơn #ORD-DETAIL-77/i });
+    expect(within(dialog).getByText(/LAPTOP2M/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Admin Kiệt/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Tạm tính/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Đơn giá/)).toBeInTheDocument();
+  });
 });

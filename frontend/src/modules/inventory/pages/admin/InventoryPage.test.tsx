@@ -127,4 +127,57 @@ describe('InventoryPage', () => {
     expect(await screen.findByText('Điều chỉnh này làm tồn kho âm.')).toBeInTheDocument();
     expect(inventoryApi.adjustStock).not.toHaveBeenCalled();
   });
+
+  it('hiển thị cột Người thực hiện trong modal lịch sử kho của từng SKU và link sang Lịch sử kho', async () => {
+    vi.mocked(inventoryApi.getVariantHistory).mockResolvedValue({
+      data: {
+        content: [
+          {
+            id: 1,
+            variantId: 201,
+            sku: 'TP-X1-16-512',
+            productName: 'ThinkPad X1 Carbon',
+            variantName: '16GB - 512GB',
+            type: 'IN',
+            delta: 5,
+            quantityBefore: 3,
+            quantityAfter: 8,
+            referenceType: 'MANUAL_ADJUSTMENT',
+            referenceId: 'N/A',
+            operationKey: 'adj-201-1',
+            note: 'Kiểm kê quý 4',
+            createdByUserId: 1,
+            createdByName: 'Admin Kiệt',
+            createdAt: '2026-10-15T10:00:00Z',
+          },
+        ],
+        totalPages: 1,
+        totalElements: 1,
+        size: 20,
+        number: 0,
+      },
+    } as never);
+
+    renderPage();
+
+    const row = (await screen.findByText('TP-X1-16-512')).closest('tr')!;
+    expect(screen.getByRole('link', { name: /Lịch sử kho/i })).toHaveAttribute('href', '/inventory/movements');
+    fireEvent.click(within(row).getByRole('button', { name: 'Lịch sử' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /Lịch sử kho/i });
+    expect(await within(dialog).findByText('Admin Kiệt')).toBeInTheDocument();
+    expect(within(dialog).getByText('Người thực hiện')).toBeInTheDocument();
+  });
+
+  it('hiển thị xem trước tồn kho sau điều chỉnh ngay khi nhập delta trong modal', async () => {
+    renderPage();
+
+    const row = (await screen.findByText('TP-X1-16-512')).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Điều chỉnh' }));
+
+    const dialog = await screen.findByRole('dialog', { name: /Điều chỉnh tồn/i });
+    fireEvent.change(within(dialog).getByPlaceholderText(/Ví dụ: 5 hoặc -2/i), { target: { value: '5' } });
+    expect(within(dialog).getByText(/Tồn sau điều chỉnh/i)).toBeInTheDocument();
+    expect(within(dialog).getByText('8 → 13')).toBeInTheDocument();
+  });
 });

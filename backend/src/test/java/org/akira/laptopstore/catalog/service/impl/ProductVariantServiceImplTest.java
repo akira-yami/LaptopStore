@@ -363,4 +363,80 @@ class ProductVariantServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, updateEx.getStatus());
         assertEquals("INVALID_DISCOUNT_PRICE", updateEx.getCode());
     }
+
+    @Test
+    @DisplayName("createVariant: Khi bỏ trống SKU -> tự sinh SKU duy nhất hợp lệ và thử lại nếu trùng")
+    void createVariant_blankSku_autoGeneratesUniqueValidSku() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        // Lần kiểm tra đầu tiên giả lập trùng để kiểm chứng cơ chế sinh lại SKU mới
+        when(productVariantRepository.existsBySkuNative(anyString()))
+                .thenReturn(true)
+                .thenReturn(false);
+        when(productVariantRepository.save(any(ProductVariant.class)))
+                .thenAnswer(inv -> {
+                    ProductVariant saved = inv.getArgument(0);
+                    saved.setId(55L);
+                    return saved;
+                });
+        when(productMapper.toVariantSnapshot(any(ProductVariant.class))).thenAnswer(inv -> {
+            ProductVariant v = inv.getArgument(0);
+            return VariantSnapshot.builder().id(v.getId()).sku(v.getSku()).price(v.getPrice()).build();
+        });
+
+        CreateVariantRequest req = CreateVariantRequest.builder()
+                .productId(1L)
+                .sku("   ")
+                .variantName("32GB - 1TB SSD")
+                .price(BigDecimal.valueOf(45_000_000))
+                .ram("32GB")
+                .storage("1TB SSD")
+                .color("Đen")
+                .status("ACTIVE")
+                .build();
+
+        VariantSnapshot created = productVariantService.createVariant(1L, req);
+
+        assertNotNull(created.getSku());
+        assertFalse(created.getSku().isBlank());
+        assertTrue(created.getSku().matches("^[A-Z0-9-]+$"), "SKU tự sinh phải khớp ^[A-Z0-9-]+$: " + created.getSku());
+        verify(productVariantRepository, times(2)).existsBySkuNative(anyString());
+        verify(productVariantRepository).save(any(ProductVariant.class));
+    }
+
+    @Test
+    @DisplayName("updateVariant: Khi bỏ trống SKU -> giữ nguyên SKU hiện tại của biến thể")
+    void updateVariant_blankSku_preservesExistingSku() {
+        ProductVariant existing = ProductVariant.builder()
+                .id(22L)
+                .product(sampleProduct)
+                .sku("HP-ENVY16-16-512")
+                .price(BigDecimal.valueOf(37_990_000))
+                .ram("16GB")
+                .storage("512GB SSD")
+                .color("Bạc")
+                .status("ACTIVE")
+                .active(true)
+                .build();
+        when(productVariantRepository.findByIdNative(22L)).thenReturn(Optional.of(existing));
+        when(productVariantRepository.save(any(ProductVariant.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(productMapper.toVariantSnapshot(any(ProductVariant.class))).thenAnswer(inv -> {
+            ProductVariant v = inv.getArgument(0);
+            return VariantSnapshot.builder().id(v.getId()).sku(v.getSku()).price(v.getPrice()).build();
+        });
+
+        UpdateVariantRequest req = UpdateVariantRequest.builder()
+                .sku(null)
+                .variantName("16GB - 1TB SSD")
+                .price(BigDecimal.valueOf(39_990_000))
+                .ram("16GB")
+                .storage("1TB SSD")
+                .color("Bạc")
+                .status("ACTIVE")
+                .build();
+
+        VariantSnapshot updated = productVariantService.updateVariant(1L, 22L, req);
+
+        assertEquals("HP-ENVY16-16-512", updated.getSku());
+        verify(productVariantRepository, never()).existsBySkuAndIdNotNative(any(), anyLong());
+    }
 }

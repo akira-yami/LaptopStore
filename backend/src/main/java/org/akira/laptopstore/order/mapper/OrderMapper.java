@@ -11,12 +11,20 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class OrderMapper {
 
     public OrderResponse toResponse(Order order, List<OrderItem> items,
                                     List<OrderStatusHistory> statusHistories) {
+        return toResponse(order, items, statusHistories, Map.of());
+    }
+
+    public OrderResponse toResponse(Order order, List<OrderItem> items,
+                                    List<OrderStatusHistory> statusHistories,
+                                    Map<Long, String> actorNames) {
+        Map<Long, String> safeActorNames = actorNames != null ? actorNames : Map.of();
         return new OrderResponse(
                 order.getId(), order.getUserId(), order.getOrderCode(), order.getStatus(),
                 order.getSubtotal(), order.getDiscountAmount(), order.getShippingFee(), order.getTotalAmount(),
@@ -24,7 +32,7 @@ public class OrderMapper {
                 order.getCouponCodeSnapshot(),
                 order.getNote(),
                 items.stream().map(this::toItemResponse).toList(),
-                statusHistories.stream().map(this::toStatusHistoryResponse).toList(),
+                statusHistories.stream().map(h -> toStatusHistoryResponse(h, safeActorNames)).toList(),
                 order.getCreatedAt(), order.getUpdatedAt(), order.getPaymentMethod(),
                 order.getCancellationRequestReason(), order.isRefundHold()
         );
@@ -47,9 +55,15 @@ public class OrderMapper {
     }
 
     public OrderStatusHistoryResponse toStatusHistoryResponse(OrderStatusHistory history) {
+        return toStatusHistoryResponse(history, Map.of());
+    }
+
+    public OrderStatusHistoryResponse toStatusHistoryResponse(OrderStatusHistory history, Map<Long, String> actorNames) {
+        Long actorId = history.getChangedByUserId();
+        String actorName = actorId == null ? "Hệ thống" : actorNames.get(actorId);
         return new OrderStatusHistoryResponse(
                 history.getId(), history.getFromStatus(), history.getToStatus(),
-                history.getChangedAt(), history.getChangedByUserId(), history.getNote()
+                history.getChangedAt(), actorId, history.getNote(), actorName
         );
     }
 }

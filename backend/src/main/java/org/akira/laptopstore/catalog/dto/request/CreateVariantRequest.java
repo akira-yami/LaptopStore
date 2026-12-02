@@ -20,8 +20,7 @@ public class CreateVariantRequest {
         @NotNull(message = "ID của sản phẩm gốc (Product) không được để trống")
         private Long productId;
 
-        @NotBlank(message = "SKU của phiên bản không được để trống")
-        @Pattern(regexp = "^[A-Z0-9-]+$", message = "SKU phiên bản chỉ được chứa chữ in hoa, số và dấu gạch ngang (-)")
+        @Pattern(regexp = "^$|^[A-Z0-9-]+$", message = "SKU phiên bản chỉ được chứa chữ in hoa, số và dấu gạch ngang (-)")
         private String sku;
 
         @NotBlank(message = "Tên phiên bản (VD: RAM 16GB - SSD 512GB) không được để trống")

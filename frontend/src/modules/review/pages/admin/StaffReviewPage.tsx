@@ -26,6 +26,10 @@ const monthKey = (iso: string) => {
     return `${d.getFullYear()}-${d.getMonth() + 1}`;
 };
 
+const resolveReviewerName = (review: Review): string =>
+    review.reviewerName?.trim()
+    || (review.reviewerId ? `Khách hàng #${review.reviewerId}` : 'Khách đã mua');
+
 const StaffReviewPage: React.FC = () => {
     const toast = useToast();
     const [tab, setTab] = useState<VisibilityTab>('ALL');
@@ -83,8 +87,11 @@ const StaffReviewPage: React.FC = () => {
             r =>
                 (month === 'ALL' || monthKey(r.createdAt) === month) &&
                 (!kw ||
+                    resolveReviewerName(r).toLowerCase().includes(kw) ||
+                    (r.orderCode ?? '').toLowerCase().includes(kw) ||
                     r.productName.toLowerCase().includes(kw) ||
                     r.variantName.toLowerCase().includes(kw) ||
+                    (r.comment ?? '').toLowerCase().includes(kw) ||
                     String(r.orderItemId).includes(kw))
         );
     }, [reviews, month, keyword]);
@@ -118,6 +125,8 @@ const StaffReviewPage: React.FC = () => {
         }
     };
 
+    const selectedReviewerName = selected ? resolveReviewerName(selected) : '';
+
     return (
         <div className="min-h-full bg-[#F7F7FA] p-6 md:p-10">
             <PageHeader breadcrumb="Vận hành / Đánh giá" title="Đánh giá của khách hàng" subtitle="Giữ không gian đánh giá hữu ích và đáng tin cậy." />
@@ -145,7 +154,11 @@ const StaffReviewPage: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
-                <SearchInput value={keyword} onChange={withReset(setKeyword)} placeholder="Tìm sản phẩm hoặc mã dòng hàng" />
+                <SearchInput
+                    value={keyword}
+                    onChange={withReset(setKeyword)}
+                    placeholder="Tìm người đánh giá, sản phẩm, mã đơn hoặc mã dòng hàng"
+                />
                 <div className="flex flex-wrap gap-4">
                     <SelectFilter value={rating} onChange={withReset(setRating)} options={ratingOptions} />
                     <SelectFilter value={month} onChange={withReset(setMonth)} options={monthOptions} />
@@ -160,11 +173,22 @@ const StaffReviewPage: React.FC = () => {
                 <div ref={cardRef} className="scroll-mt-6 bg-white rounded-2xl border border-gray-100 shadow-sm p-6 md:p-8 mb-8">
                     <div className="flex items-start justify-between gap-4">
                         <div className="flex items-center gap-5">
-                            <Avatar name={selected.productName} />
+                            <Avatar name={selectedReviewerName} avatarUrl={selected.reviewerAvatarUrl} />
                             <div>
-                                <p className="font-semibold text-gray-900">{selected.productName}</p>
-                                <p className="mt-1 text-sm text-gray-500">
-                                    Dòng hàng #{selected.orderItemId} · {selected.variantName} · {formatReviewDate(selected.createdAt)}
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <p className="font-semibold text-gray-900">{selectedReviewerName}</p>
+                                    {selected.reviewerId && (
+                                        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                                            ID khách #{selected.reviewerId}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="mt-1 text-sm font-medium text-gray-700">
+                                    {selected.productName} · {selected.variantName}
+                                </p>
+                                <p className="mt-1 text-xs text-gray-500">
+                                    {selected.orderCode ? `Đơn #${selected.orderCode} · ` : ''}
+                                    Dòng hàng #{selected.orderItemId} · {formatReviewDate(selected.createdAt)}
                                 </p>
                             </div>
                         </div>
@@ -177,7 +201,16 @@ const StaffReviewPage: React.FC = () => {
                     </p>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 mt-6 pt-6 border-t border-gray-100">
-                        <p className="text-sm text-gray-500">Đã mua hàng · Biến thể #{selected.variantId}</p>
+                        <div className="text-sm text-gray-500">
+                            <p>Đã mua hàng · Biến thể #{selected.variantId}</p>
+                            {selected.moderatedAt && (
+                                <p className="text-xs text-gray-400 mt-1">
+                                    Kiểm duyệt lúc {formatReviewDate(selected.moderatedAt)}
+                                    {selected.moderatedByUserId ? ` · Người duyệt #${selected.moderatedByUserId}` : ''}
+                                    {selected.moderationNote ? ` — ${selected.moderationNote}` : ''}
+                                </p>
+                            )}
+                        </div>
                         <SecondaryButton disabled={updating} onClick={() => void handleToggleVisible()} className="min-w-[240px]">
                             {updating ? 'Đang cập nhật...' : selected.visible ? 'Ẩn đánh giá' : 'Hiện lại đánh giá'}
                         </SecondaryButton>
@@ -192,37 +225,53 @@ const StaffReviewPage: React.FC = () => {
             {!loading && selected && (
                 <>
                     <DataTable
-                        headers={['Sản phẩm / Dòng hàng', 'Đánh giá', 'Nội dung', 'Ngày gửi', 'Hiển thị']}
+                        headers={['Người đánh giá', 'Sản phẩm / Dòng hàng', 'Đánh giá', 'Nội dung', 'Ngày gửi', 'Hiển thị']}
                         isEmpty={paged.length === 0}
                         emptyText="Không có đánh giá nào phù hợp với bộ lọc."
                     >
-                        {paged.map(r => (
-                            <tr
-                                key={r.id}
-                                onClick={() => handleSelect(r.id)}
-                                title="Bấm để xem chi tiết"
-                                aria-selected={r.id === selected.id}
-                                className={`cursor-pointer transition ${
-                                    r.id === selected.id
-                                        ? 'bg-orange-50/70 shadow-[inset_3px_0_0_#C2410C]'
-                                        : 'hover:bg-orange-50/40'
-                                }`}
-                            >
-                                <td className="px-4 py-5 font-semibold text-gray-900 whitespace-nowrap">
-                                    {r.productName}
-                                    <br />
-                                    <span className="text-xs font-normal text-gray-500">Dòng hàng #{r.orderItemId}</span>
-                                </td>
-                                <td className="px-4 py-5">
-                                    <StarRating rating={r.rating} size="sm" className="text-gray-900" />
-                                </td>
-                                <td className="px-4 py-5 text-gray-800 max-w-md truncate">{r.comment}</td>
-                                <td className="px-4 py-5 text-gray-800 whitespace-nowrap">{formatReviewDate(r.createdAt)}</td>
-                                <td className="px-4 py-5">
-                                    <VisibilityBadge visible={r.visible} />
-                                </td>
-                            </tr>
-                        ))}
+                        {paged.map(r => {
+                            const reviewerName = resolveReviewerName(r);
+                            return (
+                                <tr
+                                    key={r.id}
+                                    onClick={() => handleSelect(r.id)}
+                                    title="Bấm để xem chi tiết"
+                                    aria-selected={r.id === selected.id}
+                                    className={`cursor-pointer transition ${
+                                        r.id === selected.id
+                                            ? 'bg-orange-50/70 shadow-[inset_3px_0_0_#C2410C]'
+                                            : 'hover:bg-orange-50/40'
+                                    }`}
+                                >
+                                    <td className="px-4 py-5 whitespace-nowrap">
+                                        <div className="flex items-center gap-3">
+                                            <Avatar name={reviewerName} avatarUrl={r.reviewerAvatarUrl} size="sm" />
+                                            <div>
+                                                <div className="font-semibold text-gray-900">{reviewerName}</div>
+                                                <div className="text-xs text-gray-500">
+                                                    {r.orderCode ? `#${r.orderCode}` : r.reviewerId ? `ID #${r.reviewerId}` : 'Khách đã mua'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td className="px-4 py-5 font-semibold text-gray-900 whitespace-nowrap">
+                                        {r.productName}
+                                        <br />
+                                        <span className="text-xs font-normal text-gray-500">
+                                            {r.variantName} · Dòng hàng #{r.orderItemId}
+                                        </span>
+                                    </td>
+                                    <td className="px-4 py-5">
+                                        <StarRating rating={r.rating} size="sm" className="text-gray-900" />
+                                    </td>
+                                    <td className="px-4 py-5 text-gray-800 max-w-md truncate">{r.comment}</td>
+                                    <td className="px-4 py-5 text-gray-800 whitespace-nowrap">{formatReviewDate(r.createdAt)}</td>
+                                    <td className="px-4 py-5">
+                                        <VisibilityBadge visible={r.visible} />
+                                    </td>
+                                </tr>
+                            );
+                        })}
                     </DataTable>
                     {filtered.length > 0 && <Pagination total={filtered.length} page={currentPage} pageSize={PAGE_SIZE} onPageChange={setPage} />}
                 </>

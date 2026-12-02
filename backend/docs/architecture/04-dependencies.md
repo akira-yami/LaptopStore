@@ -13,7 +13,7 @@ Mũi tên A → B nghĩa là service A gọi contract service/DTO của B. “Kh
 | order | user, cart, catalog, inventory, promotion | Điều phối checkout/hủy |
 | payment | order | Đọc payable order, cập nhật kết quả đã xác minh |
 | promotion | Không | Nhận các giá trị server truyền vào |
-| inventory | catalog | Khóa variant, đọc và cập nhật `product_variants.quantity` qua contract; không sửa metadata/giá |
+| inventory | catalog, user | Khóa variant, đọc và cập nhật `product_variants.quantity` qua contract (không sửa metadata/giá); tra cứu tên hiển thị người thực hiện biến động kho qua `UserService.getPublicProfiles` |
 | procurement | catalog, inventory | Kiểm tra SKU/variant và nhận hàng |
 | review | order, catalog | Kiểm tra đã mua/giao và thông tin public |
 | ai | catalog, order, promotion | Spring AI RAG (PgVector), SmartFit và Tool Calling (sản phẩm, thương hiệu, danh mục, đơn hàng chính chủ, khuyến mãi) |

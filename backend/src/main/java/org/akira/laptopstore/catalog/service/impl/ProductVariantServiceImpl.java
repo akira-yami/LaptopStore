@@ -8,6 +8,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.HttpStatus;
+import org.springframework.util.StringUtils;
 
 // 2. Import các Entity và Repository của em
 import org.akira.laptopstore.catalog.entity.Product;
@@ -15,8 +16,10 @@ import org.akira.laptopstore.catalog.entity.ProductVariant;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
 import org.akira.laptopstore.catalog.service.ProductVariantService;
+import org.akira.laptopstore.catalog.util.SkuGenerator;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 // 3. Import các DTO và Mapper
@@ -68,12 +71,23 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         Product parentProduct = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Lỗi: Không tìm thấy Product gốc với ID: " + productId));
 
-        // 2. Kiểm tra mã SKU đã tồn tại chưa (Dựa vào hàm existsBySkuNative bỏ qua @SQLRestriction)
-        if (productVariantRepository.existsBySkuNative(request.getSku())) {
-            throw new BusinessException(
-                    HttpStatus.BAD_REQUEST,
-                    "SKU_ALREADY_EXISTS",
-                    "Mã SKU '" + request.getSku() + "' đã bị trùng. Vui lòng nhập mã khác!"
+        // 2. Tự sinh SKU duy nhất nếu không truyền; nếu có truyền thì chuẩn hóa và kiểm tra trùng
+        String resolvedSku;
+        if (StringUtils.hasText(request.getSku())) {
+            resolvedSku = request.getSku().trim().toUpperCase(Locale.ROOT);
+            if (productVariantRepository.existsBySkuNative(resolvedSku)) {
+                throw new BusinessException(
+                        HttpStatus.BAD_REQUEST,
+                        "SKU_ALREADY_EXISTS",
+                        "Mã SKU '" + resolvedSku + "' đã bị trùng. Vui lòng nhập mã khác!"
+                );
+            }
+        } else {
+            resolvedSku = SkuGenerator.generateUnique(
+                    parentProduct,
+                    request.getRam(),
+                    request.getStorage(),
+                    productVariantRepository::existsBySkuNative
             );
         }
 
@@ -84,7 +98,7 @@ public class ProductVariantServiceImpl implements ProductVariantService {
         // 3. Khởi tạo Variant mới
         ProductVariant newVariant = ProductVariant.builder()
                 .product(parentProduct)
-                .sku(request.getSku())
+                .sku(resolvedSku)
                 .price(request.getPrice())
                 .discountPrice(request.getDiscountPrice())
                 .quantity(0)
@@ -119,20 +133,24 @@ public class ProductVariantServiceImpl implements ProductVariantService {
             );
         }
 
-        // 3. Kiểm tra trùng SKU (dùng existsBySkuAndIdNotNative để kiểm tra cả variant đang active = false)
-        if (!variant.getSku().equalsIgnoreCase(request.getSku())) {
-            if (productVariantRepository.existsBySkuAndIdNotNative(request.getSku(), variantId)) {
-                throw new BusinessException(
-                        HttpStatus.BAD_REQUEST,
-                        "SKU_ALREADY_EXISTS",
-                        "Mã SKU '" + request.getSku() + "' đã được sử dụng bởi biến thể khác!"
-                );
+        // 3. Nếu có truyền SKU mới thì kiểm tra trùng (cả variant đang active = false); bỏ trống -> giữ nguyên SKU hiện tại
+        String resolvedSku = variant.getSku();
+        if (StringUtils.hasText(request.getSku())) {
+            resolvedSku = request.getSku().trim().toUpperCase(Locale.ROOT);
+            if (!variant.getSku().equalsIgnoreCase(resolvedSku)) {
+                if (productVariantRepository.existsBySkuAndIdNotNative(resolvedSku, variantId)) {
+                    throw new BusinessException(
+                            HttpStatus.BAD_REQUEST,
+                            "SKU_ALREADY_EXISTS",
+                            "Mã SKU '" + resolvedSku + "' đã được sử dụng bởi biến thể khác!"
+                    );
+                }
             }
         }
 
         // 4. Cập nhật dữ liệu vào Entity (sử dụng Setter, đồng bộ cả active và status)
         validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
-        variant.setSku(request.getSku());
+        variant.setSku(resolvedSku);
         variant.setPrice(request.getPrice());
         variant.setDiscountPrice(request.getDiscountPrice());
         if (request.getStatus() != null) {

@@ -32,11 +32,76 @@ import {
 } from '@/components/ui';
 
 import { apiClient } from '@/services/api/apiClient';
+import { formatMoneyDots, parseMoneyDigits } from '@/utils/currencyInput';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
-import { Brand, Category, ProductImageDto, ProductResponse, VariantSnapshot } from '../../types/catalog';
+import { ProductImageGalleryEditor } from '../../components/ProductImageGalleryEditor';
+import { ProductSpecFields, SpecFormState } from '../../components/ProductSpecFields';
+import { Brand, Category, ProductImageDto, ProductResponse, ProductSpecificationDto, VariantSnapshot } from '../../types/catalog';
+import {
+    COLOR_PRESETS,
+    extractNumericText,
+    formatSpecWithUnit,
+    normalizeRefreshRate,
+    RAM_OPTIONS,
+    STORAGE_OPTIONS,
+    withCurrentOption,
+} from '../../utils/specOptions';
 import { getDiscountPercent, getEffectivePrice, hasValidDiscount } from '../../utils/variants';
+
+type SpecForm = SpecFormState;
+
+const EMPTY_SPEC: SpecForm = {
+    cpu: '',
+    gpu: '',
+    screenSize: '',
+    screenResolution: '',
+    refreshRate: '',
+    battery: '',
+    weight: '',
+    os: '',
+};
+
+const specHasAnyValue = (spec: SpecForm) =>
+    Object.values(spec).some((value) => value.trim().length > 0);
+
+const normalizeSpecPayload = (spec: SpecForm) => ({
+    cpu: spec.cpu.trim() || null,
+    gpu: spec.gpu.trim() || null,
+    screenSize: formatSpecWithUnit(spec.screenSize, 'inch'),
+    screenResolution: spec.screenResolution.trim() || null,
+    refreshRate: normalizeRefreshRate(spec.refreshRate) || null,
+    battery: formatSpecWithUnit(spec.battery, 'Wh'),
+    weight: formatSpecWithUnit(spec.weight, 'kg'),
+    os: spec.os.trim() || null,
+});
+
+const specFromDto = (dto?: ProductSpecificationDto | null): SpecForm => ({
+    cpu: dto?.cpu ?? '',
+    gpu: dto?.gpu ?? '',
+    screenSize: extractNumericText(dto?.screenSize),
+    screenResolution: dto?.screenResolution ?? '',
+    refreshRate: normalizeRefreshRate(dto?.refreshRate),
+    battery: extractNumericText(dto?.battery),
+    weight: extractNumericText(dto?.weight),
+    os: dto?.os ?? '',
+});
+
+const isValidMediaUrl = (url: string) =>
+    url.startsWith('/uploads/') ||
+    url.startsWith('/images/') ||
+    url.startsWith('/api/v1/products/media/') ||
+    url.startsWith('http://') ||
+    url.startsWith('https://');
+
+type UploadedProductMedia = {
+    id: number;
+    url: string;
+    fileName: string;
+    contentType: string;
+    size: number;
+};
 
 type ProductForm = {
     name: string;
@@ -104,6 +169,17 @@ const adminProductApi = {
         })).data,
     updateImages: async (productId: number, images: ProductImageDto[]) =>
         (await apiClient.put<ProductImageDto[]>(`/admin/products/${productId}/images`, images)).data,
+    uploadImages: async (files: File[]) => {
+        const formData = new FormData();
+        files.forEach((file) => formData.append('files', file));
+        return (
+            await apiClient.post<UploadedProductMedia[]>('/admin/products/images/upload', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            })
+        ).data;
+    },
+    upsertSpecification: async (productId: number, spec: Record<string, string | null>) =>
+        (await apiClient.put<ProductSpecificationDto>(`/admin/products/${productId}/specification`, spec)).data,
 };
 
 const priceRange = (p: ProductResponse) => {
@@ -126,8 +202,17 @@ export const AdminProductPage: React.FC = () => {
     // Product Modal state
     const [editing, setEditing] = useState<ProductResponse | 'new' | null>(null);
     const [form, setForm] = useState<ProductForm>(EMPTY);
+    const [createSpec, setCreateSpec] = useState<SpecForm>(EMPTY_SPEC);
+    const [createImages, setCreateImages] = useState<ProductImageDto[]>([]);
+    const [createImageUrl, setCreateImageUrl] = useState('');
+    const [uploadingImages, setUploadingImages] = useState(false);
     const [saving, setSaving] = useState(false);
     const [toggling, setToggling] = useState<ProductResponse | null>(null);
+
+    // Specification Management Modal state
+    const [specModalProduct, setSpecModalProduct] = useState<ProductResponse | null>(null);
+    const [specForm, setSpecForm] = useState<SpecForm>(EMPTY_SPEC);
+    const [savingSpec, setSavingSpec] = useState(false);
 
     // Variant Management Modal state
     const [variantModalProduct, setVariantModalProduct] = useState<ProductResponse | null>(null);
@@ -179,6 +264,9 @@ export const AdminProductPage: React.FC = () => {
                 brandId: brands[0] ? String(brands[0].id) : '',
                 categoryId: categories[0] ? String(categories[0].id) : '',
             });
+            setCreateSpec(EMPTY_SPEC);
+            setCreateImages([]);
+            setCreateImageUrl('');
         } else {
             setForm({
                 ...EMPTY,
@@ -191,9 +279,106 @@ export const AdminProductPage: React.FC = () => {
         setEditing(p);
     };
 
+    const uploadFilesInto = async (
+        files: File[],
+        setter: React.Dispatch<React.SetStateAction<ProductImageDto[]>>
+    ) => {
+        if (!files.length) return;
+        const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+        const invalid = files.find((file) => !allowedTypes.has(file.type));
+        if (invalid) {
+            toast('Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WebP.', { tone: 'error' });
+            return;
+        }
+        const oversized = files.find((file) => file.size > 5 * 1024 * 1024);
+        if (oversized) {
+            toast(`Tệp ${oversized.name} vượt quá giới hạn 5 MB.`, { tone: 'error' });
+            return;
+        }
+        setUploadingImages(true);
+        try {
+            const uploaded = await adminProductApi.uploadImages(files);
+            setter((prev) => {
+                const next = [...prev];
+                uploaded.forEach((item) => {
+                    next.push({
+                        imageUrl: item.url,
+                        isPrimary: next.length === 0,
+                    });
+                });
+                return next;
+            });
+            toast(`Đã tải lên ${uploaded.length} ảnh.`);
+        } catch (err) {
+            toast(apiErrorMessage(err, 'Tải ảnh lên thất bại.'), { tone: 'error' });
+        } finally {
+            setUploadingImages(false);
+        }
+    };
+
+    const addCreateImage = () => {
+        const url = createImageUrl.trim();
+        if (!url) {
+            toast('Vui lòng nhập đường dẫn hoặc URL ảnh.', { tone: 'error' });
+            return;
+        }
+        if (!isValidMediaUrl(url)) {
+            toast('Đường dẫn ảnh phải bắt đầu bằng /uploads/, /api/v1/products/media/, http:// hoặc https://.', {
+                tone: 'error',
+            });
+            return;
+        }
+        setCreateImages((prev) => [...prev, { imageUrl: url, isPrimary: prev.length === 0 }]);
+        setCreateImageUrl('');
+    };
+
+    const removeCreateImage = (index: number) => {
+        setCreateImages((prev) => {
+            const next = prev.filter((_, i) => i !== index);
+            if (next.length > 0 && !next.some((img) => img.isPrimary)) {
+                return [{ ...next[0], isPrimary: true }, ...next.slice(1)];
+            }
+            return next;
+        });
+    };
+
+    const setCreatePrimaryImage = (index: number) => {
+        setCreateImages((prev) => prev.map((img, i) => ({ ...img, isPrimary: i === index })));
+    };
+
+    const openSpecModal = (product: ProductResponse) => {
+        setSpecModalProduct(product);
+        setSpecForm(specFromDto(product.specification));
+    };
+
+    const submitSpec = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!specModalProduct) return;
+        setSavingSpec(true);
+        try {
+            await adminProductApi.upsertSpecification(specModalProduct.id, normalizeSpecPayload(specForm));
+            toast('Đã cập nhật thông số cấu hình sản phẩm.');
+            setSpecModalProduct(null);
+            await load();
+        } catch (err) {
+            toast(apiErrorMessage(err, 'Không thể lưu thông số cấu hình.'), { tone: 'error' });
+        } finally {
+            setSavingSpec(false);
+        }
+    };
+
     const set = (k: keyof ProductForm) => (
         e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
-    ) => setForm((f) => ({ ...f, [k]: k === 'sku' ? e.target.value.toUpperCase() : e.target.value }));
+    ) =>
+        setForm((f) => ({
+            ...f,
+            [k]:
+                k === 'price' || k === 'discountPrice'
+                    ? formatMoneyDots(e.target.value)
+                    : k === 'sku'
+                      ? e.target.value.toUpperCase()
+                      : e.target.value,
+        }));
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -204,11 +389,11 @@ export const AdminProductPage: React.FC = () => {
         try {
             setSaving(true);
             if (editing === 'new') {
-                const price = Number(form.price);
+                const price = parseMoneyDigits(form.price);
                 const rawDiscount = form.discountPrice.trim();
-                const discountPrice = rawDiscount === '' ? null : Number(rawDiscount);
-                if (!/^[A-Z0-9-]+$/.test(form.sku) || !(price >= 1)) {
-                    toast('SKU chỉ gồm chữ in hoa, số, dấu “-”; giá phải lớn hơn 0.', { tone: 'error' });
+                const discountPrice = rawDiscount === '' ? null : parseMoneyDigits(rawDiscount);
+                if (!(price >= 1)) {
+                    toast('Giá bán phải lớn hơn 0.', { tone: 'error' });
                     return;
                 }
                 if (discountPrice !== null && (!(discountPrice >= 1) || discountPrice >= price)) {
@@ -218,23 +403,30 @@ export const AdminProductPage: React.FC = () => {
                 const created = await adminProductApi.create({
                     name: form.name.trim(),
                     description: form.description.trim() || form.name.trim(),
-                    sku: form.sku,
                     price,
                     brandId: Number(form.brandId),
                     categoryId: Number(form.categoryId),
                 });
                 if (created?.id) {
+                    const trimmedRam = form.ram.trim();
+                    const trimmedStorage = form.storage.trim();
                     await adminProductApi.addVariant(created.id, {
                         productId: created.id,
-                        sku: form.sku,
-                        variantName: `${form.ram} - ${form.storage}`,
+                        variantName: `${trimmedRam} - ${trimmedStorage}`,
                         price,
                         discountPrice,
                         status: 'ACTIVE',
                         color: form.color.trim() || 'Bạc',
-                        ram: form.ram.trim(),
-                        storage: form.storage.trim(),
+                        ram: trimmedRam,
+                        storage: trimmedStorage,
                     });
+                    if (specHasAnyValue(createSpec)) {
+                        await adminProductApi.upsertSpecification(created.id, normalizeSpecPayload(createSpec));
+                    }
+                    if (createImages.length > 0) {
+                        const imagePayload = createImages.map(({ imageUrl, isPrimary }) => ({ imageUrl, isPrimary }));
+                        await adminProductApi.updateImages(created.id, imagePayload);
+                    }
                 }
                 toast('Đã thêm sản phẩm. Nhập hàng để có tồn kho bán.');
             } else if (editing) {
@@ -293,14 +485,16 @@ export const AdminProductPage: React.FC = () => {
         if (variant === 'new') {
             setVariantForm(EMPTY_VARIANT_FORM);
         } else {
+            const safeRam = variant.ram ?? '';
+            const safeStorage = variant.storage ?? '';
             setVariantForm({
-                sku: variant.sku,
-                variantName: `${variant.ram} - ${variant.storage}`,
-                ram: variant.ram,
-                storage: variant.storage,
-                color: variant.color,
-                price: String(variant.price),
-                discountPrice: variant.discountPrice != null ? String(variant.discountPrice) : '',
+                sku: variant.sku ?? '',
+                variantName: `${safeRam} - ${safeStorage}`,
+                ram: safeRam,
+                storage: safeStorage,
+                color: variant.color ?? '',
+                price: formatMoneyDots(variant.price),
+                discountPrice: formatMoneyDots(variant.discountPrice),
                 status: variant.active === false || variant.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
             });
         }
@@ -310,11 +504,18 @@ export const AdminProductPage: React.FC = () => {
     const submitVariant = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!variantModalProduct) return;
-        const price = Number(variantForm.price);
+        const trimmedRam = variantForm.ram.trim();
+        const trimmedStorage = variantForm.storage.trim();
+        const trimmedColor = variantForm.color.trim();
+        const price = parseMoneyDigits(variantForm.price);
         const rawDiscount = variantForm.discountPrice.trim();
-        const discountPrice = rawDiscount === '' ? null : Number(rawDiscount);
-        if (!/^[A-Z0-9-]+$/.test(variantForm.sku) || !(price >= 1)) {
-            toast('SKU chỉ gồm chữ in hoa, số, dấu “-”; giá phải lớn hơn 0.', { tone: 'error' });
+        const discountPrice = rawDiscount === '' ? null : parseMoneyDigits(rawDiscount);
+        if (!(price >= 1)) {
+            toast('Giá bán phải lớn hơn 0.', { tone: 'error' });
+            return;
+        }
+        if (!trimmedRam || !trimmedStorage || !trimmedColor) {
+            toast('Vui lòng nhập đầy đủ RAM, ổ cứng và màu sắc.', { tone: 'error' });
             return;
         }
         if (discountPrice !== null && (!(discountPrice >= 1) || discountPrice >= price)) {
@@ -322,31 +523,32 @@ export const AdminProductPage: React.FC = () => {
             return;
         }
 
+        const computedVariantName = `${trimmedRam} - ${trimmedStorage}`;
         setSavingVariant(true);
         try {
             if (editingVariant === 'new') {
                 await adminProductApi.addVariant(variantModalProduct.id, {
                     productId: variantModalProduct.id,
-                    sku: variantForm.sku,
-                    variantName: `${variantForm.ram} - ${variantForm.storage}`,
+                    variantName: computedVariantName,
                     price,
                     discountPrice,
                     status: variantForm.status,
-                    color: variantForm.color.trim() || 'Bạc',
-                    ram: variantForm.ram.trim(),
-                    storage: variantForm.storage.trim(),
+                    color: trimmedColor,
+                    ram: trimmedRam,
+                    storage: trimmedStorage,
                 });
                 toast('Đã thêm biến thể mới.');
             } else if (editingVariant) {
+                const existingSku = variantForm.sku.trim();
                 await adminProductApi.updateVariant(variantModalProduct.id, editingVariant.id, {
-                    sku: variantForm.sku,
-                    variantName: variantForm.variantName || `${variantForm.ram} - ${variantForm.storage}`,
+                    ...(existingSku ? { sku: existingSku } : {}),
+                    variantName: computedVariantName,
                     price,
                     discountPrice,
                     status: variantForm.status,
-                    color: variantForm.color.trim(),
-                    ram: variantForm.ram.trim(),
-                    storage: variantForm.storage.trim(),
+                    color: trimmedColor,
+                    ram: trimmedRam,
+                    storage: trimmedStorage,
                 });
                 toast('Đã cập nhật biến thể.');
             }
@@ -388,6 +590,12 @@ export const AdminProductPage: React.FC = () => {
         const url = newImageUrl.trim();
         if (!url) {
             toast('Vui lòng nhập đường dẫn hoặc URL ảnh.', { tone: 'error' });
+            return;
+        }
+        if (!isValidMediaUrl(url)) {
+            toast('Đường dẫn ảnh phải bắt đầu bằng /uploads/, /api/v1/products/media/, http:// hoặc https://.', {
+                tone: 'error',
+            });
             return;
         }
         const isPrimary = imageList.length === 0;
@@ -470,6 +678,7 @@ export const AdminProductPage: React.FC = () => {
                                 <th>Sản phẩm</th>
                                 <th>Thương hiệu / Danh mục</th>
                                 <th>Biến thể</th>
+                                <th>Cấu hình</th>
                                 <th>Hình ảnh</th>
                                 <th>Giá bán</th>
                                 <th>Tồn kho</th>
@@ -480,13 +689,13 @@ export const AdminProductPage: React.FC = () => {
                         <tbody>
                             {error ? (
                                 <tr>
-                                    <td colSpan={8} className="table-empty">
+                                    <td colSpan={9} className="table-empty">
                                         {error}
                                     </td>
                                 </tr>
                             ) : visible.length === 0 ? (
                                 <tr>
-                                    <td colSpan={8} className="table-empty">
+                                    <td colSpan={9} className="table-empty">
                                         Chưa có sản phẩm phù hợp.
                                     </td>
                                 </tr>
@@ -527,6 +736,16 @@ export const AdminProductPage: React.FC = () => {
                                                     title="Xem và chỉnh sửa biến thể"
                                                 >
                                                     <Icon name="tag" /> {(p.variants ?? []).length} biến thể
+                                                </button>
+                                            </td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="btn sm soft"
+                                                    onClick={() => openSpecModal(p)}
+                                                    title="Xem và chỉnh sửa thông số cấu hình phần cứng"
+                                                >
+                                                    <Icon name="laptop" /> {p.specification?.cpu ? 'Sửa cấu hình' : 'Thêm cấu hình'}
                                                 </button>
                                             </td>
                                             <td>
@@ -641,31 +860,41 @@ export const AdminProductPage: React.FC = () => {
                             <h3 style={{ marginTop: 6 }}>Cấu hình đầu tiên</h3>
                             <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                                 <label className="field">
-                                    <span>SKU *</span>
+                                    <span>Mã SKU</span>
                                     <input
-                                        required
-                                        value={form.sku}
-                                        onChange={set('sku')}
-                                        placeholder="ASU-ZEN14-16-512"
+                                        readOnly
+                                        value="Tự động sinh khi lưu"
+                                        style={{ background: 'var(--bg-subtle, #f8fafc)', color: 'var(--ink-3, #64748b)' }}
+                                        title="Hệ thống sẽ tự sinh mã SKU duy nhất sau khi lưu sản phẩm"
                                     />
                                 </label>
                                 <label className="field">
                                     <span>Giá bán (₫) *</span>
                                     <input
-                                        type="number"
-                                        min={1}
-                                        step={1}
+                                        type="text"
+                                        inputMode="numeric"
                                         required
                                         value={form.price}
                                         onChange={set('price')}
+                                        placeholder="VD: 45.000.000"
                                     />
                                 </label>
                                 <label className="field">
-                                    <span>Giá khuyến mãi (₫)</span>
+                                    <span>
+                                        Giá khuyến mãi (₫)
+                                        {(() => {
+                                            const pct = getDiscountPercent(
+                                                parseMoneyDigits(form.price),
+                                                form.discountPrice.trim() ? parseMoneyDigits(form.discountPrice) : null
+                                            );
+                                            return pct ? (
+                                                <span className="pc-discount-pill" style={{ marginLeft: 6 }}>-{pct}%</span>
+                                            ) : null;
+                                        })()}
+                                    </span>
                                     <input
-                                        type="number"
-                                        min={1}
-                                        step={1}
+                                        type="text"
+                                        inputMode="numeric"
                                         value={form.discountPrice}
                                         onChange={set('discountPrice')}
                                         placeholder="Để trống nếu không giảm"
@@ -675,20 +904,56 @@ export const AdminProductPage: React.FC = () => {
                             <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                                 <label className="field">
                                     <span>RAM</span>
-                                    <input required value={form.ram} onChange={set('ram')} />
+                                    <select required value={form.ram} onChange={set('ram')}>
+                                        {withCurrentOption(RAM_OPTIONS, form.ram).map((opt) => (
+                                            <option key={opt} value={opt}>{opt}</option>
+                                        ))}
+                                    </select>
                                 </label>
                                 <label className="field">
                                     <span>Ổ cứng</span>
-                                    <input required value={form.storage} onChange={set('storage')} />
+                                    <select required value={form.storage} onChange={set('storage')}>
+                                        {withCurrentOption(STORAGE_OPTIONS, form.storage).map((opt) => (
+                                            <option key={opt} value={opt}>{opt}</option>
+                                        ))}
+                                    </select>
                                 </label>
                                 <label className="field">
                                     <span>Màu</span>
-                                    <input required value={form.color} onChange={set('color')} />
+                                    <input
+                                        required
+                                        list="laptop-color-presets"
+                                        value={form.color}
+                                        onChange={set('color')}
+                                        placeholder="VD: Bạc, Đen, Xám..."
+                                    />
                                 </label>
                             </div>
+                            <datalist id="laptop-color-presets">
+                                {COLOR_PRESETS.map((c) => (
+                                    <option key={c} value={c} />
+                                ))}
+                            </datalist>
                             <p className="small muted">
                                 Tồn kho ban đầu là 0; tăng tồn bằng phiếu nhập ở mục Nhận hàng.
                             </p>
+
+                            <h3 style={{ marginTop: 10 }}>Thông số cấu hình phần cứng</h3>
+                            <ProductSpecFields value={createSpec} onChange={setCreateSpec} />
+
+                            <h3 style={{ marginTop: 10 }}>Bộ ảnh sản phẩm</h3>
+                            <ProductImageGalleryEditor
+                                compact
+                                images={createImages}
+                                urlValue={createImageUrl}
+                                onUrlChange={setCreateImageUrl}
+                                onAddUrl={addCreateImage}
+                                onUploadFiles={(files) => uploadFilesInto(files, setCreateImages)}
+                                onRemove={removeCreateImage}
+                                onSetPrimary={setCreatePrimaryImage}
+                                uploading={uploadingImages}
+                                urlPlaceholder="Nhập URL ảnh để thêm lúc tạo (VD: /uploads/products/... hoặc https://...)"
+                            />
                         </>
                     )}
                 </form>
@@ -756,27 +1021,25 @@ export const AdminProductPage: React.FC = () => {
                         <h4>{editingVariant === 'new' ? 'Thêm biến thể mới' : `Chỉnh sửa biến thể ${editingVariant.sku}`}</h4>
                         <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                             <label className="field">
-                                <span>Mã SKU *</span>
+                                <span>Mã SKU</span>
                                 <input
-                                    required
-                                    value={variantForm.sku}
-                                    onChange={(e) =>
-                                        setVariantForm((f) => ({ ...f, sku: e.target.value.toUpperCase() }))
-                                    }
-                                    placeholder="SKU-XXX"
+                                    readOnly
+                                    value={editingVariant === 'new' ? 'Tự động sinh khi lưu' : variantForm.sku}
+                                    style={{ background: 'var(--bg-subtle, #f8fafc)', color: 'var(--ink-3, #64748b)' }}
+                                    title="Mã SKU được hệ thống tự sinh duy nhất"
                                 />
                             </label>
                             <label className="field">
                                 <span>Giá bán (₫) *</span>
                                 <input
-                                    type="number"
-                                    min={1}
-                                    step={1}
+                                    type="text"
+                                    inputMode="numeric"
                                     required
                                     value={variantForm.price}
                                     onChange={(e) =>
-                                        setVariantForm((f) => ({ ...f, price: e.target.value }))
+                                        setVariantForm((f) => ({ ...f, price: formatMoneyDots(e.target.value) }))
                                     }
+                                    placeholder="VD: 45.000.000"
                                 />
                             </label>
                             <label className="field">
@@ -784,8 +1047,8 @@ export const AdminProductPage: React.FC = () => {
                                     Giá khuyến mãi (₫)
                                     {(() => {
                                         const pct = getDiscountPercent(
-                                            Number(variantForm.price),
-                                            variantForm.discountPrice.trim() ? Number(variantForm.discountPrice) : null
+                                            parseMoneyDigits(variantForm.price),
+                                            variantForm.discountPrice.trim() ? parseMoneyDigits(variantForm.discountPrice) : null
                                         );
                                         return pct ? (
                                             <span className="pc-discount-pill" style={{ marginLeft: 6 }}>-{pct}%</span>
@@ -793,12 +1056,11 @@ export const AdminProductPage: React.FC = () => {
                                     })()}
                                 </span>
                                 <input
-                                    type="number"
-                                    min={1}
-                                    step={1}
+                                    type="text"
+                                    inputMode="numeric"
                                     value={variantForm.discountPrice}
                                     onChange={(e) =>
-                                        setVariantForm((f) => ({ ...f, discountPrice: e.target.value }))
+                                        setVariantForm((f) => ({ ...f, discountPrice: formatMoneyDots(e.target.value) }))
                                     }
                                     placeholder="Để trống nếu không giảm"
                                 />
@@ -807,33 +1069,48 @@ export const AdminProductPage: React.FC = () => {
                         <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
                             <label className="field">
                                 <span>RAM *</span>
-                                <input
+                                <select
                                     required
                                     value={variantForm.ram}
                                     onChange={(e) =>
                                         setVariantForm((f) => ({ ...f, ram: e.target.value }))
                                     }
-                                />
+                                >
+                                    {withCurrentOption(RAM_OPTIONS, variantForm.ram).map((opt) => (
+                                        <option key={opt} value={opt}>{opt}</option>
+                                    ))}
+                                </select>
                             </label>
                             <label className="field">
                                 <span>Ổ cứng *</span>
-                                <input
+                                <select
                                     required
                                     value={variantForm.storage}
                                     onChange={(e) =>
                                         setVariantForm((f) => ({ ...f, storage: e.target.value }))
                                     }
-                                />
+                                >
+                                    {withCurrentOption(STORAGE_OPTIONS, variantForm.storage).map((opt) => (
+                                        <option key={opt} value={opt}>{opt}</option>
+                                    ))}
+                                </select>
                             </label>
                             <label className="field">
                                 <span>Màu sắc *</span>
                                 <input
                                     required
+                                    list="variant-color-presets"
                                     value={variantForm.color}
                                     onChange={(e) =>
                                         setVariantForm((f) => ({ ...f, color: e.target.value }))
                                     }
+                                    placeholder="VD: Bạc, Đen, Xám..."
                                 />
+                                <datalist id="variant-color-presets">
+                                    {COLOR_PRESETS.map((c) => (
+                                        <option key={c} value={c} />
+                                    ))}
+                                </datalist>
                             </label>
                         </div>
                         <div className="field-row">
@@ -981,84 +1258,54 @@ export const AdminProductPage: React.FC = () => {
             >
                 <div className="stack">
                     <p className="muted">
-                        Mỗi sản phẩm có thể có nhiều ảnh. Bạn có thể thêm đường dẫn ảnh (hoặc URL), chọn ảnh chính đại diện hoặc xóa ảnh cũ.
+                        Mỗi sản phẩm có thể có nhiều ảnh. Bạn có thể tải ảnh trực tiếp từ máy tính hoặc thêm đường dẫn ảnh (URL), chọn ảnh chính đại diện hoặc xóa ảnh cũ.
                     </p>
 
-                    <div className="row" style={{ gap: 8 }}>
-                        <input
-                            type="text"
-                            value={newImageUrl}
-                            onChange={(e) => setNewImageUrl(e.target.value)}
-                            placeholder="Ví dụ: /uploads/products/macbook-pro-1.jpg hoặc https://..."
-                            style={{ flex: 1 }}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    addImage();
-                                }
-                            }}
-                        />
-                        <button type="button" className="btn primary" onClick={addImage}>
-                            <Icon name="plus" /> Thêm ảnh
-                        </button>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 16, marginTop: 12 }}>
-                        {imageList.length === 0 ? (
-                            <p className="table-empty" style={{ gridColumn: '1 / -1' }}>
-                                Sản phẩm chưa có ảnh nào. Hãy nhập đường dẫn ảnh phía trên.
-                            </p>
-                        ) : (
-                            imageList.map((img, idx) => (
-                                <div
-                                    key={img.id ? `id-${img.id}` : `url-${img.imageUrl}-${idx}`}
-                                    style={{
-                                        border: img.isPrimary ? '2px solid var(--ls-accent, #3b82f6)' : '1px solid var(--ls-border, #e5e7eb)',
-                                        borderRadius: 8,
-                                        padding: 8,
-                                        display: 'flex',
-                                        flexDirection: 'column',
-                                        gap: 8,
-                                        position: 'relative',
-                                        background: 'var(--ls-card, #fff)',
-                                    }}
-                                >
-                                    <div style={{ height: 120, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                                        <ProductImage
-                                            src={img.imageUrl}
-                                            alt={`Ảnh ${idx + 1}`}
-                                            style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }}
-                                        />
-                                    </div>
-                                    <div className="small muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                        {img.imageUrl}
-                                    </div>
-                                    <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 'auto' }}>
-                                        {img.isPrimary ? (
-                                            <Badge tone="green">Ảnh chính</Badge>
-                                        ) : (
-                                            <button
-                                                type="button"
-                                                className="btn sm soft"
-                                                onClick={() => setPrimaryImage(idx)}
-                                            >
-                                                Đặt làm chính
-                                            </button>
-                                        )}
-                                        <button
-                                            type="button"
-                                            className="btn sm danger"
-                                            onClick={() => removeImage(idx)}
-                                            title="Xóa ảnh"
-                                        >
-                                            <Icon name="trash" />
-                                        </button>
-                                    </div>
-                                </div>
-                            ))
-                        )}
-                    </div>
+                    <ProductImageGalleryEditor
+                        images={imageList}
+                        urlValue={newImageUrl}
+                        onUrlChange={setNewImageUrl}
+                        onAddUrl={addImage}
+                        onUploadFiles={(files) => uploadFilesInto(files, setImageList)}
+                        onRemove={removeImage}
+                        onSetPrimary={setPrimaryImage}
+                        uploading={uploadingImages}
+                        urlPlaceholder="Ví dụ: /uploads/products/macbook-pro-1.jpg hoặc https://..."
+                        emptyText="Sản phẩm chưa có ảnh nào. Hãy tải tệp ảnh hoặc nhập đường dẫn phía trên."
+                    />
                 </div>
+            </Modal>
+
+            {/* Modal Quản Lý Thông Số Cấu Hình Phần Cứng */}
+            <Modal
+                open={!!specModalProduct}
+                wide
+                title={`Thông số cấu hình: ${specModalProduct?.name ?? ''}`}
+                onClose={() => setSpecModalProduct(null)}
+                actions={
+                    <>
+                        <button
+                            type="button"
+                            className="btn"
+                            onClick={() => setSpecModalProduct(null)}
+                            disabled={savingSpec}
+                        >
+                            Hủy
+                        </button>
+                        <button
+                            type="submit"
+                            form="product-spec-form"
+                            className="btn primary"
+                            disabled={savingSpec}
+                        >
+                            {savingSpec ? 'Đang lưu...' : 'Lưu cấu hình'}
+                        </button>
+                    </>
+                }
+            >
+                <form id="product-spec-form" className="stack" onSubmit={submitSpec}>
+                    <ProductSpecFields value={specForm} onChange={setSpecForm} />
+                </form>
             </Modal>
         </>
     );

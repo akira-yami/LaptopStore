@@ -23,8 +23,7 @@ public class CreateProductRequest {
         @NotBlank(message = "Mô tả sản phẩm không được để trống")
         private String description;
 
-        @NotBlank(message = "SKU không được để trống")
-        @Pattern(regexp = "^[A-Z0-9-]+$", message = "SKU chỉ được chứa chữ in hoa, số và dấu gạch ngang (-)")
+        @Pattern(regexp = "^$|^[A-Z0-9-]+$", message = "SKU chỉ được chứa chữ in hoa, số và dấu gạch ngang (-)")
         private String sku;
 
         @NotNull(message = "Giá sản phẩm không được để trống")

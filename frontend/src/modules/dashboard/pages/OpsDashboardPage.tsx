@@ -82,7 +82,10 @@ export const OpsDashboardPage: React.FC<{ workspace: 'admin' | 'staff' }> = ({ w
                   <tr><td colSpan={4} className="table-empty">{totalOrders === null ? 'Không tải được đơn hàng.' : 'Chưa có đơn hàng.'}</td></tr>
                 ) : orders.slice(0, 6).map((o) => (
                   <tr key={o.id}>
-                    <td><div className="primary-cell">#{o.orderCode}</div><div className="subcell">{formatDateTime(o.createdAt)}</div></td>
+                    <td>
+                      <Link to={`../orders/${o.id}`} className="primary-cell">#{o.orderCode}</Link>
+                      <div className="subcell">{formatDateTime(o.createdAt)}</div>
+                    </td>
                     <td>{o.recipientName}</td>
                     <td>{formatMoney(o.totalAmount)}</td>
                     <td><OrderStatusBadge status={o.status} /></td>

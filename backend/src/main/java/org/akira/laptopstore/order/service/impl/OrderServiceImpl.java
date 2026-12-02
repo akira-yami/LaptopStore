@@ -54,6 +54,9 @@ import org.akira.laptopstore.order.util.OrderCodeGenerator;
 import org.akira.laptopstore.promotion.dto.response.CouponEvaluation;
 import org.akira.laptopstore.promotion.service.CouponService;
 import org.akira.laptopstore.promotion.service.LoyaltyService;
+import org.akira.laptopstore.user.dto.PublicUserProfile;
+import org.akira.laptopstore.user.service.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
@@ -69,7 +72,6 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private static final int EXPIRATION_BATCH_SIZE = 50;
@@ -90,6 +92,55 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
     private final OrderCheckoutSupport checkoutSupport;
     private final OrderExpirationTxHelper orderExpirationTxHelper;
     private final ApplicationEventPublisher eventPublisher;
+    private final UserService userService;
+
+    public OrderServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderStatusHistoryRepository orderStatusHistoryRepository,
+            OrderMapper orderMapper,
+            CartService cartService,
+            CatalogCheckoutService catalogCheckoutService,
+            InventoryService inventoryService,
+            CouponService couponService,
+            LoyaltyService loyaltyService,
+            OrderCheckoutSupport checkoutSupport,
+            OrderExpirationTxHelper orderExpirationTxHelper,
+            ApplicationEventPublisher eventPublisher) {
+        this(orderRepository, orderItemRepository, orderStatusHistoryRepository, orderMapper,
+                cartService, catalogCheckoutService, inventoryService, couponService, loyaltyService,
+                checkoutSupport, orderExpirationTxHelper, eventPublisher, null);
+    }
+
+    @Autowired
+    public OrderServiceImpl(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderStatusHistoryRepository orderStatusHistoryRepository,
+            OrderMapper orderMapper,
+            CartService cartService,
+            CatalogCheckoutService catalogCheckoutService,
+            InventoryService inventoryService,
+            CouponService couponService,
+            LoyaltyService loyaltyService,
+            OrderCheckoutSupport checkoutSupport,
+            OrderExpirationTxHelper orderExpirationTxHelper,
+            ApplicationEventPublisher eventPublisher,
+            UserService userService) {
+        this.orderRepository = orderRepository;
+        this.orderItemRepository = orderItemRepository;
+        this.orderStatusHistoryRepository = orderStatusHistoryRepository;
+        this.orderMapper = orderMapper;
+        this.cartService = cartService;
+        this.catalogCheckoutService = catalogCheckoutService;
+        this.inventoryService = inventoryService;
+        this.couponService = couponService;
+        this.loyaltyService = loyaltyService;
+        this.checkoutSupport = checkoutSupport;
+        this.orderExpirationTxHelper = orderExpirationTxHelper;
+        this.eventPublisher = eventPublisher;
+        this.userService = userService;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -735,10 +786,31 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
     }
 
     private OrderResponse toDetailResponse(Order order) {
-        return orderMapper.toResponse(
-                order,
-                orderItemRepository.findByOrderId(order.getId()),
-                orderStatusHistoryRepository.findByOrderIdOrderByChangedAtDesc(order.getId()));
+        List<OrderItem> items = orderItemRepository.findByOrderId(order.getId());
+        List<OrderStatusHistory> statusHistories = orderStatusHistoryRepository
+                .findByOrderIdOrderByChangedAtDesc(order.getId());
+        Map<Long, String> actorNames = resolveHistoryActorNames(statusHistories);
+        return orderMapper.toResponse(order, items, statusHistories, actorNames);
+    }
+
+    private Map<Long, String> resolveHistoryActorNames(List<OrderStatusHistory> statusHistories) {
+        if (userService == null || statusHistories == null || statusHistories.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> actorIds = statusHistories.stream()
+                .map(OrderStatusHistory::getChangedByUserId)
+                .filter(id -> id != null && id > 0)
+                .collect(Collectors.toSet());
+        if (actorIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, PublicUserProfile> profiles = userService.getPublicProfiles(actorIds);
+        if (profiles == null || profiles.isEmpty()) {
+            return Map.of();
+        }
+        return profiles.entrySet().stream()
+                .filter(entry -> entry.getValue() != null && entry.getValue().displayName() != null)
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().displayName()));
     }
 
     private void handleOrderCancellationSideEffects(Order order, Long actorId) {

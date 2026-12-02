@@ -46,6 +46,7 @@ import { OrderHistoryPage } from '@/modules/order/pages/user/OrderHistoryPage';
 // Staff / Admin
 import { OpsDashboardPage } from '@/modules/dashboard/pages/OpsDashboardPage';
 import { InventoryPage } from '@/modules/inventory/pages/admin/InventoryPage';
+import StockMovementHistoryPage from '@/modules/inventory/pages/admin/StockMovementHistoryPage';
 import PurchaseOrderListPage from '@/modules/procurement/pages/staff/PurchaseOrderListPage';
 import SupplierListPage from '@/modules/procurement/pages/staff/SupplierListPage';
 import { PromotionRoutes } from '@/modules/promotion/routes/PromotionRoutes';
@@ -87,6 +88,7 @@ const operationPages = [
   { path: 'brands', Page: AdminBrandPage },
   { path: 'categories', Page: AdminCategoryPage },
   { path: 'inventory', Page: InventoryPage },
+  { path: 'inventory/movements', Page: StockMovementHistoryPage },
   { path: 'procurement', Page: PurchaseOrderListPage },
   { path: 'suppliers', Page: SupplierListPage },
   { path: 'reviews', Page: StaffReviewPage },
@@ -149,6 +151,7 @@ export const AppRouter: React.FC = () => (
                 <Route index element={<Navigate to={STAFF_HOME} replace />} />
                 <Route path="dashboard" element={<OpsDashboardPage workspace="staff" />} />
                 <Route path="orders" element={<StaffOrderListPage />} />
+                <Route path="orders/:orderId" element={<StaffOrderListPage />} />
                 {operationPages.map(({ path, Page }) => <Route key={path} path={path} element={<Page />} />)}
                 <Route path="*" element={<Navigate to={STAFF_HOME} replace />} />
               </Route>
@@ -161,6 +164,7 @@ export const AppRouter: React.FC = () => (
               <Route index element={<Navigate to={ADMIN_HOME} replace />} />
               <Route path="dashboard" element={<OpsDashboardPage workspace="admin" />} />
               <Route path="orders" element={<StaffOrderListPage canReviewReturns />} />
+              <Route path="orders/:orderId" element={<StaffOrderListPage canReviewReturns />} />
               <Route path="promotions/*" element={<PromotionRoutes />} />
               <Route path="users" element={<AdminUserListPage />} />
               <Route path="refund-requests" element={<AdminRefundRequestsPage />} />

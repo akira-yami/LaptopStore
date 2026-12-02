@@ -53,6 +53,7 @@ const ICONS = {
   battery: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3M12 9.5 9.8 12h2.4L10 14.5"/>',
   heart: '<path d="M12 20.5s-7.5-4.7-9-9.2C1.9 7.8 4.4 4.5 7.8 4.5c1.9 0 3.3 1 4.2 2.3.9-1.3 2.3-2.3 4.2-2.3 3.4 0 5.9 3.3 4.8 6.8-1.5 4.5-9 9.2-9 9.2Z"/>',
   compare: '<path d="M16 4h4v4M4 16v4h4M20 4l-6 6M4 20l6-6M16 20h4v-4M4 8V4h4M20 20l-6-6M4 4l6 6"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
 } as const;
 
 export type IconName = keyof typeof ICONS;

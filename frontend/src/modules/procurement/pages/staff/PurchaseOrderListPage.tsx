@@ -1,5 +1,6 @@
 import { apiErrorMessage, Badge, BadgeTone, formatDateTime, formatMoney, Icon, Modal, PageHeading, Spinner, useToast } from '@/components/ui';
 import { catalogApi } from '@/modules/catalog/api/catalogApi';
+import { formatMoneyDots, parseMoneyDigits } from '@/utils/currencyInput';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { purchaseOrderApi } from '../../api/purchaseOrderApi';
@@ -85,7 +86,11 @@ const PurchaseOrderListPage: React.FC = () => {
 
     const submitCreate = async (e: React.FormEvent) => {
         e.preventDefault();
-        const items = lines.map((l) => ({ variantId: Number(l.variantId), quantity: Number(l.quantity), unitCost: Number(l.unitCost) }));
+        const items = lines.map((l) => ({
+            variantId: Number(l.variantId),
+            quantity: Number(l.quantity),
+            unitCost: l.unitCost.trim() === '' ? Number.NaN : parseMoneyDigits(l.unitCost),
+        }));
         if (!supplierId) return toast('Chọn nhà cung cấp.', { tone: 'error' });
         if (items.some((i) => !i.variantId || !Number.isInteger(i.quantity) || i.quantity < 1 || !(i.unitCost >= 0) || Number.isNaN(i.unitCost))) {
             return toast('Kiểm tra lại SKU, số lượng (≥ 1) và đơn giá nhập.', { tone: 'error' });
@@ -227,11 +232,14 @@ const PurchaseOrderListPage: React.FC = () => {
                         {suppliers.length === 0 && <small>Chưa có nhà cung cấp. Admin cần thêm ở mục Nhà cung cấp.</small>}
                     </label>
                     {lines.map((l, idx) => (
-                        <div key={l.key} className="field-row" style={{ gridTemplateColumns: '2.2fr .7fr 1fr auto', alignItems: 'end', gap: 10 }}>
+                        <div key={l.key} className="field-row" style={{ gridTemplateColumns: '2.2fr .7fr 1.15fr auto', alignItems: 'end', gap: 10 }}>
                             <label className="field"><span>{idx === 0 ? 'Sản phẩm / SKU *' : ' '}</span>
                                 <select required value={l.variantId} onChange={(e) => {
                                     const v = variants.find((x) => x.id === Number(e.target.value));
-                                    updateLine(l.key, { variantId: e.target.value, unitCost: l.unitCost || (v ? String(Math.round(v.price * 0.8)) : '') });
+                                    updateLine(l.key, {
+                                        variantId: e.target.value,
+                                        unitCost: l.unitCost || (v ? formatMoneyDots(Math.round(v.price * 0.8)) : ''),
+                                    });
                                 }}>
                                     <option value="">— Chọn SKU —</option>
                                     {variants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
@@ -241,14 +249,37 @@ const PurchaseOrderListPage: React.FC = () => {
                                 <input type="number" min={1} step={1} required value={l.quantity} onChange={(e) => updateLine(l.key, { quantity: e.target.value })} />
                             </label>
                             <label className="field"><span>{idx === 0 ? 'Đơn giá nhập (₫)' : ' '}</span>
-                                <input type="number" min={0} step={1000} required value={l.unitCost} onChange={(e) => updateLine(l.key, { unitCost: e.target.value })} />
+                                <div className="input-unit-wrap">
+                                    <input
+                                        type="text"
+                                        inputMode="numeric"
+                                        required
+                                        value={l.unitCost}
+                                        onChange={(e) => updateLine(l.key, { unitCost: formatMoneyDots(e.target.value) })}
+                                        placeholder="VD: 20.000.000"
+                                    />
+                                    <span className="input-unit-tag">₫</span>
+                                </div>
                             </label>
                             <button type="button" className="icon-btn" aria-label="Xóa dòng" disabled={lines.length < 2} onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}>
                                 <Icon name="trash" />
                             </button>
                         </div>
                     ))}
-                    <button type="button" className="text-btn small" onClick={() => setLines((ls) => [...ls, newLine()])}><Icon name="plus" /> Thêm dòng</button>
+                    <div className="row between wrap" style={{ gap: 10 }}>
+                        <button type="button" className="text-btn small" onClick={() => setLines((ls) => [...ls, newLine()])}><Icon name="plus" /> Thêm dòng</button>
+                        <div className="small">
+                            Tổng dự kiến:{' '}
+                            <strong>
+                                {formatMoney(
+                                    lines.reduce(
+                                        (sum, l) => sum + (Number(l.quantity) || 0) * parseMoneyDigits(l.unitCost),
+                                        0
+                                    )
+                                )}
+                            </strong>
+                        </div>
+                    </div>
                     <label className="field"><span>Ghi chú</span><textarea value={note} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 60 }} /></label>
                 </form>
             </Modal>
@@ -259,6 +290,22 @@ const PurchaseOrderListPage: React.FC = () => {
                 wide
                 onClose={() => setReceiving(null)}
                 actions={<>
+                    <button
+                        type="button"
+                        className="btn soft"
+                        onClick={() =>
+                            setReceiving((r) => {
+                                if (!r) return r;
+                                const filled: Record<number, string> = {};
+                                r.po.items.forEach((i) => {
+                                    filled[i.variantId] = String(Math.max(0, i.quantity - (i.receivedQuantity ?? 0)));
+                                });
+                                return { ...r, qty: filled };
+                            })
+                        }
+                    >
+                        Điền đủ còn thiếu
+                    </button>
                     <button type="button" className="btn" onClick={() => setReceiving(null)}>Hủy</button>
                     <button type="button" className="btn primary" disabled={saving} onClick={() => void submitReceive()}>{saving ? 'Đang lưu...' : 'Xác nhận nhận hàng'}</button>
                 </>}

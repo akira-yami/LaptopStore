@@ -66,10 +66,13 @@ public class BrandServiceImpl implements BrandService {
             );
         }
 
+        String normalizedLogoUrl = normalizeAndValidateLogoUrl(request.getLogoUrl());
+
         // 2. Map dữ liệu và lưu
         Brand brand = Brand.builder()
                 .name(request.getName().trim())
                 .description(request.getDescription())
+                .logoUrl(normalizedLogoUrl)
                 .active(true)
                 .build();
 
@@ -97,9 +100,33 @@ public class BrandServiceImpl implements BrandService {
 
         existingBrand.setName(request.getName().trim());
         existingBrand.setDescription(request.getDescription());
+        if (request.getLogoUrl() != null) {
+            existingBrand.setLogoUrl(normalizeAndValidateLogoUrl(request.getLogoUrl()));
+        }
 
         Brand updatedBrand = brandRepository.save(existingBrand);
         return brandMapper.toResponse(updatedBrand);
+    }
+
+    private String normalizeAndValidateLogoUrl(String rawLogoUrl) {
+        if (rawLogoUrl == null) {
+            return null;
+        }
+        String trimmed = rawLogoUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (!trimmed.startsWith("https://")
+                && !trimmed.startsWith("http://")
+                && !trimmed.startsWith("/uploads/")
+                && !trimmed.startsWith("/images/")) {
+            throw new BusinessException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_BRAND_LOGO_URL",
+                    "Đường dẫn logo thương hiệu phải bắt đầu bằng https://, http://, /uploads/ hoặc /images/"
+            );
+        }
+        return trimmed;
     }
 
     @Override

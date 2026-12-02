@@ -170,4 +170,44 @@ public class InventoryServiceImplTest {
         assertEquals(opKey, captor.getValue().getOperationKey());
         assertEquals(2, captor.getValue().getDelta());
     }
+
+    @Test
+    void getAllMovements_enrichesCreatedByNameAndSupportsTypeFilter() {
+        var userService = mock(org.akira.laptopstore.user.service.UserService.class);
+        var serviceWithUsers = new InventoryServiceImpl(
+                stockMovementRepository,
+                catalogCheckoutService,
+                catalogVariantQueryService,
+                userService
+        );
+
+        var pageable = org.springframework.data.domain.PageRequest.of(0, 20);
+        StockMovement m1 = StockMovement.builder()
+                .id(1L).variantId(10L).type("IN").delta(5)
+                .quantityBefore(0).quantityAfter(5)
+                .referenceType("MANUAL_ADJUSTMENT").referenceId("N/A")
+                .operationKey("adj-1").note("Kiểm kê").createdByUserId(99L)
+                .build();
+        StockMovement m2 = StockMovement.builder()
+                .id(2L).variantId(10L).type("IN").delta(10)
+                .quantityBefore(5).quantityAfter(15)
+                .referenceType("DEMO_SEED").referenceId("SKU-1")
+                .operationKey("seed-1").note("Khởi tạo").createdByUserId(null)
+                .build();
+
+        when(stockMovementRepository.findByTypeOrderByCreatedAtDesc("IN", pageable))
+                .thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(m1, m2), pageable, 2));
+        when(catalogVariantQueryService.getVariantStocks(java.util.Set.of(10L)))
+                .thenReturn(List.of(org.akira.laptopstore.catalog.dto.response.VariantStockSnapshot.builder()
+                        .variantId(10L).sku("SKU-1").productName("ThinkPad X1").variantName("16GB - 512GB").build()));
+        when(userService.getPublicProfiles(java.util.Set.of(99L)))
+                .thenReturn(java.util.Map.of(99L, new org.akira.laptopstore.user.dto.PublicUserProfile(99L, "Admin Kiệt", null)));
+
+        var page = serviceWithUsers.getAllMovements("in", pageable);
+
+        assertEquals(2, page.getContent().size());
+        assertEquals("Admin Kiệt", page.getContent().get(0).getCreatedByName());
+        assertEquals("Hệ thống", page.getContent().get(1).getCreatedByName());
+        verify(userService).getPublicProfiles(java.util.Set.of(99L));
+    }
 }

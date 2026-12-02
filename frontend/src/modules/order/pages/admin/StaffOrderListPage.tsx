@@ -4,6 +4,7 @@ import { refundApi } from '@/modules/payment/api/refundApi';
 import { AdminRefundReviewModal } from '@/modules/payment/components/AdminRefundReviewModal';
 import { PAYMENT_METHOD_LABEL, PaymentResponse, RefundRequest } from '@/modules/payment/types';
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import { OrderStatusTree } from '../../components/OrderStatusTree';
 import { OrderDetail, OrderStatus, OrderSummary } from '../../types';
@@ -49,6 +50,9 @@ const PAGE_SIZE = 20;
 
 export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewReturns?: boolean }) => {
   const toast = useToast();
+  const navigate = useNavigate();
+  const { orderId: routeOrderId } = useParams<{ orderId?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [paymentsByOrderId, setPaymentsByOrderId] = useState<Record<number, PaymentResponse>>({});
   const [returnsByOrderId, setReturnsByOrderId] = useState<Record<number, RefundRequest>>({});
@@ -62,6 +66,8 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
   const [keyword, setKeyword] = useState('');
   const [debouncedKeyword, setDebouncedKeyword] = useState('');
   const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailOrderId, setDetailOrderId] = useState<number | null>(null);
   const [pending, setPending] = useState<{ order: OrderSummary; to: OrderStatus } | null>(null);
   const [codTarget, setCodTarget] = useState<OrderSummary | null>(null);
   const [recordingCod, setRecordingCod] = useState(false);
@@ -123,13 +129,40 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
     setPage(0);
   };
 
-  const openDetail = async (orderId: number) => {
+  const openDetail = useCallback(async (orderId: number) => {
+    setDetailOrderId(orderId);
+    setDetail(null);
+    setDetailLoading(true);
     try {
       setDetail(await orderApi.getStaffOrderById(orderId));
     } catch (err) {
+      setDetailOrderId(null);
       toast(apiErrorMessage(err, 'Không tải được chi tiết đơn.'), { tone: 'error' });
+    } finally {
+      setDetailLoading(false);
     }
-  };
+  }, [toast]);
+
+  const closeDetail = useCallback(() => {
+    setDetail(null);
+    setDetailOrderId(null);
+    if (routeOrderId) {
+      navigate('..', { relative: 'path', replace: true });
+    } else if (searchParams.has('orderId')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('orderId');
+      setSearchParams(next, { replace: true });
+    }
+  }, [navigate, routeOrderId, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const rawId = routeOrderId ?? searchParams.get('orderId');
+    if (!rawId) return;
+    const parsed = Number(rawId);
+    if (Number.isSafeInteger(parsed) && parsed > 0) {
+      void openDetail(parsed);
+    }
+  }, [routeOrderId, searchParams, openDetail]);
 
   const confirmTransition = async () => {
     if (!pending) return;
@@ -203,7 +236,17 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
                   && payment.status === 'PENDING';
                 return (
                 <tr key={o.id}>
-                  <td><div className="primary-cell">#{o.orderCode}</div><div className="subcell">{formatDateTime(o.createdAt)}</div></td>
+                  <td>
+                    <button
+                      type="button"
+                      className="text-btn primary-cell"
+                      onClick={() => void openDetail(o.id)}
+                      style={{ padding: 0, textAlign: 'left' }}
+                    >
+                      #{o.orderCode}
+                    </button>
+                    <div className="subcell">{formatDateTime(o.createdAt)}</div>
+                  </td>
                   <td>{o.recipientName}</td>
                   <td>{o.totalItems}</td>
                   <td className="primary-cell">{formatMoney(o.totalAmount)}</td>
@@ -295,38 +338,101 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
         )}
       </Modal>
 
-      <Modal open={!!detail} title={detail ? `Đơn #${detail.orderCode}` : ''} onClose={() => setDetail(null)} wide>
-        {detail && (
+      <Modal
+        open={detailOrderId !== null || !!detail}
+        title={detail ? `Đơn #${detail.orderCode}` : `Chi tiết đơn hàng #${detailOrderId ?? ''}`}
+        onClose={closeDetail}
+        wide
+      >
+        {detailLoading ? (
+          <Spinner label="Đang tải chi tiết đơn hàng" />
+        ) : detail ? (
           <div className="stack">
-            <div className="row between wrap">
+            <div className="row between wrap" style={{ gap: 12 }}>
               <div>
-                <strong>{detail.recipientName}</strong> · {detail.recipientPhone}
-                <p className="small muted">{detail.shippingAddress}</p>
+                <div className="row wrap" style={{ gap: 8, alignItems: 'center' }}>
+                  <strong>{detail.recipientName}</strong>
+                  <span>· {detail.recipientPhone}</span>
+                  <span className="small muted">· ID khách #{detail.userId}</span>
+                </div>
+                <p className="small muted" style={{ marginTop: 4 }}>{detail.shippingAddress}</p>
+                <p className="small muted" style={{ marginTop: 4 }}>
+                  Đặt lúc {formatDateTime(detail.createdAt)}
+                  {(paymentsByOrderId[detail.id]?.method ?? detail.paymentMethod) && (
+                    <> · Thanh toán: <strong>{PAYMENT_METHOD_LABEL[(paymentsByOrderId[detail.id]?.method ?? detail.paymentMethod)!]}</strong></>
+                  )}
+                </p>
                 {detail.note && (
                   <p className="small" style={{ marginTop: 4 }}>
                     <span className="muted">Ghi chú giao hàng: </span>{detail.note}
                   </p>
                 )}
+                {detail.cancellationRequestReason && (
+                  <p className="small" style={{ marginTop: 4, color: 'var(--red)' }}>
+                    Lý do hủy/hoàn: {detail.cancellationRequestReason}
+                  </p>
+                )}
               </div>
-              <OrderStatusBadge status={detail.status} />
+              <div className="stack" style={{ alignItems: 'flex-end', gap: 6 }}>
+                <OrderStatusBadge status={detail.status} />
+                {(() => {
+                  const badge = formatPaymentBadge(paymentsByOrderId[detail.id]);
+                  return badge ? <Badge tone={badge.tone}>{badge.label}</Badge> : null;
+                })()}
+              </div>
             </div>
             {detail.refundHold && (
               <p className="small muted">Đơn hàng đang chờ duyệt yêu cầu hoàn tiền.</p>
             )}
             <div className="table-wrap">
               <table className="data-table">
-                <thead><tr><th>Sản phẩm</th><th>SKU</th><th>SL</th><th>Thành tiền</th></tr></thead>
+                <thead>
+                  <tr>
+                    <th>Sản phẩm</th>
+                    <th>SKU</th>
+                    <th>Đơn giá</th>
+                    <th>SL</th>
+                    <th style={{ textAlign: 'right' }}>Thành tiền</th>
+                  </tr>
+                </thead>
                 <tbody>
-                  {detail.items.map((i) => (
+                  {(detail.items ?? []).map((i) => (
                     <tr key={i.id}>
-                      <td><div className="primary-cell">{i.productName}</div><div className="subcell">{i.variantName}</div></td>
-                      <td>{i.sku}</td><td>{i.quantity}</td><td>{formatMoney(i.lineTotal)}</td>
+                      <td>
+                        <div className="primary-cell">{i.productName}</div>
+                        <div className="subcell">{i.variantName}</div>
+                      </td>
+                      <td>{i.sku}</td>
+                      <td>{formatMoney(i.unitPrice)}</td>
+                      <td>{i.quantity}</td>
+                      <td style={{ textAlign: 'right' }}>{formatMoney(i.lineTotal)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="summary-line total"><span>Tổng cộng</span><strong>{formatMoney(detail.totalAmount)}</strong></div>
+            <div className="stack" style={{ gap: 6 }}>
+              <div className="summary-line">
+                <span className="muted">Tạm tính</span>
+                <span>{formatMoney(detail.subtotal)}</span>
+              </div>
+              {detail.discountAmount > 0 && (
+                <div className="summary-line">
+                  <span className="muted">
+                    Giảm giá{detail.couponCodeSnapshot ? ` (${detail.couponCodeSnapshot})` : ''}
+                  </span>
+                  <span style={{ color: 'var(--green)' }}>-{formatMoney(detail.discountAmount)}</span>
+                </div>
+              )}
+              <div className="summary-line">
+                <span className="muted">Phí vận chuyển</span>
+                <span>{detail.shippingFee > 0 ? formatMoney(detail.shippingFee) : 'Miễn phí'}</span>
+              </div>
+              <div className="summary-line total">
+                <span>Tổng cộng</span>
+                <strong>{formatMoney(detail.totalAmount)}</strong>
+              </div>
+            </div>
             <div>
               <h3 style={{ marginBottom: 4 }}>Cây trạng thái đơn hàng</h3>
               <OrderStatusTree
@@ -336,16 +442,32 @@ export const StaffOrderListPage = ({ canReviewReturns = false }: { canReviewRetu
             </div>
             <div>
               <h3 style={{ marginBottom: 8 }}>Lịch sử trạng thái</h3>
-              {detail.statusHistories.map((h) => (
-                <p key={h.id} className="small">
-                  <strong>{ORDER_STATUS[h.toStatus]?.label ?? h.toStatus}</strong>
-                  <span className="muted"> · {formatDateTime(h.changedAt)}</span>
-                  {h.note && <span> — {h.note}</span>}
-                </p>
-              ))}
+              {(detail.statusHistories ?? []).length === 0 ? (
+                <p className="small muted">Chưa có lịch sử trạng thái.</p>
+              ) : (
+                (detail.statusHistories ?? []).map((h) => {
+                  const actorLabel = h.changedByName?.trim()
+                    || (h.changedBy ? `Người dùng #${h.changedBy}` : 'Hệ thống');
+                  return (
+                    <p key={h.id} className="small" style={{ marginBottom: 6 }}>
+                      {h.fromStatus && (
+                        <>
+                          <span className="muted">{ORDER_STATUS[h.fromStatus]?.label ?? h.fromStatus}</span>
+                          <span className="muted"> → </span>
+                        </>
+                      )}
+                      <strong>{ORDER_STATUS[h.toStatus]?.label ?? h.toStatus}</strong>
+                      <span className="muted"> · {formatDateTime(h.changedAt)}</span>
+                      <span className="muted"> · Thực hiện: </span>
+                      <strong>{actorLabel}</strong>
+                      {h.note && <span> — {h.note}</span>}
+                    </p>
+                  );
+                })
+              )}
             </div>
           </div>
-        )}
+        ) : null}
       </Modal>
     </>
   );

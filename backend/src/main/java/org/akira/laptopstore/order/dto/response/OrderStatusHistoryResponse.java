@@ -17,10 +17,17 @@ public class OrderStatusHistoryResponse {
     private Instant changedAt;
     private Long changedBy;
     private String note;
+    private String changedByName;
 
     public OrderStatusHistoryResponse(
             Long id, OrderStatus fromStatus, OrderStatus toStatus, Instant changedAt, Long changedBy
     ) {
-        this(id, fromStatus, toStatus, changedAt, changedBy, null);
+        this(id, fromStatus, toStatus, changedAt, changedBy, null, null);
+    }
+
+    public OrderStatusHistoryResponse(
+            Long id, OrderStatus fromStatus, OrderStatus toStatus, Instant changedAt, Long changedBy, String note
+    ) {
+        this(id, fromStatus, toStatus, changedAt, changedBy, note, null);
     }
 }

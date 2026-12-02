@@ -24,6 +24,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 
+import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -334,5 +335,139 @@ class ProductServiceImplTest {
         Product updated = productService.updateProduct(55L, request);
         assertEquals("MacBook Air M3", updated.getName());
         verify(productRepository).save(sampleProduct);
+    }
+
+    @Test
+    @DisplayName("upsertProductSpecification: Tạo mới cấu hình khi chưa có và cập nhật khi đã có, kèm phát sự kiện đồng bộ AI")
+    void upsertProductSpecification_createsAndUpdatesAndPublishesEvent() {
+        ApplicationEventPublisher publisher = mock(ApplicationEventPublisher.class);
+        ProductServiceImpl publishingService = new ProductServiceImpl(
+                productRepository,
+                categoryRepository,
+                brandRepository,
+                productVariantRepository,
+                productMapper,
+                productImageRepository,
+                productSpecificationRepository,
+                publisher
+        );
+
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productSpecificationRepository.findByProductId(1L)).thenReturn(Optional.empty());
+        when(productSpecificationRepository.save(any(org.akira.laptopstore.catalog.entity.ProductSpecification.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        when(productMapper.toProductSpecificationDto(any(org.akira.laptopstore.catalog.entity.ProductSpecification.class)))
+                .thenAnswer(inv -> {
+                    org.akira.laptopstore.catalog.entity.ProductSpecification s = inv.getArgument(0);
+                    return org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto.builder()
+                            .cpu(s.getCpu()).gpu(s.getGpu()).screenSize(s.getScreenSize())
+                            .screenResolution(s.getScreenResolution()).refreshRate(s.getRefreshRate())
+                            .battery(s.getBattery()).weight(s.getWeight()).os(s.getOs()).build();
+                });
+
+        var createReq = org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest.builder()
+                .cpu("  Apple M3 Max  ")
+                .gpu("40-core GPU")
+                .screenSize("16.2 inch")
+                .screenResolution("3456 x 2234")
+                .refreshRate("120Hz")
+                .battery("100Wh")
+                .weight("2.16 kg")
+                .os("macOS")
+                .build();
+
+        var created = publishingService.upsertProductSpecification(1L, createReq);
+        assertEquals("Apple M3 Max", created.getCpu());
+        assertEquals("120Hz", created.getRefreshRate());
+
+        var existingSpec = org.akira.laptopstore.catalog.entity.ProductSpecification.builder()
+                .id(77L).product(sampleProduct).cpu("Old CPU").build();
+        when(productSpecificationRepository.findByProductId(1L)).thenReturn(Optional.of(existingSpec));
+
+        var updateReq = org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest.builder()
+                .cpu("Apple M4 Max")
+                .gpu("40-core GPU")
+                .screenSize("16.2 inch")
+                .screenResolution("3456 x 2234")
+                .refreshRate("120Hz")
+                .battery("100Wh")
+                .weight("2.15 kg")
+                .os("macOS Sequoia")
+                .build();
+
+        var updated = publishingService.upsertProductSpecification(1L, updateReq);
+        assertEquals("Apple M4 Max", updated.getCpu());
+        assertEquals(77L, existingSpec.getId());
+        verify(publisher, times(2)).publishEvent(new CatalogProductChangedEvent(1L, CatalogProductChangedEvent.ChangeType.UPSERT));
+    }
+
+    @Test
+    @DisplayName("upsertProductSpecification: Sản phẩm không tồn tại -> ném ResourceNotFoundException")
+    void upsertProductSpecification_missingProduct_throwsNotFound() {
+        when(productRepository.findById(999L)).thenReturn(Optional.empty());
+        var req = org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest.builder()
+                .cpu("Intel Core i7").build();
+
+        assertThrows(ResourceNotFoundException.class, () -> productService.upsertProductSpecification(999L, req));
+        verifyNoInteractions(productSpecificationRepository);
+    }
+
+    @Test
+    @DisplayName("createProduct: Khi bỏ trống SKU -> không kiểm tra trùng SKU rỗng và vẫn tạo sản phẩm thành công")
+    void createProduct_blankSku_skipsDuplicateCheckAndSaves() {
+        Category category = Category.builder().id(1L).name("Ultrabook").build();
+        Brand brand = Brand.builder().id(1L).name("ASUS").build();
+        CreateProductRequest request = CreateProductRequest.builder()
+                .name("ASUS Zenbook 14")
+                .description("Ultrabook")
+                .sku(null)
+                .price(BigDecimal.valueOf(32_000_000))
+                .categoryId(1L)
+                .brandId(1L)
+                .build();
+
+        when(brandRepository.existsById(1L)).thenReturn(true);
+        when(categoryRepository.existsById(1L)).thenReturn(true);
+        when(brandRepository.findById(1L)).thenReturn(Optional.of(brand));
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(category));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> {
+            Product p = inv.getArgument(0);
+            p.setId(88L);
+            return p;
+        });
+
+        Product created = productService.createProduct(request);
+
+        assertEquals(88L, created.getId());
+        verify(productVariantRepository, never()).existsBySku(any());
+        verify(productRepository).save(any(Product.class));
+    }
+
+    @Test
+    @DisplayName("updateProductImages: Chấp nhận đường dẫn ảnh upload nội bộ /api/v1/products/media/{id}")
+    void updateProductImages_internalMediaUrl_accepted() {
+        when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));
+        when(productImageRepository.findByProductId(1L)).thenReturn(List.of());
+        when(productImageRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+        when(productMapper.toProductImageDtoList(anyList())).thenAnswer(inv -> {
+            @SuppressWarnings("unchecked")
+            List<org.akira.laptopstore.catalog.entity.ProductImage> imgs = inv.getArgument(0);
+            return imgs.stream()
+                    .map(i -> org.akira.laptopstore.catalog.dto.response.ProductImageDto.builder()
+                            .imageUrl(i.getImageUrl())
+                            .isPrimary(i.getIsPrimary())
+                            .build())
+                    .toList();
+        });
+
+        var req = List.of(org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest.builder()
+                .imageUrl("/api/v1/products/media/15")
+                .isPrimary(true)
+                .build());
+
+        var result = productService.updateProductImages(1L, req);
+
+        assertEquals(1, result.size());
+        assertEquals("/api/v1/products/media/15", result.get(0).getImageUrl());
     }
 }

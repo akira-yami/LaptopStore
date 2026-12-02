@@ -208,4 +208,58 @@ class BrandAndCategoryServiceImplTest {
         categoryService.updateCategoryStatus(2L, false);
         verify(categoryRepository).updateActiveStatus(2L, false);
     }
+
+    @Test
+    @DisplayName("createBrand và updateBrand lưu logoUrl hợp lệ và chặn logoUrl không an toàn")
+    void brandCreateAndUpdate_handlesLogoUrl() {
+        when(brandRepository.existsByNameNative("Apple")).thenReturn(false);
+        when(brandRepository.save(any(Brand.class))).thenAnswer(inv -> {
+            Brand b = inv.getArgument(0);
+            if (b.getId() == null) b.setId(10L);
+            return b;
+        });
+        when(brandMapper.toResponse(any(Brand.class))).thenAnswer(inv -> {
+            Brand b = inv.getArgument(0);
+            return BrandResponse.builder()
+                    .id(b.getId())
+                    .name(b.getName())
+                    .description(b.getDescription())
+                    .logoUrl(b.getLogoUrl())
+                    .active(Boolean.TRUE.equals(b.getActive()))
+                    .build();
+        });
+
+        org.akira.laptopstore.catalog.dto.request.CreateBrandRequest createReq =
+                org.akira.laptopstore.catalog.dto.request.CreateBrandRequest.builder()
+                        .name("Apple")
+                        .description("MacBook")
+                        .logoUrl("  https://cdn.simpleicons.org/apple  ")
+                        .build();
+
+        BrandResponse created = brandService.createBrand(createReq);
+        assertEquals("https://cdn.simpleicons.org/apple", created.getLogoUrl());
+
+        Brand existing = Brand.builder().id(10L).name("Apple").active(true).build();
+        when(brandRepository.findByIdNative(10L)).thenReturn(Optional.of(existing));
+
+        org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest updateReq =
+                org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest.builder()
+                        .name("Apple")
+                        .description("Apple Inc")
+                        .logoUrl("/images/brands/apple.svg")
+                        .build();
+
+        BrandResponse updated = brandService.updateBrand(10L, updateReq);
+        assertEquals("/images/brands/apple.svg", updated.getLogoUrl());
+
+        org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest badReq =
+                org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest.builder()
+                        .name("Apple")
+                        .logoUrl("javascript:alert(1)")
+                        .build();
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> brandService.updateBrand(10L, badReq));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("INVALID_BRAND_LOGO_URL", ex.getCode());
+    }
 }

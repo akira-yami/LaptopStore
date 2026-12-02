@@ -96,6 +96,7 @@ export interface UpdateCategoryRequest {
 export interface Brand {
     id: number;
     name: string;
+    logoUrl?: string | null;
     description?: string;
     active: boolean;
 }
@@ -103,9 +104,11 @@ export interface Brand {
 export interface CreateBrandRequest {
     name: string;
     description?: string;
+    logoUrl?: string;
 }
 
 export interface UpdateBrandRequest {
     name: string;
     description?: string;
+    logoUrl?: string;
 }

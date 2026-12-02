@@ -190,4 +190,42 @@ describe('AdminBrandPage', () => {
       expect(screen.getByText(/Không thể tải danh sách thương hiệu/i)).toBeInTheDocument();
     });
   });
+
+  it('hiển thị logo thương hiệu trong bảng và gửi kèm logoUrl khi tạo/sửa', async () => {
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+      { id: 1, name: 'Apple', description: 'MacBook', logoUrl: 'https://cdn.simpleicons.org/apple', active: true },
+    ]);
+    vi.mocked(brandApi.updateBrand).mockResolvedValue({
+      id: 1,
+      name: 'Apple',
+      description: 'MacBook',
+      logoUrl: 'https://cdn.simpleicons.org/apple',
+      active: true,
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <AdminBrandPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    const logoImg = await screen.findByRole('img', { name: /Logo Apple/i });
+    expect(logoImg).toHaveAttribute('src', 'https://cdn.simpleicons.org/apple');
+
+    fireEvent.click(screen.getByRole('button', { name: /Sửa/i }));
+    const logoInput = screen.getByLabelText(/URL Logo/i);
+    expect(logoInput).toHaveValue('https://cdn.simpleicons.org/apple');
+    fireEvent.change(logoInput, { target: { value: 'https://cdn.simpleicons.org/dell' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+
+    await waitFor(() => {
+      expect(brandApi.updateBrand).toHaveBeenCalledWith(1, {
+        name: 'Apple',
+        description: 'MacBook',
+        logoUrl: 'https://cdn.simpleicons.org/dell',
+      });
+    });
+  });
 });

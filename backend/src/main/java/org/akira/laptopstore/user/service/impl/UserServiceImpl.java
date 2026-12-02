@@ -31,6 +31,7 @@ import org.akira.laptopstore.user.entity.UserAvatar;
 import org.akira.laptopstore.user.repository.RoleRepository;
 import org.akira.laptopstore.user.repository.UserAvatarRepository;
 import org.akira.laptopstore.user.repository.UserRepository;
+import org.akira.laptopstore.user.repository.UserSpecs;
 import org.akira.laptopstore.user.service.UserService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -173,7 +174,9 @@ public class UserServiceImpl implements UserService {
             throw new ValidationException("Vai trò không hợp lệ: " + normalizedRole);
         }
 
-        Page<User> userPage = userRepository.searchUsers(trimmedKeyword, normalizedStatus, normalizedRole, pageable);
+        Page<User> userPage = userRepository.findAll(
+                UserSpecs.filterBy(trimmedKeyword, normalizedStatus, normalizedRole),
+                pageable);
         return PageResponse.from(userPage.map(this::toProfileResponse));
     }
 

@@ -105,7 +105,11 @@ public class DatabaseSeeder implements CommandLineRunner {
         // 2. Khởi tạo Brand và Category
         if (categoryRepository.count() == 0 && brandRepository.count() == 0) {
             Category category = categoryRepository.save(Category.builder().name("Laptop Gaming").active(true).build());
-            Brand brand = brandRepository.save(Brand.builder().name("Asus").active(true).build());
+            Brand brand = brandRepository.save(Brand.builder()
+                    .name("Asus")
+                    .logoUrl("https://cdn.simpleicons.org/asus")
+                    .active(true)
+                    .build());
 
             // 3. Khởi tạo Product và ProductVariant (Tồn kho ban đầu = 0)
             Product product = Product.builder()

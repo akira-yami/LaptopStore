@@ -298,6 +298,8 @@ public class ReviewServiceImpl
                     .variantId(orderItem.getVariantId())
                     .productName(orderItem.getProductName())
                     .variantName(orderItem.getVariantName())
+                    .reviewerId(orderItem.getUserId())
+                    .orderCode(orderItem.getOrderCode())
                     .reviewerName(orderItem.getReviewerName())
                     .reviewerAvatarUrl(orderItem.getReviewerAvatarUrl());
         }

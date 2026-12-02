@@ -22,6 +22,10 @@ public class ReviewResponse {
 
     private String variantName;
 
+    private Long reviewerId;
+
+    private String orderCode;
+
     private String reviewerName;
 
     private String reviewerAvatarUrl;

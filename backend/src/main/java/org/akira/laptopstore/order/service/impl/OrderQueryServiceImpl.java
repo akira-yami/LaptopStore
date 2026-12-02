@@ -93,6 +93,7 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         return OrderItemReviewInfo.builder()
                 .orderItemId(orderItem.getId())
                 .orderId(order.getId())
+                .orderCode(order.getOrderCode())
                 .userId(order.getUserId())
                 .reviewerName(profile != null ? profile.displayName() : null)
                 .reviewerAvatarUrl(profile != null ? profile.avatarUrl() : null)

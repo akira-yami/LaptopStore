@@ -183,10 +183,18 @@ INSERT INTO seed_variant (product_name, sku, ram, storage, color, price, discoun
 ('MacBook Pro 16 M3 Pro', 'APL-MBP16M3P-36-1TB', '36GB', '1TB SSD', 'Đen không gian', 73990000, NULL, 2);
 
 -- 1. Thương hiệu và danh mục (so khớp không phân biệt hoa thường để dùng lại dữ liệu sẵn có)
-INSERT INTO brands (name, description, active)
-SELECT DISTINCT s.brand, 'Thương hiệu ' || s.brand, TRUE
+INSERT INTO brands (name, description, logo_url, active)
+SELECT DISTINCT s.brand,
+       'Thương hiệu ' || s.brand,
+       'https://cdn.simpleicons.org/' || lower(btrim(s.brand)),
+       TRUE
 FROM seed_product s
 WHERE NOT EXISTS (SELECT 1 FROM brands b WHERE lower(b.name) = lower(s.brand));
+
+UPDATE brands
+SET logo_url = 'https://cdn.simpleicons.org/' || lower(btrim(name))
+WHERE (logo_url IS NULL OR btrim(logo_url) = '')
+  AND lower(btrim(name)) IN ('apple', 'asus', 'dell', 'hp', 'lenovo', 'acer', 'msi');
 
 INSERT INTO categories (name, description, active)
 SELECT c.name, c.description, TRUE

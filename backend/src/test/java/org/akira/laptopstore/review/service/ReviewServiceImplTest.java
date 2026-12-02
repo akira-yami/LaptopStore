@@ -59,6 +59,8 @@ class ReviewServiceImplTest {
         assertEquals(7L, result.getProductId());
         assertEquals("16GB / 512GB", result.getVariantName());
         assertEquals("Phan Anh Khang", result.getReviewerName());
+        assertEquals(42L, result.getReviewerId());
+        assertEquals("ORD-500", result.getOrderCode());
         assertEquals("/api/v1/users/42/avatar?v=1", result.getReviewerAvatarUrl());
         assertTrue(result.getVisible());
     }
@@ -328,6 +330,7 @@ class ReviewServiceImplTest {
         return OrderItemReviewInfo.builder()
                 .orderItemId(orderItemId)
                 .orderId(500L)
+                .orderCode("ORD-500")
                 .userId(userId)
                 .reviewerName("Phan Anh Khang")
                 .reviewerAvatarUrl("/api/v1/users/" + userId + "/avatar?v=1")
