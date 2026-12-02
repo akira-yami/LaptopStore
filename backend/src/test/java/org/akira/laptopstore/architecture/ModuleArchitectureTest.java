@@ -80,10 +80,10 @@ class ModuleArchitectureTest {
                 }
 
                 noClasses()
-                        .that().resideInAPackage(".." + source + "..")
+                        .that().resideInAPackage(BASE_PACKAGE + "." + source + "..")
                         .should().dependOnClassesThat(JavaClass.Predicates.resideInAnyPackage(
-                                ".." + target + ".repository..",
-                                ".." + target + ".entity.."
+                                BASE_PACKAGE + "." + target + ".repository..",
+                                BASE_PACKAGE + "." + target + ".entity.."
                         ).and(DescribedPredicate.describe("non-enum persistence types", type -> !type.isEnum())))
                         .allowEmptyShould(true)
                         .because(source + " must use service/DTO contracts instead of " + target + " persistence types")
@@ -103,8 +103,8 @@ class ModuleArchitectureTest {
                 }
 
                 noClasses()
-                        .that().resideInAPackage(".." + source + "..")
-                        .should().dependOnClassesThat().resideInAPackage(".." + target + "..")
+                        .that().resideInAPackage(BASE_PACKAGE + "." + source + "..")
+                        .should().dependOnClassesThat().resideInAPackage(BASE_PACKAGE + "." + target + "..")
                         .allowEmptyShould(true)
                         .because(source + " is not allowed to depend on " + target)
                         .check(classes);
