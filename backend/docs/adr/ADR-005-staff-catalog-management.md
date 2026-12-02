@@ -5,6 +5,8 @@
 - **Người đề xuất:** Tech Lead / Senior Full-Stack Engineer
 - **Phạm vi áp dụng:** Phân hệ Catalog, Phân quyền Bảo mật (Security) và Giao diện Vận hành (Staff UI)
 
+> Quyền đang áp dụng trong code được mô tả tại [Phân quyền chức năng](../architecture/13-roles-and-functions.md). STAFF đọc catalog nội bộ, còn ADMIN thực hiện các thao tác ghi.
+
 ---
 
 ## 1. Bối cảnh (Context)

@@ -23,6 +23,9 @@ public interface UserRepository extends JpaRepository<User, Long>, JpaSpecificat
 
     boolean existsByEmailIgnoreCase(String email);
 
+    @Query(value = "SELECT id FROM users WHERE id = :userId FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Long> lockForAddressWrite(@Param("userId") Long userId);
+
     @Query("""
             SELECT u FROM User u
             WHERE LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))

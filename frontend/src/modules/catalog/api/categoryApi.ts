@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/api/apiClient';
-import { Category, CreateCategoryRequest, UpdateCategoryRequest } from '../types';
+import { AdminCatalogPage, Category, CreateCategoryRequest, UpdateCategoryRequest } from '../types';
 
 export const categoryApi = {
   getAllCategories: async (): Promise<Category[]> => {
@@ -7,8 +7,8 @@ export const categoryApi = {
     return response.data;
   },
 
-  getAdminCategories: async (): Promise<Category[]> => {
-    const response = await apiClient.get<Category[]>('/api/v1/admin/categories');
+  getAdminCategories: async (page: number, size: number, signal: AbortSignal): Promise<AdminCatalogPage<Category>> => {
+    const response = await apiClient.get<AdminCatalogPage<Category>>('/api/v1/admin/categories', { params: { page, size }, signal });
     return response.data;
   },
 

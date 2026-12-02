@@ -74,8 +74,12 @@ Nếu API cần trả `paymentStatus`, service phải đọc/ghép từ `payment
 
 ## Ranh giới transaction và khóa
 
+Migration V28 dùng unique index có điều kiện trên `addresses(user_id) WHERE is_default` để mỗi người dùng có tối đa một địa chỉ mặc định. Với dữ liệu trùng, migration giữ địa chỉ mặc định có `created_at` mới nhất và ưu tiên `id` lớn hơn nếu trùng thời điểm.
+
 | Use case | Những phần commit/rollback cùng nhau | Khóa/thứ tự |
 |---|---|---|
+| Tạo sản phẩm kèm biến thể | product, SKU đầu tiên, thông số và bộ ảnh | Lưu sản phẩm trước, sau đó lưu các bản ghi liên quan |
+| Ghi địa chỉ | Địa chỉ vừa thay đổi và cờ mặc định cũ | Khóa bản ghi người dùng trước khi đọc hoặc ghi địa chỉ. Bỏ cờ mặc định cũ trước khi đặt cờ mới. |
 | Checkout | order/items/history, variant quantity/movement, coupon usage, cart items | cart → variants tăng dần → coupon nếu có |
 | Hủy đơn | order/history, coupon usage, variant quantity/movement | order → coupon nếu có → variants tăng dần |
 | Nhận phiếu | purchase order/items, variant quantity/movement | purchase order → variants tăng dần |

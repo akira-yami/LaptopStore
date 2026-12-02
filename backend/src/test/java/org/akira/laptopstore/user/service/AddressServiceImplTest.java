@@ -6,6 +6,7 @@ import org.akira.laptopstore.user.dto.CreateAddressRequest;
 import org.akira.laptopstore.user.dto.UpdateAddressRequest;
 import org.akira.laptopstore.user.entity.Address;
 import org.akira.laptopstore.user.repository.AddressRepository;
+import org.akira.laptopstore.user.repository.UserRepository;
 import org.akira.laptopstore.user.service.impl.AddressServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +29,9 @@ class AddressServiceImplTest {
 
     @Mock
     private AddressRepository addressRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private AddressServiceImpl addressService;
@@ -95,6 +99,7 @@ class AddressServiceImplTest {
         request.setCity("Ha Noi");
         request.setIsDefault(false);
 
+        when(userRepository.lockForAddressWrite(10L)).thenReturn(Optional.of(10L));
         when(addressRepository.save(any(Address.class))).thenAnswer(invocation -> {
             Address a = invocation.getArgument(0);
             a.setId(2L);
@@ -132,9 +137,9 @@ class AddressServiceImplTest {
         request.setPostalCode(" 700001 ");
         request.setIsDefault(true);
 
+        when(userRepository.lockForAddressWrite(10L)).thenReturn(Optional.of(10L));
         when(addressRepository.findByIdAndUserId(2L, 10L)).thenReturn(Optional.of(secondaryAddress));
-        when(addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(10L))
-                .thenReturn(List.of(sampleAddress, secondaryAddress));
+        when(addressRepository.findByUserIdAndIsDefaultTrue(10L)).thenReturn(Optional.of(sampleAddress));
         when(addressRepository.save(any(Address.class))).thenAnswer(inv -> inv.getArgument(0));
 
         AddressResponse response = addressService.updateAddress(10L, 2L, request);
@@ -147,6 +152,12 @@ class AddressServiceImplTest {
         assertThat(response.getCity()).isEqualTo("TP Ho Chi Minh");
         assertThat(response.getIsDefault()).isTrue();
         assertThat(sampleAddress.getIsDefault()).isFalse();
+
+        var writes = inOrder(userRepository, addressRepository);
+        writes.verify(userRepository).lockForAddressWrite(10L);
+        writes.verify(addressRepository).findByIdAndUserId(2L, 10L);
+        writes.verify(addressRepository).saveAndFlush(sampleAddress);
+        writes.verify(addressRepository).save(secondaryAddress);
     }
 
     @Test
@@ -158,6 +169,7 @@ class AddressServiceImplTest {
         request.setStreet("789 Vo Van Tan");
         request.setCity("TP Ho Chi Minh");
 
+        when(userRepository.lockForAddressWrite(10L)).thenReturn(Optional.of(10L));
         when(addressRepository.findByIdAndUserId(99L, 10L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> addressService.updateAddress(10L, 99L, request))
@@ -167,6 +179,7 @@ class AddressServiceImplTest {
     @Test
     @DisplayName("deleteAddress: Should delete address when exists")
     void deleteAddress_whenExists_shouldDelete() {
+        when(userRepository.lockForAddressWrite(10L)).thenReturn(Optional.of(10L));
         when(addressRepository.findByIdAndUserId(1L, 10L)).thenReturn(Optional.of(sampleAddress));
 
         addressService.deleteAddress(10L, 1L);

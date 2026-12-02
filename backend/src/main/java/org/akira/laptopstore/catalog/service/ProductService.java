@@ -21,6 +21,8 @@ import java.util.List;
 public interface ProductService {
     List<ProductResponse> findAllProducts();
 
+    Page<ProductResponse> findProductsForAdmin(String keyword, Pageable pageable);
+
     ProductResponse findProductById(Long id);
 
     // Đổi tham số từ Product sang CreateProductRequest

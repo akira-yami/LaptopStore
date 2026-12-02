@@ -17,11 +17,59 @@ const STATUS: Record<string, { label: string; tone: BadgeTone }> = {
     CANCELLED: { label: 'Đã hủy', tone: 'red' },
 };
 
-interface VariantOption { id: number; label: string; price: number }
+interface VariantOption { id: number; label: string }
 interface Line { key: number; variantId: string; quantity: string; unitCost: string }
+interface ReceiptForm {
+    po: PurchaseOrder;
+    qty: Record<number, string>;
+    errors: Record<number, string | undefined>;
+    key: string;
+}
 
 const newLine = (): Line => ({ key: Date.now() + Math.random(), variantId: '', quantity: '1', unitCost: '' });
 const idempotencyKey = () => `po-receive-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+const loadActiveSuppliers = async () =>
+    (await supplierApi.getAllSuppliers()).filter((supplier) => supplier.status !== 'INACTIVE');
+
+const loadVariants = async () =>
+    (await catalogApi.getAllProducts()).flatMap((product) => (product.variants ?? []).map((variant) => ({
+        id: variant.id,
+        label: `${product.name} · ${variant.ram}/${variant.storage} · ${variant.sku}`,
+    })));
+
+function useOptions<T>(fetchOptions: () => Promise<T[]>) {
+    const [options, setOptions] = useState<T[]>([]);
+    const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+    const load = useCallback(async () => {
+        setState('loading');
+        try {
+            setOptions(await fetchOptions());
+            setState('ready');
+        } catch {
+            setState('error');
+        }
+    }, [fetchOptions]);
+    useEffect(() => { void load(); }, [load]);
+    return { options, state, retry: load, available: state === 'ready' && options.length > 0 };
+}
+
+function OptionsStatus({ state, available, label, emptyMessage, retry }: {
+    state: 'loading' | 'ready' | 'error';
+    available: boolean;
+    label: string;
+    emptyMessage: string;
+    retry: () => Promise<void>;
+}) {
+    if (state === 'loading') return <small role="status">Đang tải {label}…</small>;
+    if (state === 'error') return (
+        <div className="row wrap" style={{ gap: 8 }}>
+            <small className="form-error" role="alert">Không tải được {label}.</small>
+            <button type="button" className="btn sm" aria-label={`Thử lại tải ${label}`} onClick={() => void retry()}>Thử lại</button>
+        </div>
+    );
+    return available ? null : <small>{emptyMessage}</small>;
+}
 
 const PurchaseOrderListPage: React.FC = () => {
     const { user } = useAuth();
@@ -29,8 +77,11 @@ const PurchaseOrderListPage: React.FC = () => {
     const isAdmin = !!user?.roles.includes(ROLES.ADMIN);
     const [searchParams, setSearchParams] = useSearchParams();
     const [orders, setOrders] = useState<PurchaseOrder[]>([]);
-    const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-    const [variants, setVariants] = useState<VariantOption[]>([]);
+    const supplierOptions = useOptions<Supplier>(loadActiveSuppliers);
+    const variantOptions = useOptions<VariantOption>(loadVariants);
+    const { options: suppliers } = supplierOptions;
+    const { options: variants } = variantOptions;
+    const canCreate = supplierOptions.available && variantOptions.available;
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
 
@@ -40,7 +91,7 @@ const PurchaseOrderListPage: React.FC = () => {
     const [lines, setLines] = useState<Line[]>([newLine()]);
     const [saving, setSaving] = useState(false);
 
-    const [receiving, setReceiving] = useState<{ po: PurchaseOrder; qty: Record<number, string>; key: string } | null>(null);
+    const [receiving, setReceiving] = useState<ReceiptForm | null>(null);
     const [cancelling, setCancelling] = useState<PurchaseOrder | null>(null);
     const [closing, setClosing] = useState<PurchaseOrder | null>(null);
 
@@ -60,14 +111,6 @@ const PurchaseOrderListPage: React.FC = () => {
 
     useEffect(() => {
         void load();
-        supplierApi.getAllSuppliers().then(setSuppliers).catch(() => setSuppliers([]));
-        catalogApi.getAllProducts()
-            .then((products) => setVariants(products.flatMap((p) => (p.variants ?? []).map((v) => ({
-                id: v.id,
-                label: `${p.name} · ${v.ram}/${v.storage} · ${v.sku}`,
-                price: v.price,
-            })))))
-            .catch(() => setVariants([]));
     }, [load]);
 
     useEffect(() => {
@@ -90,13 +133,14 @@ const PurchaseOrderListPage: React.FC = () => {
 
     const submitCreate = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (!canCreate || saving) return;
         const items = lines.map((l) => ({
             variantId: Number(l.variantId),
             quantity: Number(l.quantity),
-            unitCost: l.unitCost.trim() === '' ? Number.NaN : parseMoneyDigits(l.unitCost),
+            unitCost: /^\d+(?:\.\d{3})*$/.test(l.unitCost) ? parseMoneyDigits(l.unitCost) : Number.NaN,
         }));
         if (!supplierId) return toast('Chọn nhà cung cấp.', { tone: 'error' });
-        if (items.some((i) => !i.variantId || !Number.isInteger(i.quantity) || i.quantity < 1 || !(i.unitCost >= 0) || Number.isNaN(i.unitCost))) {
+        if (items.some((i) => !i.variantId || !Number.isInteger(i.quantity) || i.quantity < 1 || !Number.isSafeInteger(i.unitCost))) {
             return toast('Kiểm tra lại SKU, số lượng (≥ 1) và đơn giá nhập.', { tone: 'error' });
         }
         if (new Set(items.map((i) => i.variantId)).size !== items.length) {
@@ -118,22 +162,32 @@ const PurchaseOrderListPage: React.FC = () => {
     const openReceive = (po: PurchaseOrder) => {
         const qty: Record<number, string> = {};
         po.items.forEach((i) => { qty[i.variantId] = String(Math.max(0, i.quantity - (i.receivedQuantity ?? 0))); });
-        setReceiving({ po, qty, key: idempotencyKey() });
+        setReceiving({ po, qty, errors: {}, key: idempotencyKey() });
     };
 
     const submitReceive = async () => {
-        if (!receiving) return;
-        const receiptLines = receiving.po.items
-            .map((i) => ({ variantId: i.variantId, quantity: Number(receiving.qty[i.variantId] || 0), remaining: i.quantity - (i.receivedQuantity ?? 0) }))
-            .filter((l) => l.quantity > 0);
-        if (receiptLines.length === 0) return toast('Nhập số thực nhận cho ít nhất một sản phẩm.', { tone: 'error' });
-        if (receiptLines.some((l) => !Number.isInteger(l.quantity) || l.quantity > l.remaining)) {
-            return toast('Số nhận phải là số nguyên và không vượt số còn thiếu.', { tone: 'error' });
+        if (!receiving || saving) return;
+        const errors: ReceiptForm['errors'] = {};
+        const receiptLines: { variantId: number; quantity: number }[] = [];
+        for (const item of receiving.po.items) {
+            const input = (receiving.qty[item.variantId] ?? '').trim();
+            const quantity = Number(input);
+            const remaining = item.quantity - (item.receivedQuantity ?? 0);
+            if ((input !== '' && !/^\d+$/.test(input)) || quantity > remaining) {
+                errors[item.variantId] = `Nhập số nguyên từ 0 đến ${remaining}.`;
+            } else if (quantity > 0) {
+                receiptLines.push({ variantId: item.variantId, quantity });
+            }
         }
+        if (Object.keys(errors).length > 0) {
+            setReceiving({ ...receiving, errors });
+            return;
+        }
+        if (receiptLines.length === 0) return toast('Nhập số thực nhận cho ít nhất một sản phẩm.', { tone: 'error' });
         try {
             setSaving(true);
             await purchaseOrderApi.receivePurchaseOrder(receiving.po.id, {
-                lines: receiptLines.map(({ variantId, quantity }) => ({ variantId, quantity })),
+                lines: receiptLines,
                 idempotencyKey: receiving.key,
             });
             toast('Đã nhận hàng và cộng tồn kho.');
@@ -226,27 +280,25 @@ const PurchaseOrderListPage: React.FC = () => {
                 onClose={() => setCreating(false)}
                 actions={<>
                     <button type="button" className="btn" onClick={() => setCreating(false)}>Hủy</button>
-                    <button type="submit" form="po-form" className="btn primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Tạo phiếu nháp'}</button>
+                    <button type="submit" form="po-form" className="btn primary" disabled={saving || !canCreate}>{saving ? 'Đang lưu...' : 'Tạo phiếu nháp'}</button>
                 </>}
             >
                 <form id="po-form" className="stack" onSubmit={submitCreate}>
                     <label className="field"><span>Nhà cung cấp *</span>
-                        <select required value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                        <select required disabled={!supplierOptions.available} value={supplierId} onChange={(e) => {
+                            setSupplierId(e.target.value);
+                            setLines((current) => current.map((line) => ({ ...line, unitCost: '' })));
+                        }}>
                             <option value="">— Chọn nhà cung cấp —</option>
-                            {suppliers.filter((s) => s.status !== 'INACTIVE').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                         </select>
-                        {suppliers.length === 0 && <small>Chưa có nhà cung cấp. Admin cần thêm ở mục Nhà cung cấp.</small>}
                     </label>
+                    <OptionsStatus {...supplierOptions} label="nhà cung cấp" emptyMessage="Chưa có nhà cung cấp đang hoạt động." />
+                    <OptionsStatus {...variantOptions} label="danh sách SKU" emptyMessage="Chưa có SKU để lập phiếu nhập." />
                     {lines.map((l, idx) => (
                         <div key={l.key} className="field-row" style={{ gridTemplateColumns: '2.2fr .7fr 1.15fr auto', alignItems: 'end', gap: 10 }}>
                             <label className="field"><span>{idx === 0 ? 'Sản phẩm / SKU *' : ' '}</span>
-                                <select required value={l.variantId} onChange={(e) => {
-                                    const v = variants.find((x) => x.id === Number(e.target.value));
-                                    updateLine(l.key, {
-                                        variantId: e.target.value,
-                                        unitCost: l.unitCost || (v ? formatMoneyDots(Math.round(v.price * 0.8)) : ''),
-                                    });
-                                }}>
+                                <select required disabled={!variantOptions.available} value={l.variantId} onChange={(e) => updateLine(l.key, { variantId: e.target.value, unitCost: '' })}>
                                     <option value="">— Chọn SKU —</option>
                                     {variants.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
                                 </select>
@@ -261,7 +313,11 @@ const PurchaseOrderListPage: React.FC = () => {
                                         inputMode="numeric"
                                         required
                                         value={l.unitCost}
-                                        onChange={(e) => updateLine(l.key, { unitCost: formatMoneyDots(e.target.value) })}
+                                        onChange={(e) => {
+                                            const raw = e.target.value;
+                                            const unitCost = /^(?=.*\d)[\d.]+$/.test(raw) ? formatMoneyDots(raw) || '0' : raw;
+                                            updateLine(l.key, { unitCost });
+                                        }}
                                         placeholder="VD: 20.000.000"
                                     />
                                     <span className="input-unit-tag">₫</span>
@@ -306,7 +362,7 @@ const PurchaseOrderListPage: React.FC = () => {
                                 r.po.items.forEach((i) => {
                                     filled[i.variantId] = String(Math.max(0, i.quantity - (i.receivedQuantity ?? 0)));
                                 });
-                                return { ...r, qty: filled };
+                                return { ...r, qty: filled, errors: {} };
                             })
                         }
                     >
@@ -330,13 +386,26 @@ const PurchaseOrderListPage: React.FC = () => {
                                             <input
                                                 className="input"
                                                 style={{ width: 90 }}
-                                                type="number"
-                                                min={0}
-                                                max={i.quantity - (i.receivedQuantity ?? 0)}
+                                                type="text"
+                                                inputMode="numeric"
                                                 value={receiving.qty[i.variantId] ?? '0'}
-                                                onChange={(e) => setReceiving((r) => r && { ...r, qty: { ...r.qty, [i.variantId]: e.target.value } })}
-                                                aria-label="Số lượng nhận"
+                                                onChange={(e) => {
+                                                    const quantity = e.target.value;
+                                                    setReceiving((r) => r && {
+                                                        ...r,
+                                                        qty: { ...r.qty, [i.variantId]: quantity },
+                                                        errors: { ...r.errors, [i.variantId]: undefined },
+                                                    });
+                                                }}
+                                                aria-label={`Số lượng nhận · ${variantLabel[i.variantId] ?? `Biến thể #${i.variantId}`}`}
+                                                aria-invalid={!!receiving.errors[i.variantId]}
+                                                aria-describedby={receiving.errors[i.variantId] ? `receipt-error-${i.variantId}` : undefined}
                                             />
+                                            {receiving.errors[i.variantId] && (
+                                                <div id={`receipt-error-${i.variantId}`} className="form-error" role="alert">
+                                                    {receiving.errors[i.variantId]}
+                                                </div>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

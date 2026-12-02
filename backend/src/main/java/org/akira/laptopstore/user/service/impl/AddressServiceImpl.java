@@ -7,6 +7,7 @@ import org.akira.laptopstore.user.dto.CreateAddressRequest;
 import org.akira.laptopstore.user.dto.UpdateAddressRequest;
 import org.akira.laptopstore.user.entity.Address;
 import org.akira.laptopstore.user.repository.AddressRepository;
+import org.akira.laptopstore.user.repository.UserRepository;
 import org.akira.laptopstore.user.service.AddressService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 public class AddressServiceImpl implements AddressService {
 
     private final AddressRepository addressRepository;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -39,14 +41,14 @@ public class AddressServiceImpl implements AddressService {
     @Override
     @Transactional
     public AddressResponse createAddress(Long userId, CreateAddressRequest request) {
-        boolean isDefault = Boolean.TRUE.equals(request.getIsDefault());
-
-        if (isDefault) {
-            resetDefaultAddress(userId);
-        }
-
         if (!org.akira.laptopstore.common.validation.VietnamPhoneValidator.isValid(request.getPhone())) {
             throw new org.akira.laptopstore.exception.ValidationException("Số điện thoại không hợp lệ (dùng 10 số Việt Nam đầu 03, 05, 07, 08, 09 hoặc +84)");
+        }
+
+        lockAddressWrites(userId);
+        boolean isDefault = Boolean.TRUE.equals(request.getIsDefault());
+        if (isDefault) {
+            resetDefaultAddress(userId);
         }
 
         Address address = Address.builder()
@@ -68,6 +70,7 @@ public class AddressServiceImpl implements AddressService {
     @Override
     @Transactional
     public AddressResponse updateAddress(Long userId, Long addressId, UpdateAddressRequest request) {
+        lockAddressWrites(userId);
         Address address = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
 
@@ -97,19 +100,23 @@ public class AddressServiceImpl implements AddressService {
     @Override
     @Transactional
     public void deleteAddress(Long userId, Long addressId) {
+        lockAddressWrites(userId);
         Address address = addressRepository.findByIdAndUserId(addressId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found or does not belong to user"));
         addressRepository.delete(address);
     }
 
+    private void lockAddressWrites(Long userId) {
+        userRepository.lockForAddressWrite(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
     private void resetDefaultAddress(Long userId) {
-        List<Address> addresses = addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(userId);
-        for (Address addr : addresses) {
-            if (Boolean.TRUE.equals(addr.getIsDefault())) {
-                addr.setIsDefault(false);
-                addressRepository.save(addr);
-            }
-        }
+        addressRepository.findByUserIdAndIsDefaultTrue(userId).ifPresent(address -> {
+            address.setIsDefault(false);
+            // The partial unique index checks each write before the new default is saved.
+            addressRepository.saveAndFlush(address);
+        });
     }
 
     private AddressResponse toResponse(Address address) {

@@ -1,7 +1,11 @@
 package org.akira.laptopstore.catalog.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.akira.laptopstore.common.dto.PageResponse;
+import org.springframework.data.domain.PageRequest;
 import org.akira.laptopstore.catalog.dto.request.CreateCategoryRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateCategoryRequest;
 import org.akira.laptopstore.catalog.dto.response.CategoryResponse;
@@ -9,27 +13,15 @@ import org.akira.laptopstore.catalog.service.CategoryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 
-/*
- * =========================================================================
- * [TẠI SAO THAY ĐỔI & BẢN CHẤT NGHIỆP VỤ - AdminCategoryController]:
- * 1. Tại sao thay đổi:
- *    - Đồng bộ quyền truy cập với AdminBrandController và AdminProductController,
- *      áp dụng @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')") ở mức class.
- *    - Thêm endpoint GET `/api/v1/admin/categories` phục vụ màn hình quản trị của Staff/Admin.
- * 2. Giữ theo cách cũ thì ảnh hưởng xấu gì:
- *    - Staff chỉ truy cập được API public của khách hàng (bị lọc dữ liệu), không thể
- *      thao tác quản lý danh mục trong ca làm việc, gặp lỗi 403 Forbidden nếu gọi nhánh admin.
- * 3. Xử lý theo cách mới được lợi gì:
- *    - Chuẩn hóa toàn bộ bộ 3 controller Catalog quản trị (Brand, Category, Product)
- *      dưới cùng một cơ chế phân quyền STAFF/ADMIN nhất quán, code gọn gàng, tránh sót quyền.
- * =========================================================================
- */
+/** STAFF và ADMIN được đọc danh mục. Các thao tác ghi thuộc ADMIN. */
 @RestController
+@Validated
 @RequestMapping("/api/v1/admin/categories")
 @RequiredArgsConstructor
 @PreAuthorize("hasRole('ADMIN')")
@@ -37,10 +29,18 @@ public class AdminCategoryController {
     private final CategoryService categoryService;
 
     // Lấy toàn bộ danh mục (chỉ đọc cho STAFF, đầy đủ CRUD cho ADMIN)
-    @GetMapping
+    @GetMapping(params = "!page")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<CategoryResponse>> getAllCategories() {
         return ResponseEntity.ok(categoryService.findAllCategoriesForAdmin());
+    }
+
+    @GetMapping(params = "page")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public PageResponse<CategoryResponse> getCategoriesPage(
+            @RequestParam @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return PageResponse.from(categoryService.findCategoriesForAdmin(PageRequest.of(page, size)));
     }
 
     @PatchMapping("/{id}/status")
@@ -65,7 +65,7 @@ public class AdminCategoryController {
     @DeleteMapping("/{id}")
     public ResponseEntity<String> deleteCategory(@PathVariable Long id) {
         categoryService.deleteCategory(id);
-        return ResponseEntity.ok("Xóa danh mục thành công!");
+        return ResponseEntity.ok("Tạm ẩn danh mục thành công!");
     }
 }
 

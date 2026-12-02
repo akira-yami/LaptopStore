@@ -1,6 +1,8 @@
 package org.akira.laptopstore.catalog.repository;
 
 import org.akira.laptopstore.catalog.entity.Category;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +22,10 @@ public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     @Query(value = "SELECT * FROM categories ORDER BY id ASC", nativeQuery = true)
     List<Category> findAllIncludeInactive();
+
+    @Query(value = "SELECT * FROM categories ORDER BY id ASC",
+            countQuery = "SELECT COUNT(*) FROM categories", nativeQuery = true)
+    Page<Category> findAllIncludeInactive(Pageable pageable);
 
     @Query(value = "SELECT * FROM categories WHERE id = :id", nativeQuery = true)
     Optional<Category> findByIdNative(@Param("id") Long id);

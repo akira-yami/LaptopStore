@@ -31,13 +31,15 @@ import {
     useToast,
 } from '@/components/ui';
 
+import { Pagination } from '@/components/common/AdminUI';
 import { apiClient } from '@/services/api/apiClient';
 import { formatMoneyDots, parseMoneyDigits } from '@/utils/currencyInput';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useState } from 'react';
 import { catalogApi } from '../../api/catalogApi';
 import { ProductImageGalleryEditor } from '../../components/ProductImageGalleryEditor';
-import { ProductSpecFields, SpecFormState } from '../../components/ProductSpecFields';
+import { ProductSpecFields, SPEC_MAX_LENGTH, SpecFormState } from '../../components/ProductSpecFields';
+import { ADMIN_CATALOG_PAGE_SIZE, useAdminCatalogPage } from '../../hooks/useAdminCatalogPage';
+import { AdminCatalogPage } from '../../types';
 import { Brand, Category, ProductImageDto, ProductResponse, ProductSpecificationDto, VariantSnapshot } from '../../types/catalog';
 import {
     COLOR_PRESETS,
@@ -49,6 +51,7 @@ import {
     withCurrentOption,
 } from '../../utils/specOptions';
 import { getDiscountPercent, getEffectivePrice, hasValidDiscount } from '../../utils/variants';
+import { AdminProductDetails } from './AdminProductDetails';
 
 type SpecForm = SpecFormState;
 
@@ -76,6 +79,9 @@ const normalizeSpecPayload = (spec: SpecForm) => ({
     weight: formatSpecWithUnit(spec.weight, 'kg'),
     os: spec.os.trim() || null,
 });
+
+const exceedsSpecLength = (spec: ReturnType<typeof normalizeSpecPayload>) =>
+    Object.values(spec).some((value) => value !== null && value.length > SPEC_MAX_LENGTH);
 
 const specFromDto = (dto?: ProductSpecificationDto | null): SpecForm => ({
     cpu: dto?.cpu ?? '',
@@ -152,8 +158,14 @@ const EMPTY_VARIANT_FORM: VariantForm = {
 };
 
 const adminProductApi = {
-    list: async () => (await apiClient.get<ProductResponse[]>('/admin/products')).data,
-    create: async (body: object) => (await apiClient.post<{ id: number }>('/admin/products', body)).data,
+    list: async (page: number, size: number, keyword: string, signal: AbortSignal) =>
+        (await apiClient.get<AdminCatalogPage<ProductResponse>>('/admin/products', { params: { page, size, keyword }, signal })).data,
+    createWithVariant: async (body: {
+        product: { name: string; description: string; price: number; brandId: number; categoryId: number };
+        initialVariant: { ram: string; storage: string; color: string; discountPrice: number | null };
+        specification?: ReturnType<typeof normalizeSpecPayload>;
+        images: Pick<ProductImageDto, 'imageUrl' | 'isPrimary'>[];
+    }) => (await apiClient.post<ProductResponse>('/admin/products/with-variant', body)).data,
     update: async (id: number, body: object) => (await apiClient.put<ProductResponse>(`/admin/products/${id}`, body)).data,
     setStatus: async (id: number, status: string) =>
         (await apiClient.patch<string>(`/admin/products/${id}/status`, null, { params: { status } })).data,
@@ -192,15 +204,18 @@ const priceRange = (p: ProductResponse) => {
 
 export const AdminProductPage: React.FC = () => {
     const toast = useToast();
-    const [products, setProducts] = useState<ProductResponse[]>([]);
     const [brands, setBrands] = useState<Brand[]>([]);
     const [categories, setCategories] = useState<Category[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [keyword, setKeyword] = useState('');
+    const query = keyword.trim();
+    const fetchPage = useCallback((page: number, size: number, signal: AbortSignal) =>
+        adminProductApi.list(page, size, query, signal), [query]);
+    const { rows: products, loading, error, page, setPage, total, reload } =
+        useAdminCatalogPage(fetchPage, 'Không tải được danh sách sản phẩm.');
 
     // Product Modal state
     const [editing, setEditing] = useState<ProductResponse | 'new' | null>(null);
+    const [details, setDetails] = useState<ProductResponse | null>(null);
     const [form, setForm] = useState<ProductForm>(EMPTY);
     const [createSpec, setCreateSpec] = useState<SpecForm>(EMPTY_SPEC);
     const [createImages, setCreateImages] = useState<ProductImageDto[]>([]);
@@ -228,33 +243,10 @@ export const AdminProductPage: React.FC = () => {
     const [newImageUrl, setNewImageUrl] = useState('');
     const [savingImages, setSavingImages] = useState(false);
 
-    const load = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-            setProducts(await adminProductApi.list());
-        } catch (err) {
-            setError(apiErrorMessage(err, 'Không tải được danh sách sản phẩm.'));
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
     useEffect(() => {
-        void load();
         catalogApi.getBrands().then(setBrands).catch(() => setBrands([]));
         catalogApi.getCategories().then(setCategories).catch(() => setCategories([]));
-    }, [load]);
-
-    const visible = useMemo(() => {
-        const q = keyword.trim().toLowerCase();
-        return products.filter(
-            (p) =>
-                !q ||
-                p.name.toLowerCase().includes(q) ||
-                (p.variants ?? []).some((v) => v.sku.toLowerCase().includes(q))
-        );
-    }, [products, keyword]);
+    }, []);
 
     // Product Form
     const openForm = (p: ProductResponse | 'new') => {
@@ -354,12 +346,17 @@ export const AdminProductPage: React.FC = () => {
     const submitSpec = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!specModalProduct) return;
+        const specification = normalizeSpecPayload(specForm);
+        if (exceedsSpecLength(specification)) {
+            toast(`Mỗi thông số cấu hình tối đa ${SPEC_MAX_LENGTH} ký tự, kể cả đơn vị.`, { tone: 'error' });
+            return;
+        }
         setSavingSpec(true);
         try {
-            await adminProductApi.upsertSpecification(specModalProduct.id, normalizeSpecPayload(specForm));
+            await adminProductApi.upsertSpecification(specModalProduct.id, specification);
             toast('Đã cập nhật thông số cấu hình sản phẩm.');
             setSpecModalProduct(null);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Không thể lưu thông số cấu hình.'), { tone: 'error' });
         } finally {
@@ -382,6 +379,7 @@ export const AdminProductPage: React.FC = () => {
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (saving || (editing === 'new' && uploadingImages)) return;
         if (!form.name.trim() || !form.brandId || !form.categoryId) {
             toast('Nhập tên, chọn thương hiệu và danh mục.', { tone: 'error' });
             return;
@@ -400,34 +398,28 @@ export const AdminProductPage: React.FC = () => {
                     toast('Giá khuyến mãi phải lớn hơn 0 và nhỏ hơn giá gốc.', { tone: 'error' });
                     return;
                 }
-                const created = await adminProductApi.create({
-                    name: form.name.trim(),
-                    description: form.description.trim() || form.name.trim(),
-                    price,
-                    brandId: Number(form.brandId),
-                    categoryId: Number(form.categoryId),
-                });
-                if (created?.id) {
-                    const trimmedRam = form.ram.trim();
-                    const trimmedStorage = form.storage.trim();
-                    await adminProductApi.addVariant(created.id, {
-                        productId: created.id,
-                        variantName: `${trimmedRam} - ${trimmedStorage}`,
-                        price,
-                        discountPrice,
-                        status: 'ACTIVE',
-                        color: form.color.trim() || 'Bạc',
-                        ram: trimmedRam,
-                        storage: trimmedStorage,
-                    });
-                    if (specHasAnyValue(createSpec)) {
-                        await adminProductApi.upsertSpecification(created.id, normalizeSpecPayload(createSpec));
-                    }
-                    if (createImages.length > 0) {
-                        const imagePayload = createImages.map(({ imageUrl, isPrimary }) => ({ imageUrl, isPrimary }));
-                        await adminProductApi.updateImages(created.id, imagePayload);
-                    }
+                const specification = specHasAnyValue(createSpec) ? normalizeSpecPayload(createSpec) : undefined;
+                if (specification && exceedsSpecLength(specification)) {
+                    toast(`Mỗi thông số cấu hình tối đa ${SPEC_MAX_LENGTH} ký tự, kể cả đơn vị.`, { tone: 'error' });
+                    return;
                 }
+                await adminProductApi.createWithVariant({
+                    product: {
+                        name: form.name.trim(),
+                        description: form.description.trim() || form.name.trim(),
+                        price,
+                        brandId: Number(form.brandId),
+                        categoryId: Number(form.categoryId),
+                    },
+                    initialVariant: {
+                        ram: form.ram.trim(),
+                        storage: form.storage.trim(),
+                        color: form.color.trim() || 'Bạc',
+                        discountPrice,
+                    },
+                    specification,
+                    images: createImages.map(({ imageUrl, isPrimary }) => ({ imageUrl, isPrimary })),
+                });
                 toast('Đã thêm sản phẩm. Nhập hàng để có tồn kho bán.');
             } else if (editing) {
                 await adminProductApi.update(editing.id, {
@@ -440,10 +432,10 @@ export const AdminProductPage: React.FC = () => {
                 toast('Đã cập nhật sản phẩm.');
             }
             setEditing(null);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Không lưu được sản phẩm.'), { tone: 'error' });
-            await load();
+            reload();
         } finally {
             setSaving(false);
         }
@@ -456,7 +448,7 @@ export const AdminProductPage: React.FC = () => {
             await adminProductApi.setStatus(toggling.id, next);
             toast(next === 'ACTIVE' ? `Đã mở bán ${toggling.name}.` : `Đã ngừng bán ${toggling.name}.`);
             setToggling(null);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Không đổi được trạng thái.'), { tone: 'error' });
         }
@@ -555,7 +547,7 @@ export const AdminProductPage: React.FC = () => {
             setEditingVariant(null);
             const updated = await adminProductApi.getVariants(variantModalProduct.id);
             setProductVariants(updated);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Lưu biến thể thất bại.'), { tone: 'error' });
         } finally {
@@ -571,7 +563,7 @@ export const AdminProductPage: React.FC = () => {
             toast(nextActive ? `Đã mở bán biến thể ${variant.sku}.` : `Đã ngừng bán biến thể ${variant.sku}.`);
             const updated = await adminProductApi.getVariants(variantModalProduct.id);
             setProductVariants(updated);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Cập nhật trạng thái biến thể thất bại.'), { tone: 'error' });
         }
@@ -635,7 +627,7 @@ export const AdminProductPage: React.FC = () => {
             toast('Đã cập nhật danh sách ảnh sản phẩm.');
             setImageList(saved);
             setImageModalProduct(null);
-            await load();
+            reload();
         } catch (err) {
             toast(apiErrorMessage(err, 'Lưu ảnh sản phẩm thất bại.'), { tone: 'error' });
         } finally {
@@ -660,12 +652,15 @@ export const AdminProductPage: React.FC = () => {
                     <Icon name="search" />
                     <input
                         value={keyword}
-                        onChange={(e) => setKeyword(e.target.value)}
+                        onChange={(e) => {
+                            setKeyword(e.target.value);
+                            setPage(1);
+                        }}
                         placeholder="Tìm tên sản phẩm hoặc SKU..."
                         aria-label="Tìm sản phẩm"
                     />
                 </label>
-                <span className="small muted push">{visible.length} sản phẩm</span>
+                {!loading && !error && <span className="small muted push">{total} sản phẩm</span>}
             </div>
 
             {loading ? (
@@ -693,14 +688,14 @@ export const AdminProductPage: React.FC = () => {
                                         {error}
                                     </td>
                                 </tr>
-                            ) : visible.length === 0 ? (
+                            ) : products.length === 0 ? (
                                 <tr>
                                     <td colSpan={9} className="table-empty">
                                         Chưa có sản phẩm phù hợp.
                                     </td>
                                 </tr>
                             ) : (
-                                visible.map((p) => {
+                                products.map((p) => {
                                     const img =
                                         (p.images ?? []).find((i) => i.isPrimary)?.imageUrl ??
                                         p.images?.[0]?.imageUrl;
@@ -717,9 +712,10 @@ export const AdminProductPage: React.FC = () => {
                                                         hint={`${p.categoryName} ${p.name}`}
                                                     />
                                                     <div>
-                                                        <Link to={`/products/${p.id}`} className="primary-cell">
+                                                        <button type="button" className="text-btn primary-cell"
+                                                            onClick={() => setDetails(p)} aria-haspopup="dialog">
                                                             {p.name}
-                                                        </Link>
+                                                        </button>
                                                         <div className="subcell">ID {p.id}</div>
                                                     </div>
                                                 </div>
@@ -796,6 +792,17 @@ export const AdminProductPage: React.FC = () => {
                 </div>
             )}
 
+            {!loading && !error && total > ADMIN_CATALOG_PAGE_SIZE && (
+                <Pagination total={total} page={page} pageSize={ADMIN_CATALOG_PAGE_SIZE} onPageChange={setPage} />
+            )}
+
+            {details && (
+                <AdminProductDetails product={details} onClose={() => setDetails(null)} onEdit={() => {
+                    openForm(details);
+                    setDetails(null);
+                }} />
+            )}
+
             {/* Modal Sửa/Thêm Sản Phẩm */}
             <Modal
                 open={!!editing}
@@ -811,7 +818,7 @@ export const AdminProductPage: React.FC = () => {
                             type="submit"
                             form="product-form"
                             className="btn primary"
-                            disabled={saving}
+                            disabled={saving || (editing === 'new' && uploadingImages)}
                         >
                             {saving ? 'Đang lưu...' : 'Lưu sản phẩm'}
                         </button>

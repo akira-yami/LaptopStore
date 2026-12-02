@@ -1,5 +1,8 @@
 package org.akira.laptopstore.catalog.service;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import org.akira.laptopstore.catalog.dto.request.CreateBrandRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest;
 import org.akira.laptopstore.catalog.dto.response.BrandResponse;
@@ -13,6 +16,8 @@ public interface BrandService {
 
     // Hàm dành cho Admin/Staff: lấy toàn bộ thương hiệu (kể cả active = false / tạm ẩn)
     List<BrandResponse> findAllBrandsForAdmin();
+
+    Page<BrandResponse> findBrandsForAdmin(Pageable pageable);
 
     BrandResponse findBrandById(Long id);
 
