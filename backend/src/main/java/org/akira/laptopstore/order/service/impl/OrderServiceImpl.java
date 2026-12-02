@@ -67,7 +67,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -540,6 +539,13 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
 
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn hàng: " + orderId));
+
+        // Chống xung đột lợi ích: staff/admin đồng thời là khách của đơn không được tự
+        // xử lý đơn của chính mình.
+        if (actorId.equals(order.getUserId())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "SELF_ORDER_OPERATION_FORBIDDEN",
+                    "Không thể tự xử lý đơn hàng của chính mình");
+        }
 
         OrderStatus currentStatus = order.getStatus();
         OrderStatus targetStatus = request.getStatus();

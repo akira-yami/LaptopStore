@@ -29,9 +29,9 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | POST `/me/orders` | order | `hasRole('USER')` (SecurityConfig chặn `/api/v1/me/orders/**`); Idempotency-Key bắt buộc |
 | GET `/me/orders`, `/me/orders/{id}` | order | `hasRole('USER')`; ownership |
 | POST `/me/orders/{id}/cancel` | order | Chủ đơn ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION` (`reason` tùy chọn); chặn nếu `refundHold = true` (`409 REFUND_REVIEW_PENDING`) |
-| GET `/staff/orders`; PUT `/staff/orders/{id}/status` | order | STAFF/ADMIN; chuyển trạng thái (chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`) |
+| GET `/staff/orders`; PUT `/staff/orders/{id}/status` | order | STAFF/ADMIN; chuyển trạng thái (chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`; chặn nếu actor là chủ đơn với `403 SELF_ORDER_OPERATION_FORBIDDEN`) |
 | POST `/me/orders/{id}/payment-session` | payment | USER; ownership; online payable (chặn nếu payment `REFUNDED`) |
-| PUT `/payments/cod` | payment | STAFF/ADMIN; DELIVERED; chống lặp; ghi nhận `collectedByUserId` & `collectedAt` |
+| PUT `/payments/cod` | payment | STAFF/ADMIN; DELIVERED; chống lặp; ghi nhận `collectedByUserId` & `collectedAt` (chặn nếu actor là chủ đơn với `403 SELF_ORDER_OPERATION_FORBIDDEN`) |
 | Provider callback path theo adapter được chốt | payment | Xác minh provider; không dựa JWT khách |
 | POST `/admin/inventory/variants/{variantId}/adjust` | inventory | ADMIN; lý do và `idempotencyKey` (`@NotBlank`) bắt buộc (`operationKey = adj-{variantId}-{idempotencyKey}`) |
 | GET `/staff/inventory/movements` | inventory | STAFF/ADMIN; phân trang |
@@ -117,11 +117,12 @@ Retry cùng key/payload trả order cũ với 200; cùng key khác payload trả
 | GET `/me/refund-requests/{id}/evidence/{evidenceId}` | Chủ đơn | `200` trả ảnh riêng tư |
 | GET `/admin/refund-requests` | ADMIN | `200` trả danh sách phân trang, lọc theo `status` và `orderIds` tùy chọn |
 | GET `/admin/refund-requests/{id}/evidence/{evidenceId}` | ADMIN | `200` trả ảnh riêng tư |
-| PUT `/admin/refund-requests/{id}/decision` | ADMIN | `200` trả yêu cầu đã duyệt hoặc đã từ chối |
+| PUT `/admin/refund-requests/{id}/decision` | ADMIN | `200` trả yêu cầu đã duyệt hoặc đã từ chối; chặn nếu actor là chủ đơn với `403 SELF_REFUND_DECISION_FORBIDDEN` |
 
 Gửi yêu cầu bằng `multipart/form-data` với `reason` bắt buộc (1–1.000 ký tự) và tối đa 3 phần `images` tùy chọn (JPEG/PNG, tối đa 5 MB và 20 triệu điểm ảnh). Số tiền lấy từ thanh toán `PAID` hoặc `totalAmount` của đơn COD chưa thu. Các trạng thái ngoài `CONFIRMED` và `PACKING` trả `409 REFUND_NOT_ALLOWED_FOR_STATUS`. Chủ đơn vẫn xem được yêu cầu và ảnh minh chứng đã lưu.
 
 Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao hàng. `PUT /api/v1/admin/refund-requests/{id}/decision` nhận `{"approved":true}` hoặc `{"approved":false,"note":"Lý do từ chối"}`. Server khóa đơn và xử lý theo trạng thái hiện tại, kể cả yêu cầu cũ ở `DELIVERY_FAILED` hoặc `DELIVERED`.
+- Chống xung đột lợi ích: nếu admin duyệt chính là chủ đơn (`order.userId == actor.id`), chặn với `403 SELF_REFUND_DECISION_FORBIDDEN`. Tài khoản đó vẫn gửi được yêu cầu hoàn tiền với tư cách khách qua `/me/**`.
 - Nếu đơn đang ở `SHIPPING`: chặn duyệt với `409 REFUND_ORDER_STATUS_CHANGED`.
 - Nếu đơn ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`: chuyển đơn sang `CANCELLED`, gọi `restoreForOrder` và `couponService.releaseForOrder`, phát `OrderCancelledEvent(orderId, false)`. Với COD thanh toán `PENDING`, chuyển payment sang `CANCELLED` và không cộng StoreCredit; với đơn đã `PAID` (`VNPAY`/`STORE_CREDIT`), cộng StoreCredit và đặt `PaymentStatus.REFUNDED` (`creditedToStoreCredit: true`).
 - Nếu đơn ở `DELIVERED`: chuyển đơn sang `RETURNED`, gọi `restoreForReturnedOrder`, `couponService.releaseForOrder`, và đảo điểm thưởng qua `LoyaltyService.reversePointsForReturnedOrder` (`LoyaltyTransactionType.REVERSE_ORDER`, key `REVERSE_ORDER_{orderId}`, kẹp mức đảo trong `Math.min(pointsBalance, earnedPoints)`). Nếu payment đã `PAID`, cộng StoreCredit và đặt `PaymentStatus.REFUNDED`.
@@ -135,7 +136,7 @@ Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao 
 
 ## Thu COD (`PUT /api/v1/payments/cod`)
 
-`PUT /api/v1/payments/cod` ghi nhận thu tiền COD bởi `STAFF`/`ADMIN`, cập nhật `payments.status = PAID`, lưu `collectedByUserId` và `collectedAt` (migration V20) và trả về đầy đủ trong `PaymentResponse`.
+`PUT /api/v1/payments/cod` ghi nhận thu tiền COD bởi `STAFF`/`ADMIN`, cập nhật `payments.status = PAID`, lưu `collectedByUserId` và `collectedAt` (migration V20) và trả về đầy đủ trong `PaymentResponse`. Chống xung đột lợi ích: nếu actor chính là chủ đơn (`order.userId == actor.id`), chặn với `403 SELF_ORDER_OPERATION_FORBIDDEN`.
 
 ## Ví StoreCredit
 
@@ -162,6 +163,8 @@ Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao 
 | 400 | VALIDATION_ERROR | Request sai hình dạng/giá trị cơ bản |
 | 401 | UNAUTHENTICATED | Thiếu/sai/hết hạn credential |
 | 403 | ACCESS_DENIED | Có danh tính nhưng sai role |
+| 403 | SELF_ORDER_OPERATION_FORBIDDEN | Staff/Admin tự xử lý đơn hàng của chính mình (status transition, COD) |
+| 403 | SELF_REFUND_DECISION_FORBIDDEN | Admin tự duyệt hoàn tiền đơn hàng của chính mình |
 | 404 | RESOURCE_NOT_FOUND | Không tồn tại hoặc tài nguyên cá nhân không thuộc actor |
 | 409 | INSUFFICIENT_STOCK, PRODUCT_CHANGED, INVALID_ORDER_STATE, DUPLICATE_RESOURCE, IDEMPOTENCY_CONFLICT | Xung đột dữ liệu/trạng thái |
 | 422 | COUPON_NOT_APPLICABLE | Không đáp ứng điều kiện coupon |

@@ -95,8 +95,9 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 |  | `SHIPPING → DELIVERY_FAILED` |
 |  | `DELIVERY_FAILED → SHIPPING` khi giao lại |
 |  | Chuyển trạng thái hợp lệ (bị chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`) |
+|  | Không được tự xử lý đơn của chính mình (`order.userId == actor.id` → `403 SELF_ORDER_OPERATION_FORBIDDEN`); vẫn mua và hủy/hoàn với tư cách khách qua `/me/**` |
 |  | Xem lịch sử trạng thái đơn |
-| **COD** | Xác nhận đã thu tiền COD qua `PUT /api/v1/payments/cod` (lưu `collectedByUserId`, `collectedAt`) |
+| **COD** | Xác nhận đã thu tiền COD qua `PUT /api/v1/payments/cod` (lưu `collectedByUserId`, `collectedAt`; chặn tự thu đơn của chính mình với `403 SELF_ORDER_OPERATION_FORBIDDEN`) |
 |  | Không được giả lập online payment thành công |
 | **Payment** | Xem trạng thái payment, payment transaction và giao dịch cần đối soát |
 | **Inventory** | Xem tồn kho, lịch sử nhập/xuất, sản phẩm sắp hết |
@@ -171,7 +172,7 @@ ADMIN quản lý **cấu hình, dữ liệu lõi và các chức năng quản tr
 |  | Thiết lập thời gian hiệu lực, min order value, discount type/value, max discount |
 |  | Thiết lập tổng usage limit và `usagePerUser` |
 |  | Xem lịch sử sử dụng (release tự động khi hủy/trả/hết hạn đơn; không còn endpoint release thủ công) |
-| **Order & Refund** | Có toàn bộ chức năng xử lý đơn của STAFF; duyệt/từ chối `refund-request` hợp nhất (`PUT /api/v1/admin/refund-requests/{id}/decision`) để hủy đơn hoặc trả hàng `DELIVERED → RETURNED` |
+| **Order & Refund** | Có toàn bộ chức năng xử lý đơn của STAFF; duyệt/từ chối `refund-request` hợp nhất (`PUT /api/v1/admin/refund-requests/{id}/decision`) để hủy đơn hoặc trả hàng `DELIVERED → RETURNED`; không được tự duyệt hoàn tiền đơn của chính mình (`order.userId == actor.id` → `403 SELF_REFUND_DECISION_FORBIDDEN`) |
 | **Payment** | Xem toàn bộ transaction |
 |  | Xem các payment cần đối soát từ status/transaction; quy trình lưu kết quả đối soát thuộc phần mở rộng |
 |  | Theo dõi lỗi payment |

@@ -27,6 +27,10 @@ public interface OrderQueryService {
 
     void validateOrderOwner(Long orderId, Long userId);
 
+    // Chủ sở hữu đơn (order.userId) để module khác chặn xung đột lợi ích
+    // staff/admin thao tác trên đơn của chính mình.
+    Long getOrderOwnerId(Long orderId);
+
     Map<Long, OrderStatus> getOrderStatuses(Collection<Long> orderIds);
 
     void validateOrderForOnlinePayment(Long orderId);

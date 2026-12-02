@@ -340,6 +340,23 @@ class OrderServiceImplTest {
         }
 
         @Test
+        void staffWhoOwnsOrderCannotUpdateStatusOnOwnOrder() {
+                Order order = order(10L, 42L);
+                order.setStatus(OrderStatus.CONFIRMED);
+                when(orders.findByIdForUpdate(10L)).thenReturn(Optional.of(order));
+
+                BusinessException ex = assertThrows(BusinessException.class,
+                                () -> service.updateOrderStatus(42L, 10L,
+                                                new UpdateOrderStatusRequest(OrderStatus.PACKING, "Self")));
+
+                assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+                assertEquals("SELF_ORDER_OPERATION_FORBIDDEN", ex.getCode());
+                assertEquals(OrderStatus.CONFIRMED, order.getStatus());
+                verify(orders, never()).save(any());
+                verify(histories, never()).save(any());
+        }
+
+        @Test
         void userCanCancelUnpaidOnlineOrderAndRestoresStockAndCoupon() {
                 Order order = order(10L, 42L);
                 order.setStatus(OrderStatus.PENDING_PAYMENT);
@@ -1110,16 +1127,17 @@ class OrderServiceImplTest {
                                 .id(1L).order(order).fromStatus(null).toStatus(OrderStatus.WAITING_CONFIRMATION)
                                 .changedAt(Instant.parse("2026-10-01T10:00:00Z")).changedByUserId(42L).build();
                 OrderStatusHistory h2 = OrderStatusHistory.builder()
-                                .id(2L).order(order).fromStatus(OrderStatus.WAITING_CONFIRMATION).toStatus(OrderStatus.CONFIRMED)
-                                .changedAt(Instant.parse("2026-10-01T10:05:00Z")).changedByUserId(99L).note("Đã gọi xác nhận").build();
+                                .id(2L).order(order).fromStatus(OrderStatus.WAITING_CONFIRMATION)
+                                .toStatus(OrderStatus.CONFIRMED)
+                                .changedAt(Instant.parse("2026-10-01T10:05:00Z")).changedByUserId(99L)
+                                .note("Đã gọi xác nhận").build();
 
                 when(orders.findById(50L)).thenReturn(Optional.of(order));
                 when(orderItems.findByOrderId(50L)).thenReturn(List.of());
                 when(histories.findByOrderIdOrderByChangedAtDesc(50L)).thenReturn(List.of(h2, h1));
                 when(userService.getPublicProfiles(java.util.Set.of(99L, 42L))).thenReturn(java.util.Map.of(
                                 42L, new org.akira.laptopstore.user.dto.PublicUserProfile(42L, "Nguyễn Văn A", null),
-                                99L, new org.akira.laptopstore.user.dto.PublicUserProfile(99L, "Nhân Viên B", null)
-                ));
+                                99L, new org.akira.laptopstore.user.dto.PublicUserProfile(99L, "Nhân Viên B", null)));
 
                 var response = serviceWithUsers.getStaffOrder(50L);
 

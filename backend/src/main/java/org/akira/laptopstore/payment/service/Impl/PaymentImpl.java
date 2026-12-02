@@ -10,9 +10,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import org.akira.laptopstore.common.exception.InvalidPaymentException;
+import org.akira.laptopstore.common.exception.InvalidPaymentStatusException;
+import org.akira.laptopstore.common.exception.PaymentAlreadyExistsException;
+import org.akira.laptopstore.common.exception.PaymentNotFoundException;
 import org.akira.laptopstore.exception.BusinessException;
+import org.akira.laptopstore.order.service.OrderQueryService;
 import org.akira.laptopstore.payment.dto.request.RecordCodPaymentRequest;
-import org.springframework.http.HttpStatus;
 import org.akira.laptopstore.payment.dto.request.StartPaymentRequest;
 import org.akira.laptopstore.payment.dto.response.PaymentResponse;
 import org.akira.laptopstore.payment.dto.response.PaymentSessionResponse;
@@ -27,15 +31,11 @@ import org.akira.laptopstore.payment.repository.PaymentRepository;
 import org.akira.laptopstore.payment.repository.PaymentTransactionRepository;
 import org.akira.laptopstore.payment.service.PaymentService;
 import org.akira.laptopstore.payment.service.PaymentTransactionService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.akira.laptopstore.order.service.OrderQueryService;
-import lombok.RequiredArgsConstructor;
 
-import org.akira.laptopstore.common.exception.PaymentNotFoundException;
-import org.akira.laptopstore.common.exception.PaymentAlreadyExistsException;
-import org.akira.laptopstore.common.exception.InvalidPaymentException;
-import org.akira.laptopstore.common.exception.InvalidPaymentStatusException;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -73,8 +73,10 @@ public class PaymentImpl implements PaymentService {
                         throw new InvalidPaymentException(
                                         "Unsupported payment method");
                 }
-                // Idempotent: vì OrderCreatedEvent đã tự khởi tạo Payment PENDING cùng transaction tạo đơn,
-                // nên nếu client gọi lại POST /payments với cùng phương thức và Payment còn PENDING thì trả về bản ghi sẵn có.
+                // Idempotent: vì OrderCreatedEvent đã tự khởi tạo Payment PENDING cùng
+                // transaction tạo đơn,
+                // nên nếu client gọi lại POST /payments với cùng phương thức và Payment còn
+                // PENDING thì trả về bản ghi sẵn có.
                 Payment existing = paymentRepository.findByOrderId(request.getOrderId()).orElse(null);
                 if (existing != null) {
                         if (existing.getMethod() == request.getMethod()
@@ -173,6 +175,12 @@ public class PaymentImpl implements PaymentService {
 
                         throw new InvalidPaymentStatusException(
                                         "Only PENDING payment can be marked as paid");
+                }
+                // Chống xung đột lợi ích: staff/admin đồng thời là khách của đơn không được tự
+                // thu COD đơn của chính mình.
+                if (actorId.equals(orderQueryService.getOrderOwnerId(request.getOrderId()))) {
+                        throw new BusinessException(HttpStatus.FORBIDDEN, "SELF_ORDER_OPERATION_FORBIDDEN",
+                                        "Không thể tự thu tiền đơn hàng của chính mình");
                 }
                 orderQueryService.validateOrderDelivered(request.getOrderId());
 
@@ -350,8 +358,10 @@ public class PaymentImpl implements PaymentService {
         }
 
         /**
-         * Chỉ ghi đè vnp_ReturnUrl khi request xuất phát từ loopback localhost (tránh Open Redirect
-         * nhưng vẫn đảm bảo chạy local không bị callback nhầm sang URL production trong .env).
+         * Chỉ ghi đè vnp_ReturnUrl khi request xuất phát từ loopback localhost (tránh
+         * Open Redirect
+         * nhưng vẫn đảm bảo chạy local không bị callback nhầm sang URL production trong
+         * .env).
          */
         private String resolveLocalReturnUrl(String requestOrigin) {
                 if (requestOrigin == null || requestOrigin.isBlank()) {

@@ -1,6 +1,13 @@
 package org.akira.laptopstore.order.service.impl;
 
-import lombok.RequiredArgsConstructor;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
 import org.akira.laptopstore.order.dto.response.OrderItemReviewInfo;
@@ -16,13 +23,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.util.Collection;
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-import java.time.Duration;
-import java.time.Instant;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -65,7 +66,8 @@ public class OrderQueryServiceImpl implements OrderQueryService {
                 .toList();
         Map<Long, PublicUserProfile> profiles = userService.getPublicProfiles(userIds);
         return items.stream()
-                .map(item -> toReviewInfo(item, item.getOrder() != null ? profiles.get(item.getOrder().getUserId()) : null))
+                .map(item -> toReviewInfo(item,
+                        item.getOrder() != null ? profiles.get(item.getOrder().getUserId()) : null))
                 .toList();
     }
 
@@ -111,6 +113,11 @@ public class OrderQueryServiceImpl implements OrderQueryService {
         if (!order.getUserId().equals(userId)) {
             throw new AccessDeniedException("You do not own this order");
         }
+    }
+
+    @Override
+    public Long getOrderOwnerId(Long orderId) {
+        return findOrderOrThrow(orderId).getUserId();
     }
 
     @Override

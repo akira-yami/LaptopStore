@@ -207,7 +207,8 @@ class RefundRequestIntegrationTest {
         @ParameterizedTest
         @EnumSource(CheckoutPaymentMethod.class)
         void allowsNewRequestsOnlyBeforeShippingForEachPaymentMethod(CheckoutPaymentMethod method) throws Exception {
-                jdbc.update("UPDATE orders SET payment_method = ?, status = 'PACKING' WHERE id = ?", method.name(), orderId);
+                jdbc.update("UPDATE orders SET payment_method = ?, status = 'PACKING' WHERE id = ?", method.name(),
+                                orderId);
                 jdbc.update("UPDATE payments SET method = ?, status = ? WHERE order_id = ?",
                                 method.name(), method == CheckoutPaymentMethod.COD ? "PENDING" : "PAID", orderId);
                 String ownRequest = "/api/v1/me/orders/" + orderId + "/refund-request";
@@ -299,6 +300,74 @@ class RefundRequestIntegrationTest {
                 assertEquals(1, (int) jdbc.queryForObject(
                                 "SELECT COUNT(*) FROM store_credit_entries WHERE order_id = ? AND kind = 'CANCELLATION'",
                                 Integer.class, orderId));
+        }
+
+        @Test
+        void ownerActingAsStaffOrAdminCannotOperateOnOwnOrder() throws Exception {
+                // owner của orderId đồng thời có quyền STAFF và ADMIN.
+                CustomUserDetails ownerStaff = new CustomUserDetails(owner.getId(), owner.getUsername(), null,
+                                "unused", 0, "ACTIVE",
+                                List.of(new SimpleGrantedAuthority("ROLE_USER"),
+                                                new SimpleGrantedAuthority("ROLE_STAFF"),
+                                                new SimpleGrantedAuthority("ROLE_ADMIN")));
+
+                // (a) chuyển trạng thái đơn của chính mình -> 403
+                // SELF_ORDER_OPERATION_FORBIDDEN
+                mvc.perform(put("/api/v1/staff/orders/" + orderId + "/status").with(user(ownerStaff))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"PACKING\"}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("SELF_ORDER_OPERATION_FORBIDDEN"));
+
+                // staff khác (không phải chủ đơn) vẫn thao tác được.
+                mvc.perform(put("/api/v1/staff/orders/" + orderId + "/status").with(user(staff))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"PACKING\"}"))
+                                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PACKING"));
+
+                // (c) tự duyệt hoàn tiền đơn của chính mình -> 403
+                // SELF_REFUND_DECISION_FORBIDDEN
+                var submitted = mvc.perform(multipart("/api/v1/me/orders/" + orderId + "/refund-request")
+                                .param("reason", "Khách đổi ý").with(user(owner)))
+                                .andExpect(status().isCreated()).andReturn();
+                long requestId = jsonLong(submitted, "$.id");
+                mvc.perform(put("/api/v1/admin/refund-requests/" + requestId + "/decision").with(user(ownerStaff))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"approved\":false,\"note\":\"Tự xử lý\"}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("SELF_REFUND_DECISION_FORBIDDEN"));
+                // admin khác vẫn xử lý được.
+                mvc.perform(put("/api/v1/admin/refund-requests/" + requestId + "/decision").with(user(admin))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"approved\":false,\"note\":\"Không đủ điều kiện\"}"))
+                                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        }
+
+        @Test
+        void ownerActingAsStaffCannotCollectOwnCodOrder() throws Exception {
+                Long codOrderId = jdbc.queryForObject("""
+                                INSERT INTO orders (user_id, order_code, status, subtotal, total_amount,
+                                                    recipient_name, recipient_phone, shipping_address, payment_method)
+                                VALUES (?, ?, 'DELIVERED', 250000, 250000, 'Buyer', '0900000000', 'Address', 'COD')
+                                RETURNING id
+                                """, Long.class, owner.getId(), UUID.randomUUID().toString());
+                jdbc.update("INSERT INTO payments (order_id, method, amount, status) VALUES (?, 'COD', 250000, 'PENDING')",
+                                codOrderId);
+
+                CustomUserDetails ownerStaff = new CustomUserDetails(owner.getId(), owner.getUsername(), null,
+                                "unused", 0, "ACTIVE",
+                                List.of(new SimpleGrantedAuthority("ROLE_USER"),
+                                                new SimpleGrantedAuthority("ROLE_STAFF")));
+
+                // (b) tự xác nhận thu COD đơn của chính mình -> 403
+                // SELF_ORDER_OPERATION_FORBIDDEN
+                mvc.perform(put("/api/v1/payments/cod").with(user(ownerStaff))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":" + codOrderId + "}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("SELF_ORDER_OPERATION_FORBIDDEN"));
+
+                // staff khác thu COD vẫn thành công.
+                mvc.perform(put("/api/v1/payments/cod").with(user(staff))
+                                .contentType(MediaType.APPLICATION_JSON).content("{\"orderId\":" + codOrderId + "}"))
+                                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
         }
 
         @Test

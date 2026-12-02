@@ -1,6 +1,16 @@
 package org.akira.laptopstore.payment.service.Impl;
 
-import lombok.RequiredArgsConstructor;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
@@ -25,15 +35,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.time.Instant;
-import java.util.List;
-import java.util.Locale;
-import java.util.Optional;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -41,8 +43,8 @@ public class RefundRequestServiceImpl implements RefundRequestService {
     private static final int MAX_IMAGES = 3;
     private static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
     private static final long MAX_IMAGE_PIXELS = 20_000_000;
-    private static final List<RefundRequestStatus> BLOCKING_STATUSES =
-            List.of(RefundRequestStatus.PENDING, RefundRequestStatus.APPROVED);
+    private static final List<RefundRequestStatus> BLOCKING_STATUSES = List.of(RefundRequestStatus.PENDING,
+            RefundRequestStatus.APPROVED);
 
     private final OrderQueryService orderQueryService;
     private final OrderRefundService orderRefundService;
@@ -81,7 +83,8 @@ public class RefundRequestServiceImpl implements RefundRequestService {
 
         BigDecimal refundAmount = (payment != null && payment.getStatus() == PaymentStatus.PAID)
                 ? payment.getAmount()
-                : (eligibility.totalAmount() != null ? eligibility.totalAmount() : orderQueryService.getOrderTotalAmount(orderId));
+                : (eligibility.totalAmount() != null ? eligibility.totalAmount()
+                        : orderQueryService.getOrderTotalAmount(orderId));
 
         var refund = refundRepository.save(RefundRequest.builder()
                 .orderId(orderId)
@@ -97,7 +100,8 @@ public class RefundRequestServiceImpl implements RefundRequestService {
                         .content(file.content())
                         .build())
                 .toList());
-        return toResponse(refund, eligibility.status(), savedImages.stream().map(RefundRequestEvidence::getId).toList());
+        return toResponse(refund, eligibility.status(),
+                savedImages.stream().map(RefundRequestEvidence::getId).toList());
     }
 
     @Override
@@ -126,6 +130,12 @@ public class RefundRequestServiceImpl implements RefundRequestService {
     public RefundRequestResponse review(Long adminId, Long requestId, boolean approved, String note) {
         var refund = refundRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy yêu cầu hoàn tiền"));
+        // Chống xung đột lợi ích: admin đồng thời là khách của đơn không được tự duyệt
+        // hoàn tiền đơn của chính mình.
+        if (adminId.equals(orderQueryService.getOrderOwnerId(refund.getOrderId()))) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "SELF_REFUND_DECISION_FORBIDDEN",
+                    "Không thể tự duyệt hoàn tiền cho đơn hàng của chính mình");
+        }
         var decision = approved ? RefundRequestStatus.APPROVED : RefundRequestStatus.REJECTED;
         if (refund.getStatus() == decision) {
             return toResponse(refund);
@@ -191,7 +201,8 @@ public class RefundRequestServiceImpl implements RefundRequestService {
     }
 
     private RefundRequestResponse toResponse(RefundRequest refund, OrderStatus orderStatus, List<Long> evidenceIds) {
-        return new RefundRequestResponse(refund.getId(), refund.getOrderId(), orderStatus, refund.getAmount(), refund.getReason(),
+        return new RefundRequestResponse(refund.getId(), refund.getOrderId(), orderStatus, refund.getAmount(),
+                refund.getReason(),
                 refund.getStatus(), refund.getCreatedAt(), refund.getReviewedAt(), refund.getReviewedByUserId(),
                 refund.getReviewNote(), refund.isCreditedToStoreCredit(), evidenceIds);
     }
