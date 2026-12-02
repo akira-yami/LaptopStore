@@ -4,6 +4,7 @@ import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import React from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useWorkspaceControls } from './useWorkspaceControls';
+import './AdminLayout.css';
 
 const adminNavigation: { label: string; links: { to: string; label: string; icon: IconName }[] }[] = [
   {
@@ -70,11 +71,17 @@ export const AdminLayout: React.FC = () => {
           <button type="button" className="icon-btn mobile-only" aria-label="Mở menu" aria-controls="admin-sidebar" aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(true)}>
             <Icon name="menu" />
           </button>
-          <span className="workspace-header-title"><Icon name="shield" /> Quản trị hệ thống</span>
+          <div className="admin-identity">
+            <span className="admin-identity-icon" aria-hidden="true"><Icon name="shield" /></span>
+            <span className="admin-identity-text">
+              <span className="admin-role-label">Admin</span>
+              <strong>Quản trị hệ thống</strong>
+            </span>
+          </div>
           <div className="push">
             <ThemeToggle />
             <div className="avatar workspace-avatar" aria-hidden="true">{initials}</div>
-            <div className="user-name">{accountName}<small>Quản trị viên</small></div>
+            <div className="user-name">{accountName}</div>
           </div>
         </header>
         <main id="main" className="ops-main"><Outlet /></main>

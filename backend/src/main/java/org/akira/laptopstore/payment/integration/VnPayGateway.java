@@ -3,6 +3,7 @@ package org.akira.laptopstore.payment.integration;
 import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -13,12 +14,10 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.akira.laptopstore.payment.config.VnPayProperties;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.util.StringUtils;
-import java.security.MessageDigest;
 
 @Component
 @RequiredArgsConstructor

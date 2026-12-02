@@ -1,0 +1,119 @@
+.admin-workspace {
+  --workspace-page: #f4f7fb;
+  --workspace-tint: #edf2f9;
+  --workspace-line: #dce5f1;
+  --admin-sidebar: #14243c;
+  --admin-sidebar-line: #304361;
+  --admin-sidebar-text: #d3dfef;
+  --admin-sidebar-accent: #a9c9ff;
+  --admin-accent: #2458ac;
+  --admin-accent-surface: #e8f0ff;
+}
+
+.app-theme[data-theme="dark"] .admin-workspace {
+  --workspace-page: #151c27;
+  --workspace-tint: #202b3b;
+  --workspace-line: #344157;
+  --admin-sidebar: #0f192a;
+  --admin-accent: #a9c9ff;
+  --admin-accent-surface: #253853;
+}
+
+.admin-workspace .sidebar {
+  background: var(--admin-sidebar);
+  border-color: var(--admin-sidebar-line);
+}
+
+.admin-workspace .sidebar :is(.brand, .workspace-sidebar-top .icon-btn) {
+  color: #fff;
+}
+
+.admin-workspace .sidebar .workspace-sidebar-top .icon-btn {
+  background: transparent;
+  border-color: var(--admin-sidebar-line);
+}
+
+.admin-workspace .sidebar .nav-label {
+  color: var(--admin-sidebar-accent);
+}
+
+.admin-workspace .sidebar :is(nav a, .sidebar-bottom > a, .sidebar-bottom > button) {
+  color: var(--admin-sidebar-text);
+}
+
+.admin-workspace .sidebar :is(nav a, .sidebar-bottom > a, .sidebar-bottom > button):hover {
+  color: #fff;
+  background: #ffffff12;
+}
+
+.admin-workspace .sidebar nav a.active {
+  color: #fff;
+  background: #2c4973;
+  box-shadow: inset 3px 0 0 var(--admin-sidebar-accent);
+}
+
+.admin-workspace .sidebar :focus-visible {
+  outline-color: var(--admin-sidebar-accent);
+}
+
+.admin-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.admin-identity-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--admin-accent-surface);
+  color: var(--admin-accent);
+}
+
+.admin-identity-icon .icon {
+  width: 19px;
+  height: 19px;
+}
+
+.admin-identity-text {
+  display: grid;
+  gap: 2px;
+  line-height: 1.25;
+}
+
+.admin-identity-text strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-role-label {
+  color: var(--admin-accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.1px;
+  text-transform: uppercase;
+}
+
+.admin-workspace .ops-main .page-heading .eyebrow {
+  color: var(--admin-accent);
+}
+
+@media (max-width: 390px) {
+  .admin-identity {
+    gap: 7px;
+  }
+
+  .admin-identity-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .admin-identity-text strong {
+    font-size: 12px;
+  }
+}
