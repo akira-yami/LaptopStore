@@ -106,6 +106,24 @@ export interface OrderDashboardSummary {
   deliveredRevenue: number | null;
 }
 
+export interface RevenuePoint {
+  date: string;
+  revenue: number;
+  orderCount: number;
+}
+
+export interface TopSellingProduct {
+  productId: number;
+  productName: string;
+  totalQuantitySold: number;
+  totalRevenue: number | null;
+}
+
+export interface OrderDashboardAnalytics {
+  revenueSeries: RevenuePoint[] | null;
+  topSellingProducts: TopSellingProduct[];
+}
+
 export interface PageResponse<T> {
   content: T[];
   totalElements: number;

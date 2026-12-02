@@ -1,6 +1,8 @@
 package org.akira.laptopstore.order.repository;
 
 import org.akira.laptopstore.order.entity.OrderItem;
+import org.akira.laptopstore.order.entity.enums.OrderStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,4 +27,13 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long> {
 
     @Query("select oi.order.id, coalesce(sum(oi.quantity), 0) from OrderItem oi where oi.order.id in :orderIds group by oi.order.id")
     List<Object[]> sumQuantitiesByOrderIds(@Param("orderIds") Collection<Long> orderIds);
+
+    @Query("""
+            select oi.productId, max(oi.productName), coalesce(sum(oi.quantity), 0), coalesce(sum(oi.unitPrice * oi.quantity), 0)
+            from OrderItem oi
+            where oi.order.status = :status
+            group by oi.productId
+            order by sum(oi.quantity) desc, oi.productId asc
+            """)
+    List<Object[]> findTopSellingProductsByOrderStatus(@Param("status") OrderStatus status, Pageable pageable);
 }

@@ -25,7 +25,7 @@ export const AIChatWidget: React.FC = () => {
   const [showInvitation, setShowInvitation] = useState(false);
   const [input, setInput] = useState('');
   const { messages, loading, send, variantIds, clearContext } = useAIChat(
-    'Chào bạn, mình là Ladux. Chọn một gợi ý bên dưới hoặc đặt câu hỏi của bạn.',
+    'Chào bạn nha! Mình là Ladux — bạn cứ nói tầm giá hoặc việc cần làm, để mình lọc kèo laptop chân ái ngon nhất cho bạn nhé!',
   );
   const panelRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);

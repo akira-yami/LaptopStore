@@ -61,4 +61,7 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
 
     @Query("select o.status, count(o), coalesce(sum(o.totalAmount), 0) from Order o group by o.status")
     List<Object[]> summarizeByStatus();
+
+    @Query("select o.createdAt, o.totalAmount from Order o where o.status = :status and o.createdAt >= :since order by o.createdAt asc")
+    List<Object[]> findStatusAmountsSince(@Param("status") OrderStatus status, @Param("since") Instant since);
 }

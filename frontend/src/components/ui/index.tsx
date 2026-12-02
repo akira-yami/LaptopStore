@@ -11,8 +11,19 @@ export { ToastProvider, useToast } from './Toast';
 export const formatMoney = (value?: number | null) =>
   new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND', maximumFractionDigits: 0 }).format(Number(value) || 0);
 
-export const formatDateTime = (iso?: string | null) =>
-  iso ? new Date(iso).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+const ISO_LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
+export const formatDateTime = (iso?: string | null) => {
+  if (!iso) return '—';
+  const normalized = ISO_LOCAL_DATETIME_RE.test(iso.trim()) ? `${iso.trim()}Z` : iso.trim();
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('vi-VN', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  });
+};
 
 /** Lấy thông báo lỗi từ response backend (message) hoặc dùng câu mặc định. */
 export const apiErrorMessage = (err: unknown, fallback: string) => {

@@ -5,7 +5,11 @@ import { catalogApi } from '@/modules/catalog/api/catalogApi';
 import { inventoryApi } from '@/modules/inventory/api/inventoryApi';
 import { InventoryStock } from '@/modules/inventory/types';
 import { orderApi } from '@/modules/order/api/orderApi';
-import { OrderDashboardSummary, OrderSummary } from '@/modules/order/types';
+import { OrderDashboardAnalytics, OrderDashboardSummary, OrderSummary } from '@/modules/order/types';
+import { LowStockChart } from '../components/LowStockChart';
+import { RevenueOverTimeChart } from '../components/RevenueOverTimeChart';
+import { TopSellingProductsChart } from '../components/TopSellingProductsChart';
+import '../components/DashboardCharts.css';
 
 const Metric: React.FC<{ label: string; value: React.ReactNode; sub: string; icon: IconName; tone?: '' | 'warn' | 'bad' }> = ({ label, value, sub, icon, tone = '' }) => (
   <div className="metric">
@@ -15,7 +19,7 @@ const Metric: React.FC<{ label: string; value: React.ReactNode; sub: string; ico
   </div>
 );
 
-/** Tổng quan Staff/Admin: số liệu lấy từ API tổng hợp đơn hàng, kho và catalog. */
+/** Tổng quan Staff/Admin: số liệu và biểu đồ lấy từ API đơn hàng, kho và catalog. */
 export const OpsDashboardPage: React.FC<{ workspace: 'admin' | 'staff' }> = ({ workspace }) => {
   const isAdmin = workspace === 'admin';
   const [orders, setOrders] = useState<OrderSummary[]>([]);
@@ -23,6 +27,11 @@ export const OpsDashboardPage: React.FC<{ workspace: 'admin' | 'staff' }> = ({ w
   const [totalOrders, setTotalOrders] = useState<number | null>(null);
   const [lowStock, setLowStock] = useState<InventoryStock[] | null>(null);
   const [productCount, setProductCount] = useState<number | null>(null);
+
+  const [revenueDays, setRevenueDays] = useState<number>(30);
+  const [analytics, setAnalytics] = useState<OrderDashboardAnalytics | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState<boolean>(true);
+  const [analyticsError, setAnalyticsError] = useState<boolean>(false);
 
   useEffect(() => {
     orderApi.getAllForStaff({ page: 0, size: 6 })
@@ -34,6 +43,34 @@ export const OpsDashboardPage: React.FC<{ workspace: 'admin' | 'staff' }> = ({ w
     inventoryApi.getLowStockVariants(5).then((r) => setLowStock(r.data)).catch(() => setLowStock(null));
     catalogApi.searchProducts({ page: 0, size: 1 }).then((p) => setProductCount(p.totalElements)).catch(() => setProductCount(null));
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setAnalyticsLoading(true);
+    setAnalyticsError(false);
+
+    orderApi.getDashboardAnalytics({ days: revenueDays, topLimit: 5 })
+      .then((data) => {
+        if (!cancelled) {
+          setAnalytics(data);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAnalytics(null);
+          setAnalyticsError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setAnalyticsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [revenueDays]);
 
   const pending = summary?.pendingCount ?? 0;
   const inProgress = summary?.inProgressCount ?? 0;
@@ -68,51 +105,54 @@ export const OpsDashboardPage: React.FC<{ workspace: 'admin' | 'staff' }> = ({ w
         />
       </div>
 
-      <div className="ops-cols">
-        <section className="panel">
-          <div className="row between" style={{ marginBottom: 14 }}>
-            <h3>Đơn hàng gần đây</h3>
-            <Link to="../orders" className="text-btn small">Xem tất cả <Icon name="arrow-right" /></Link>
-          </div>
-          <div className="table-wrap" style={{ border: 0 }}>
-            <table className="data-table">
-              <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr><td colSpan={4} className="table-empty">{totalOrders === null ? 'Không tải được đơn hàng.' : 'Chưa có đơn hàng.'}</td></tr>
-                ) : orders.slice(0, 6).map((o) => (
-                  <tr key={o.id}>
-                    <td>
-                      <Link to={`../orders/${o.id}`} className="primary-cell">#{o.orderCode}</Link>
-                      <div className="subcell">{formatDateTime(o.createdAt)}</div>
-                    </td>
-                    <td>{o.recipientName}</td>
-                    <td>{formatMoney(o.totalAmount)}</td>
-                    <td><OrderStatusBadge status={o.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className="panel">
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <h3>Sắp hết hàng</h3>
-            <Link to="../inventory?low=1" className="text-btn small">Kho hàng <Icon name="arrow-right" /></Link>
-          </div>
-          {lowStock === null ? <p className="small muted">Không tải được dữ liệu kho.</p> : lowStock.length === 0 ? (
-            <p className="small muted" style={{ marginTop: 10 }}>Tồn kho đang ổn định.</p>
-          ) : lowStock.slice(0, 6).map((s) => (
-            <div key={s.variantId} className="row between" style={{ padding: '12px 0', borderBottom: '1px solid var(--line)' }}>
-              <div style={{ minWidth: 0 }}>
-                <strong className="small" style={{ display: 'block' }}>{s.productName}</strong>
-                <span className="small muted">{s.sku}</span>
-              </div>
-              <span className={`badge ${s.quantity === 0 ? 'red' : 'orange'}`}>{s.quantity} máy</span>
-            </div>
-          ))}
-        </section>
+      <div className="ops-charts-stack">
+        {isAdmin && (
+          <RevenueOverTimeChart
+            data={analytics?.revenueSeries ?? null}
+            loading={analyticsLoading}
+            error={analyticsError}
+            days={revenueDays}
+            onChangeDays={setRevenueDays}
+          />
+        )}
+
+        <div className="ops-charts-grid">
+          <TopSellingProductsChart
+            items={analytics?.topSellingProducts ?? null}
+            loading={analyticsLoading}
+            error={analyticsError}
+            showRevenue={isAdmin}
+          />
+          <LowStockChart items={lowStock} threshold={5} />
+        </div>
       </div>
+
+      <section className="panel">
+        <div className="row between" style={{ marginBottom: 14 }}>
+          <h3>Đơn hàng gần đây</h3>
+          <Link to="../orders" className="text-btn small">Xem tất cả <Icon name="arrow-right" /></Link>
+        </div>
+        <div className="table-wrap" style={{ border: 0 }}>
+          <table className="data-table">
+            <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
+            <tbody>
+              {orders.length === 0 ? (
+                <tr><td colSpan={4} className="table-empty">{totalOrders === null ? 'Không tải được đơn hàng.' : 'Chưa có đơn hàng.'}</td></tr>
+              ) : orders.slice(0, 6).map((o) => (
+                <tr key={o.id}>
+                  <td>
+                    <Link to={`../orders/${o.id}`} className="primary-cell">#{o.orderCode}</Link>
+                    <div className="subcell">{formatDateTime(o.createdAt)}</div>
+                  </td>
+                  <td>{o.recipientName}</td>
+                  <td>{formatMoney(o.totalAmount)}</td>
+                  <td><OrderStatusBadge status={o.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </>
   );
 };

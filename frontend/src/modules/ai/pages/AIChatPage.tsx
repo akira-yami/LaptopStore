@@ -16,7 +16,7 @@ const SUGGESTIONS = [
 export const AIChatPage: React.FC = () => {
   const navigate = useNavigate();
   const { messages, loading, send, reset, variantIds, clearContext } = useAIChat(
-    'Chào bạn! Mình là Ladux, trợ lý AI của LaptopStore. Mình có thể tìm laptop, kiểm tra đơn hàng của bạn và tra cứu khuyến mãi đang áp dụng.',
+    'Chào bạn nha! Mình là Ladux, trợ lý tư vấn ruột của LaptopStore. Bạn cần săn máy ngon đúng gu, soi mã giảm giá hời hay check đơn hàng cứ nhắn mình lo hết cho!',
   );
   const [input, setInput] = useState('');
   const listRef = useRef<HTMLDivElement>(null);

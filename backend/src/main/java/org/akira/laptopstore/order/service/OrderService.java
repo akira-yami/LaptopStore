@@ -4,6 +4,7 @@ import org.akira.laptopstore.order.dto.request.CheckoutPreviewRequest;
 import org.akira.laptopstore.order.dto.request.CreateOrderRequest;
 import org.akira.laptopstore.order.dto.request.UpdateOrderStatusRequest;
 import org.akira.laptopstore.order.dto.response.CheckoutPreviewResponse;
+import org.akira.laptopstore.order.dto.response.OrderDashboardAnalyticsResponse;
 import org.akira.laptopstore.order.dto.response.OrderDashboardSummaryResponse;
 import org.akira.laptopstore.order.dto.response.OrderResponse;
 import org.akira.laptopstore.order.dto.response.OrderSummaryResponse;
@@ -35,6 +36,8 @@ public interface OrderService {
     Page<OrderSummaryResponse> getAllOrders(OrderStatus status, String keyword, Pageable pageable);
 
     OrderDashboardSummaryResponse getDashboardSummary();
+
+    OrderDashboardAnalyticsResponse getDashboardAnalytics(int days, int topLimit, boolean includeRevenue);
 
     OrderResponse updateOrderStatus(Long actorId, Long orderId, UpdateOrderStatusRequest request);
 

@@ -1,0 +1,12 @@
+{
+  "verdict": "APPROVED",
+  "findings": [
+    "Empty trusted-proxy default collapses buckets behind a real proxy — correct against spoofing but all traffic shares one IP key until AI_RATE_LIMIT_TRUSTED_PROXIES is set; ensure deployment config sets it when behind Cloudflare/Railway.",
+    "Token spend always estimated, never real usage — content() does not expose provider usage so chars/4 is the only measure; accept as an API limitation or revisit if a usage-bearing call path is added.",
+    "max-tokens / timeout have no direct assertion test — both applied via Spring AI binding and a RestClientCustomizer; proof is by construction, not a test asserting the deadline/option is in effect.",
+    "Lazy window eviction only above 50k entries — map swept only when it crosses MAX_TRACKED_WINDOWS; memory bounded in practice but not a hard cap. Fine for project scale.",
+    "Persona rewrite is an out-of-scope behavioral change — the sales-closing voice is a deliberate product decision riding in this security commit; confirm product sign-off and that it stays within the honesty rules.",
+    "Unrelated hibernate.jdbc.time_zone=UTC bundled in — a one-line JPA config change unrelated to AI cost/rate-limit; harmless but scope creep in this commit."
+  ],
+  "reviewDoc": "c:\\Users\\ADMIN\\OneDrive\\Desktop\\j2ee\\LaptopStore\\.agents\\tasks\\ai-security-ratelimit\\review.md"
+}

@@ -6,6 +6,7 @@ import org.akira.laptopstore.order.dto.request.CheckoutPreviewRequest;
 import org.akira.laptopstore.order.dto.request.CreateOrderRequest;
 import org.akira.laptopstore.order.dto.request.UpdateOrderStatusRequest;
 import org.akira.laptopstore.order.dto.response.CheckoutPreviewResponse;
+import org.akira.laptopstore.order.dto.response.OrderDashboardAnalyticsResponse;
 import org.akira.laptopstore.order.dto.response.OrderDashboardSummaryResponse;
 import org.akira.laptopstore.order.dto.response.OrderPageResponse;
 import org.akira.laptopstore.order.dto.response.OrderResponse;
@@ -86,6 +87,19 @@ public class OrderController {
                     .build());
         }
         return ResponseEntity.ok(summary);
+    }
+
+    // Dữ liệu biểu đồ Dashboard (ADMIN xem doanh thu theo thời gian + top bán chạy; STAFF chỉ xem top bán chạy, ẩn doanh thu)
+    @GetMapping("/staff/orders/analytics")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public ResponseEntity<OrderDashboardAnalyticsResponse> getDashboardAnalytics(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(name = "days", defaultValue = "30") int days,
+            @RequestParam(name = "topLimit", defaultValue = "5") int topLimit
+    ) {
+        boolean isAdmin = userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(orderService.getDashboardAnalytics(days, topLimit, isAdmin));
     }
 
     // Lấy chi tiết 1 đơn hàng

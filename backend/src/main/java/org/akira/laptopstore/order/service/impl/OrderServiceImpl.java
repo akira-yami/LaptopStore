@@ -3,8 +3,11 @@ package org.akira.laptopstore.order.service.impl;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,10 +32,13 @@ import org.akira.laptopstore.order.dto.request.CheckoutPreviewRequest;
 import org.akira.laptopstore.order.dto.request.CreateOrderRequest;
 import org.akira.laptopstore.order.dto.request.UpdateOrderStatusRequest;
 import org.akira.laptopstore.order.dto.response.CheckoutPreviewResponse;
+import org.akira.laptopstore.order.dto.response.OrderDashboardAnalyticsResponse;
 import org.akira.laptopstore.order.dto.response.OrderDashboardSummaryResponse;
 import org.akira.laptopstore.order.dto.response.OrderItemResponse;
 import org.akira.laptopstore.order.dto.response.OrderResponse;
 import org.akira.laptopstore.order.dto.response.OrderSummaryResponse;
+import org.akira.laptopstore.order.dto.response.RevenuePointResponse;
+import org.akira.laptopstore.order.dto.response.TopSellingProductResponse;
 import org.akira.laptopstore.order.entity.Order;
 import org.akira.laptopstore.order.entity.OrderItem;
 import org.akira.laptopstore.order.entity.OrderStatusHistory;
@@ -513,6 +519,92 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
                 .deliveredCount(deliveredCount)
                 .deliveredRevenue(deliveredRevenue)
                 .build();
+    }
+
+    private static final ZoneId DASHBOARD_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final int DEFAULT_ANALYTICS_DAYS = 30;
+    private static final int MAX_ANALYTICS_DAYS = 365;
+    private static final int DEFAULT_TOP_PRODUCTS_LIMIT = 5;
+    private static final int MAX_TOP_PRODUCTS_LIMIT = 20;
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderDashboardAnalyticsResponse getDashboardAnalytics(int days, int topLimit, boolean includeRevenue) {
+        int safeDays = days <= 0 ? DEFAULT_ANALYTICS_DAYS : Math.min(days, MAX_ANALYTICS_DAYS);
+        int safeTopLimit = topLimit <= 0 ? DEFAULT_TOP_PRODUCTS_LIMIT : Math.min(topLimit, MAX_TOP_PRODUCTS_LIMIT);
+
+        List<RevenuePointResponse> revenueSeries = includeRevenue ? buildRevenueSeries(safeDays) : null;
+        List<TopSellingProductResponse> topProducts = buildTopSellingProducts(safeTopLimit, includeRevenue);
+
+        return OrderDashboardAnalyticsResponse.builder()
+                .revenueSeries(revenueSeries)
+                .topSellingProducts(topProducts)
+                .build();
+    }
+
+    private List<RevenuePointResponse> buildRevenueSeries(int days) {
+        LocalDate today = LocalDate.now(DASHBOARD_ZONE);
+        LocalDate startDate = today.minusDays(days - 1L);
+        Instant since = startDate.atStartOfDay(DASHBOARD_ZONE).toInstant();
+
+        Map<LocalDate, BigDecimal> revenueByDate = new LinkedHashMap<>();
+        Map<LocalDate, Long> countByDate = new LinkedHashMap<>();
+        for (int i = 0; i < days; i++) {
+            LocalDate date = startDate.plusDays(i);
+            revenueByDate.put(date, BigDecimal.ZERO);
+            countByDate.put(date, 0L);
+        }
+
+        for (Object[] row : orderRepository.findStatusAmountsSince(OrderStatus.DELIVERED, since)) {
+            if (row == null || row.length < 2 || row[0] == null) {
+                continue;
+            }
+            Instant createdAt = (Instant) row[0];
+            LocalDate bucketDate = createdAt.atZone(DASHBOARD_ZONE).toLocalDate();
+            if (!revenueByDate.containsKey(bucketDate)) {
+                continue;
+            }
+            BigDecimal amount = row[1] == null ? BigDecimal.ZERO : new BigDecimal(row[1].toString());
+            revenueByDate.put(bucketDate, revenueByDate.get(bucketDate).add(amount));
+            countByDate.put(bucketDate, countByDate.get(bucketDate) + 1L);
+        }
+
+        List<RevenuePointResponse> series = new ArrayList<>(days);
+        for (Map.Entry<LocalDate, BigDecimal> entry : revenueByDate.entrySet()) {
+            LocalDate date = entry.getKey();
+            series.add(RevenuePointResponse.builder()
+                    .date(date.toString())
+                    .revenue(entry.getValue())
+                    .orderCount(countByDate.getOrDefault(date, 0L))
+                    .build());
+        }
+        return series;
+    }
+
+    private List<TopSellingProductResponse> buildTopSellingProducts(int topLimit, boolean includeRevenue) {
+        List<Object[]> rows = orderItemRepository.findTopSellingProductsByOrderStatus(
+                OrderStatus.DELIVERED,
+                org.springframework.data.domain.PageRequest.of(0, topLimit)
+        );
+        List<TopSellingProductResponse> products = new ArrayList<>(rows.size());
+        for (Object[] row : rows) {
+            if (row == null || row.length < 4) {
+                continue;
+            }
+            Long productId = row[0] == null ? null : ((Number) row[0]).longValue();
+            String productName = row[1] == null ? "" : row[1].toString();
+            long totalQuantitySold = row[2] == null ? 0L : ((Number) row[2]).longValue();
+            BigDecimal totalRevenue = includeRevenue
+                    ? (row[3] == null ? BigDecimal.ZERO : new BigDecimal(row[3].toString()))
+                    : null;
+            products.add(TopSellingProductResponse.builder()
+                    .productId(productId)
+                    .productName(productName)
+                    .totalQuantitySold(totalQuantitySold)
+                    .totalRevenue(totalRevenue)
+                    .build());
+        }
+        return products;
     }
 
     @Override

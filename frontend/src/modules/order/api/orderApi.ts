@@ -3,6 +3,7 @@ import {
     CheckoutPreviewRequest,
     CheckoutPreviewResponse,
     CreateOrderRequest,
+    OrderDashboardAnalytics,
     OrderDashboardSummary,
     OrderDetail,
     OrderStatus,
@@ -39,6 +40,10 @@ export const orderApi = {
 
   getDashboardSummary: async (): Promise<OrderDashboardSummary> => (
     await apiClient.get<OrderDashboardSummary>('/staff/orders/summary')
+  ).data,
+
+  getDashboardAnalytics: async (params?: { days?: number; topLimit?: number }): Promise<OrderDashboardAnalytics> => (
+    await apiClient.get<OrderDashboardAnalytics>('/staff/orders/analytics', { params })
   ).data,
 
   updateStatus: async (orderId: number, status: OrderStatus, note?: string): Promise<OrderDetail> => (

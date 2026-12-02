@@ -3,9 +3,12 @@ package org.akira.laptopstore.order.controller;
 import org.akira.laptopstore.order.dto.request.CheckoutPreviewRequest;
 import org.akira.laptopstore.order.dto.request.CreateOrderRequest;
 import org.akira.laptopstore.order.dto.response.CheckoutPreviewResponse;
+import org.akira.laptopstore.order.dto.response.OrderDashboardAnalyticsResponse;
 import org.akira.laptopstore.order.dto.response.OrderDashboardSummaryResponse;
 import org.akira.laptopstore.order.dto.response.OrderResponse;
 import org.akira.laptopstore.order.dto.response.OrderSummaryResponse;
+import org.akira.laptopstore.order.dto.response.RevenuePointResponse;
+import org.akira.laptopstore.order.dto.response.TopSellingProductResponse;
 import org.akira.laptopstore.order.entity.enums.OrderStatus;
 import org.akira.laptopstore.order.service.OrderService;
 import org.akira.laptopstore.security.CustomAccessDeniedHandler;
@@ -224,6 +227,70 @@ class OrderControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalOrders").value(18))
                 .andExpect(jsonPath("$.deliveredRevenue").value(125000000));
+    }
+
+    @Test
+    void staffAnalyticsEndpointEnforcesAuthAndRoleVisibility() throws Exception {
+        OrderDashboardAnalyticsResponse staffAnalytics = OrderDashboardAnalyticsResponse.builder()
+                .revenueSeries(null)
+                .topSellingProducts(List.of(
+                        TopSellingProductResponse.builder()
+                                .productId(101L)
+                                .productName("ThinkPad X1 Carbon")
+                                .totalQuantitySold(12L)
+                                .totalRevenue(null)
+                                .build()
+                ))
+                .build();
+        OrderDashboardAnalyticsResponse adminAnalytics = OrderDashboardAnalyticsResponse.builder()
+                .revenueSeries(List.of(
+                        RevenuePointResponse.builder()
+                                .date("2026-12-01")
+                                .revenue(new BigDecimal("35000000"))
+                                .orderCount(2L)
+                                .build()
+                ))
+                .topSellingProducts(List.of(
+                        TopSellingProductResponse.builder()
+                                .productId(101L)
+                                .productName("ThinkPad X1 Carbon")
+                                .totalQuantitySold(12L)
+                                .totalRevenue(new BigDecimal("420000000"))
+                                .build()
+                ))
+                .build();
+
+        when(orderService.getDashboardAnalytics(14, 5, false)).thenReturn(staffAnalytics);
+        when(orderService.getDashboardAnalytics(14, 5, true)).thenReturn(adminAnalytics);
+
+        mockMvc.perform(get("/api/v1/staff/orders/analytics"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/staff/orders/analytics").with(user(principal(42L, "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/staff/orders/analytics")
+                        .param("days", "14")
+                        .param("topLimit", "5")
+                        .with(user(principal(99L, "ROLE_STAFF"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revenueSeries").value(nullValue()))
+                .andExpect(jsonPath("$.topSellingProducts[0].productName").value("ThinkPad X1 Carbon"))
+                .andExpect(jsonPath("$.topSellingProducts[0].totalQuantitySold").value(12))
+                .andExpect(jsonPath("$.topSellingProducts[0].totalRevenue").value(nullValue()));
+
+        mockMvc.perform(get("/api/v1/staff/orders/analytics")
+                        .param("days", "14")
+                        .param("topLimit", "5")
+                        .with(user(principal(1L, "ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revenueSeries[0].date").value("2026-12-01"))
+                .andExpect(jsonPath("$.revenueSeries[0].revenue").value(35000000))
+                .andExpect(jsonPath("$.revenueSeries[0].orderCount").value(2))
+                .andExpect(jsonPath("$.topSellingProducts[0].totalRevenue").value(420000000));
+
+        verify(orderService).getDashboardAnalytics(14, 5, false);
+        verify(orderService).getDashboardAnalytics(14, 5, true);
     }
 
     private CustomUserDetails principal(Long id, String role) {
