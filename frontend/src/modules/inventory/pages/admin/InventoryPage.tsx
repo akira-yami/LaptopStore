@@ -4,11 +4,11 @@ import { ROLES } from '@/constants/roles';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../../../catalog/api/catalogApi';
-import { VariantSnapshot } from '../../../catalog/types/catalog';
+import { FullVariantSnapshot } from '../../../catalog/types/catalog';
 import { inventoryApi } from '../../api/inventoryApi';
 import { StockMovement } from '../../types';
 
-interface InventoryItem extends VariantSnapshot {
+interface InventoryItem extends FullVariantSnapshot {
   productId: number;
   productName: string;
   categoryName: string;
@@ -163,34 +163,34 @@ export const InventoryPage: React.FC = () => {
             <tbody>
               {error ? <tr><td colSpan={6} className="table-empty">{error}</td></tr>
                 : visible.length === 0 ? <tr><td colSpan={6} className="table-empty">Không có kết quả phù hợp. Thử bỏ bớt điều kiện lọc.</td></tr>
-                : visible.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="row" style={{ gap: 12 }}>
-                        <ProductImage className="thumb-cell" src={item.thumbnail} alt={item.productName} hint={`${item.categoryName} ${item.productName}`} />
-                        <div><div className="primary-cell">{item.productName}</div><div className="subcell">{item.ram} · {item.storage} · {item.color}</div></div>
-                      </div>
-                    </td>
-                    <td>{item.sku}</td>
-                    <td>{formatMoney(item.price)}</td>
-                    <td className="primary-cell">{item.quantity}</td>
-                    <td>
-                      {item.quantity === 0 ? <Badge tone="red">Hết hàng</Badge>
-                        : item.quantity <= LOW_STOCK ? <Badge tone="orange">Sắp hết hàng</Badge>
-                        : <Badge tone="green">Còn hàng</Badge>}
-                    </td>
-                    <td>
-                      <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-                        <button type="button" className="btn sm" onClick={() => void openHistory(item)}>Lịch sử</button>
-                        {isAdmin && (
-                          <button type="button" className="btn sm soft" onClick={() => { setDelta(''); setReason(''); setIdempotencyKey(createIdempotencyKey()); setAdjusting(item); }}>
-                            Điều chỉnh
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                  : visible.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <div className="row" style={{ gap: 12 }}>
+                          <ProductImage className="thumb-cell" src={item.thumbnail} alt={item.productName} hint={`${item.categoryName} ${item.productName}`} />
+                          <div><div className="primary-cell">{item.productName}</div><div className="subcell">{item.ram} · {item.storage} · {item.color}</div></div>
+                        </div>
+                      </td>
+                      <td>{item.sku}</td>
+                      <td>{formatMoney(item.price)}</td>
+                      <td className="primary-cell">{item.quantity}</td>
+                      <td>
+                        {item.quantity === 0 ? <Badge tone="red">Hết hàng</Badge>
+                          : item.quantity <= LOW_STOCK ? <Badge tone="orange">Sắp hết hàng</Badge>
+                            : <Badge tone="green">Còn hàng</Badge>}
+                      </td>
+                      <td>
+                        <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+                          <button type="button" className="btn sm" onClick={() => void openHistory(item)}>Lịch sử</button>
+                          {isAdmin && (
+                            <button type="button" className="btn sm soft" onClick={() => { setDelta(''); setReason(''); setIdempotencyKey(createIdempotencyKey()); setAdjusting(item); }}>
+                              Điều chỉnh
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
             </tbody>
           </table>
         </div>

@@ -144,7 +144,7 @@ function CompareTable({ selected, origin, variant, onProductOpen }: {
     if (!products) return <div className="compare-feedback"><Spinner label="Đang tải thông số so sánh" /></div>;
 
     const columns = products.map((product) => {
-        const variants = (product.variants ?? []).filter((option) => option.active !== false);
+        const variants = product.variants ?? [];
         const desired = chosen[product.id] ?? (product.id === origin.id ? variant?.id : undefined);
         const current = variants.find(({ id }) => id === desired) ?? [...variants].sort((left, right) =>
             Number(isSellableVariant(right)) - Number(isSellableVariant(left))

@@ -38,7 +38,7 @@ import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
 import { ProductImageGalleryEditor } from '../../components/ProductImageGalleryEditor';
 import { ProductSpecFields, SpecFormState } from '../../components/ProductSpecFields';
-import { Brand, Category, ProductImageDto, ProductResponse, ProductSpecificationDto, VariantSnapshot } from '../../types/catalog';
+import { Brand, Category, ProductImageDto, FullProductResponse as ProductResponse, ProductSpecificationDto, FullVariantSnapshot as VariantSnapshot } from '../../types/catalog';
 import {
     COLOR_PRESETS,
     extractNumericText,
@@ -376,8 +376,8 @@ export const AdminProductPage: React.FC = () => {
                 k === 'price' || k === 'discountPrice'
                     ? formatMoneyDots(e.target.value)
                     : k === 'sku'
-                      ? e.target.value.toUpperCase()
-                      : e.target.value,
+                        ? e.target.value.toUpperCase()
+                        : e.target.value,
         }));
 
     const submit = async (e: React.FormEvent) => {
@@ -778,9 +778,8 @@ export const AdminProductPage: React.FC = () => {
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        className={`btn sm ${
-                                                            p.status === 'ACTIVE' ? 'danger' : 'soft'
-                                                        }`}
+                                                        className={`btn sm ${p.status === 'ACTIVE' ? 'danger' : 'soft'
+                                                            }`}
                                                         onClick={() => setToggling(p)}
                                                     >
                                                         {p.status === 'ACTIVE' ? 'Ngừng bán' : 'Mở bán'}

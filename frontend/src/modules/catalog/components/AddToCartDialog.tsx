@@ -118,7 +118,7 @@ export const AddToCartDialog: React.FC<Props> = ({ product, mode = 'add', onDism
                     </div>
                   )}
                 </div>
-                <span>Còn {selected.quantity} máy</span>
+                <span>Còn hàng</span>
               </div>
             </>
           )}

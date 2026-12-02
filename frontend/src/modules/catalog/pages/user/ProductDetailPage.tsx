@@ -12,6 +12,9 @@ import ProductCompare from '../../components/ProductCompare';
 import { ProductResponse, VariantSnapshot } from '../../types/catalog';
 import { getDiscountPercent, getEffectivePrice, hasValidDiscount, isSellableVariant } from '../../utils/variants';
 
+// Kênh công khai không còn phơi tồn kho; giới hạn số lượng mua mỗi lần bằng cận trên hợp lý phía client.
+const MAX_QUANTITY_PER_ORDER = 10;
+
 const ProductDetailPage: React.FC = () => {
     const { productId } = useParams<{ productId: string }>();
     const [searchParams] = useSearchParams();
@@ -48,7 +51,7 @@ const ProductDetailPage: React.FC = () => {
             .then((data) => {
                 if (cancelled) return;
                 setProduct(data);
-                const variants = (data.variants ?? []).filter((v) => v.active !== false);
+                const variants = data.variants ?? [];
                 const deepLinked = Number.isSafeInteger(requestedVariantId) && requestedVariantId > 0
                     ? variants.find((v) => v.id === requestedVariantId)
                     : undefined;
@@ -67,7 +70,7 @@ const ProductDetailPage: React.FC = () => {
         (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || (a.id ?? 0) - (b.id ?? 0),
     ), [product]);
     const currentImage = images[imageIndex]?.imageUrl ?? null;
-    const variants = (product?.variants ?? []).filter((v) => v.active !== false);
+    const variants = product?.variants ?? [];
     const isProductActive = !product?.status || product.status.toUpperCase() === 'ACTIVE';
     const canBuy = isProductActive && !!selectedVariant && isSellableVariant(selectedVariant);
 
@@ -224,7 +227,7 @@ const ProductDetailPage: React.FC = () => {
                                 )}
                             </div>
                             {canBuy
-                                ? <Badge tone="green">Còn {selectedVariant!.quantity} chiếc · Sẵn sàng giao</Badge>
+                                ? <Badge tone="green">Còn hàng · Sẵn sàng giao</Badge>
                                 : <Badge tone="red">Tạm hết hàng</Badge>}
                         </>
                     ) : (
@@ -250,8 +253,8 @@ const ProductDetailPage: React.FC = () => {
                                 <button
                                     type="button"
                                     aria-label="Tăng số lượng"
-                                    disabled={busy !== null || quantity >= selectedVariant!.quantity}
-                                    onClick={() => setQuantity((q) => Math.min(selectedVariant!.quantity, q + 1))}
+                                    disabled={busy !== null || quantity >= MAX_QUANTITY_PER_ORDER}
+                                    onClick={() => setQuantity((q) => Math.min(MAX_QUANTITY_PER_ORDER, q + 1))}
                                 >
                                     +
                                 </button>

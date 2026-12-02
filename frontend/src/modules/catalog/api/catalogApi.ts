@@ -5,6 +5,7 @@ import { PageResponse } from '@/types/common';
 import {
     Brand,
     Category,
+    FullProductResponse,
     ProductResponse,
     ProductSearchCriteria,
     ProductSummaryResponse
@@ -33,8 +34,9 @@ export const catalogApi = {
         return axiosClient.get(`/products/${id}`);
     },
 
-    // Toàn bộ sản phẩm kèm biến thể/tồn kho (dùng cho màn kho hàng)
-    getAllProducts: (): Promise<ProductResponse[]> => {
-        return axiosClient.get('/products');
+    // Toàn bộ sản phẩm kèm biến thể/tồn kho (dùng cho màn kho hàng, nhập hàng — chỉ STAFF/ADMIN).
+    // Kênh công khai /products không còn trả về tồn kho, nên backoffice dùng /admin/products.
+    getAllProducts: (): Promise<FullProductResponse[]> => {
+        return axiosClient.get('/admin/products');
     }
 };

@@ -1,10 +1,29 @@
 package org.akira.laptopstore.catalog.service.impl;
 
-import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
+import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest;
+import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
+import org.akira.laptopstore.catalog.dto.response.ProductResponse;
+import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
+import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
+import org.akira.laptopstore.catalog.dto.response.PublicProductResponse;
 import org.akira.laptopstore.catalog.entity.Brand;
 import org.akira.laptopstore.catalog.entity.Category;
 import org.akira.laptopstore.catalog.entity.Product;
+import org.akira.laptopstore.catalog.entity.ProductImage;
+import org.akira.laptopstore.catalog.entity.ProductSpecification;
 import org.akira.laptopstore.catalog.event.CatalogProductChangedEvent;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
@@ -13,17 +32,18 @@ import org.akira.laptopstore.catalog.repository.ProductDiscoveryRepository;
 import org.akira.laptopstore.catalog.repository.ProductImageRepository;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.repository.ProductSpecificationRepository;
-import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
 import org.akira.laptopstore.catalog.repository.ProductSpecs;
-
+import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
 import org.akira.laptopstore.catalog.service.ProductMediaService;
 import org.akira.laptopstore.catalog.service.ProductService;
-
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
-
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,30 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 // import org.springframework.data.domain.PageRequest;
 // import org.springframework.data.domain.Sort;
 import org.springframework.util.StringUtils;
-
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
-import org.akira.laptopstore.catalog.dto.request.UpdateProductImageRequest;
-import org.akira.laptopstore.catalog.entity.ProductImage;
-import java.util.ArrayList;
-import java.util.Collections;
-import org.akira.laptopstore.catalog.dto.response.ProductResponse;
-import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
-import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
-import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
-import org.akira.laptopstore.catalog.dto.request.UpdateProductRequest;
-import org.akira.laptopstore.catalog.dto.request.UpdateProductSpecificationRequest;
-import org.akira.laptopstore.catalog.entity.ProductSpecification;
-
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 
 @Service
 public class ProductServiceImpl implements ProductService {
@@ -84,8 +80,7 @@ public class ProductServiceImpl implements ProductService {
             ProductSpecificationRepository productSpecificationRepository,
             ApplicationEventPublisher eventPublisher,
             ProductDiscoveryRepository productDiscoveryRepository,
-            ProductMediaService productMediaService
-    ) {
+            ProductMediaService productMediaService) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
@@ -190,8 +185,7 @@ public class ProductServiceImpl implements ProductService {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_PRODUCT_STATUS",
-                    "Trạng thái sản phẩm chỉ chấp nhận ACTIVE hoặc INACTIVE"
-            );
+                    "Trạng thái sản phẩm chỉ chấp nhận ACTIVE hoặc INACTIVE");
         }
 
         Product product = productRepository.findById(productId)
@@ -240,6 +234,30 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<PublicProductResponse> findActiveProducts() {
+        List<Product> products = productRepository.findAll().stream()
+                .filter(p -> p.isActive() && "ACTIVE".equalsIgnoreCase(p.getStatus()))
+                .toList();
+        return productMapper.toPublicProductResponseList(products);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PublicProductResponse findActiveProductById(Long id) {
+        Product product = productRepository.findProductAndVariantsById(id)
+                .filter(p -> "ACTIVE".equalsIgnoreCase(p.getStatus()))
+                .orElseThrow(() -> new BusinessException(
+                        HttpStatus.NOT_FOUND,
+                        "PRODUCT_NOT_FOUND",
+                        "Không tìm thấy sản phẩm với ID: " + id));
+
+        productRepository.findProductImagesById(id).ifPresent(p -> product.setImages(p.getImages()));
+
+        return productMapper.toPublicProductResponse(product);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Page<ProductSummaryResponse> searchAndFilterProducts(ProductSearchCriteria criteria, Pageable pageable) {
 
         // 1. Nếu có yêu cầu sort theo giá -> Gỡ bỏ Sort mặc định của Pageable
@@ -283,7 +301,7 @@ public class ProductServiceImpl implements ProductService {
                 Long pid = ((Number) row[0]).longValue();
                 double avg = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
                 double count = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
-                reviewStats.put(pid, new double[]{avg, count});
+                reviewStats.put(pid, new double[] { avg, count });
             }
         }
 
@@ -340,17 +358,24 @@ public class ProductServiceImpl implements ProductService {
      * =========================================================================
      * [TẠI SAO THAY ĐỔI & BẢN CHẤT NGHIỆP VỤ - updateProductImages]:
      * 1. Tại sao thay đổi:
-     *    - Cập nhật toàn bộ bộ sưu tập hình ảnh của một sản phẩm trong một Transaction nguyên tử (@Transactional).
-     *    - Đảm bảo 1 sản phẩm có thể lưu nhiều ảnh (mặt lưng, bàn phím, màn hình, cổng kết nối).
+     * - Cập nhật toàn bộ bộ sưu tập hình ảnh của một sản phẩm trong một Transaction
+     * nguyên tử (@Transactional).
+     * - Đảm bảo 1 sản phẩm có thể lưu nhiều ảnh (mặt lưng, bàn phím, màn hình, cổng
+     * kết nối).
      * 2. Giữ theo cách cũ thì ảnh hưởng xấu gì:
-     *    - Thiếu logic đồng bộ nguyên tử: nếu chỉ thêm mới mà không dọn dẹp hoặc không kiểm soát `isPrimary`,
-     *      dữ liệu ảnh sẽ bị phân mảnh, có thể xảy ra trường hợp nhiều ảnh cùng là `isPrimary = true`
-     *      hoặc không có ảnh nào là đại diện, làm vỡ giao diện ProductCard ngoài cửa hàng.
+     * - Thiếu logic đồng bộ nguyên tử: nếu chỉ thêm mới mà không dọn dẹp hoặc không
+     * kiểm soát `isPrimary`,
+     * dữ liệu ảnh sẽ bị phân mảnh, có thể xảy ra trường hợp nhiều ảnh cùng là
+     * `isPrimary = true`
+     * hoặc không có ảnh nào là đại diện, làm vỡ giao diện ProductCard ngoài cửa
+     * hàng.
      * 3. Xử lý theo cách mới được lợi gì:
-     *    - Bước 1: Xóa sạch bộ ảnh cũ của sản phẩm đó.
-     *    - Bước 2: Lưu danh sách ảnh mới, chỉ cho phép DUY NHẤT một ảnh có `isPrimary = true`.
-     *    - Fallback thông minh: Nếu admin quên chọn ảnh chính, tự động lấy ảnh đầu tiên làm `isPrimary = true`.
-     *    - Dữ liệu luôn nhất quán, sạch sẽ và trả về danh sách DTO đã được chuẩn hóa.
+     * - Bước 1: Xóa sạch bộ ảnh cũ của sản phẩm đó.
+     * - Bước 2: Lưu danh sách ảnh mới, chỉ cho phép DUY NHẤT một ảnh có `isPrimary
+     * = true`.
+     * - Fallback thông minh: Nếu admin quên chọn ảnh chính, tự động lấy ảnh đầu
+     * tiên làm `isPrimary = true`.
+     * - Dữ liệu luôn nhất quán, sạch sẽ và trả về danh sách DTO đã được chuẩn hóa.
      * =========================================================================
      */
     @Override
@@ -368,7 +393,8 @@ public class ProductServiceImpl implements ProductService {
         for (int i = 0; i < imageDtos.size(); i++) {
             UpdateProductImageRequest dto = imageDtos.get(i);
             if (dto == null || !StringUtils.hasText(dto.getImageUrl())) {
-                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL", "Đường dẫn ảnh không được để trống");
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL",
+                        "Đường dẫn ảnh không được để trống");
             }
             String trimmedUrl = dto.getImageUrl().trim();
             if (!trimmedUrl.startsWith("/uploads/")
@@ -383,7 +409,8 @@ public class ProductServiceImpl implements ProductService {
             }
         }
 
-        // Nếu danh sách không rỗng và chưa có ảnh nào là primary -> tự chọn ảnh đầu tiên
+        // Nếu danh sách không rỗng và chưa có ảnh nào là primary -> tự chọn ảnh đầu
+        // tiên
         if (primaryIndex == -1 && !imageDtos.isEmpty()) {
             primaryIndex = 0;
         }
@@ -406,11 +433,10 @@ public class ProductServiceImpl implements ProductService {
         }
 
         // 2. Lưu danh sách ảnh mới và trả về DTO trực tiếp (không query lặp lại)
-        List<ProductImage> saved = newImages.isEmpty() ? Collections.emptyList() : productImageRepository.saveAll(newImages);
+        List<ProductImage> saved = newImages.isEmpty() ? Collections.emptyList()
+                : productImageRepository.saveAll(newImages);
         return productMapper.toProductImageDtoList(saved);
     }
-
-
 
     @Override
     public ProductSpecificationDto getProductSpecification(Long productId) {
@@ -426,7 +452,8 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional
-    public ProductSpecificationDto upsertProductSpecification(Long productId, UpdateProductSpecificationRequest request) {
+    public ProductSpecificationDto upsertProductSpecification(Long productId,
+            UpdateProductSpecificationRequest request) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy sản phẩm với ID: " + productId));
 

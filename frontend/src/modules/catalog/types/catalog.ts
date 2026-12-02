@@ -63,7 +63,22 @@ export interface ProductSummaryResponse {
   } | null;
 }
 
+// Biến thể hiển thị ở kênh công khai (storefront): không có tồn kho/status nội bộ,
+// chỉ có cờ inStock suy diễn từ backend.
 export interface VariantSnapshot {
+  id: number;
+  sku: string;
+  ram: string;
+  storage: string;
+  color: string;
+  price: number;
+  discountPrice?: number | null;
+  inStock: boolean;
+}
+
+// Biến thể đầy đủ cho màn hình backoffice (admin/staff) qua /api/v1/admin/products.
+// Vẫn giữ tồn kho (quantity), trạng thái kinh doanh (status) và cờ active.
+export interface FullVariantSnapshot {
   id: number;
   sku: string;
   ram: string;
@@ -107,6 +122,7 @@ export interface ProductImageDto {
   isPrimary: boolean;
 }
 
+// Chi tiết sản phẩm công khai (GET /api/v1/products/{id}) — biến thể dạng inStock.
 export interface ProductResponse {
   id: number;
   name: string;
@@ -117,4 +133,17 @@ export interface ProductResponse {
   specification: ProductSpecificationDto | null;
   images: ProductImageDto[] | null;
   variants: VariantSnapshot[] | null;
+}
+
+// Sản phẩm đầy đủ cho backoffice (GET /api/v1/admin/products) — biến thể đầy đủ tồn kho.
+export interface FullProductResponse {
+  id: number;
+  name: string;
+  description: string;
+  status: string;
+  brandName: string;
+  categoryName: string;
+  specification: ProductSpecificationDto | null;
+  images: ProductImageDto[] | null;
+  variants: FullVariantSnapshot[] | null;
 }

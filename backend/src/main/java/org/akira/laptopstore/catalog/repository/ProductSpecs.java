@@ -1,17 +1,7 @@
 package org.akira.laptopstore.catalog.repository;
 
-import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Expression;
-import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
-import jakarta.persistence.criteria.Root;
-import jakarta.persistence.criteria.Subquery;
-import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
-import org.akira.laptopstore.catalog.entity.Product;
-import org.akira.laptopstore.catalog.entity.ProductVariant;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.util.StringUtils;
-
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -19,14 +9,25 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
+import org.akira.laptopstore.catalog.entity.Product;
+import org.akira.laptopstore.catalog.entity.ProductVariant;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.util.StringUtils;
+
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
+
 public class ProductSpecs {
     public static Specification<Product> filterBy(ProductSearchCriteria criteria) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            boolean activeOnly = "ACTIVE".equalsIgnoreCase(criteria.getStatus());
-            if (StringUtils.hasText(criteria.getStatus())) {
-                predicates.add(cb.equal(root.get("status"), criteria.getStatus().toUpperCase(Locale.ROOT)));
-            }
+            // Storefront công khai luôn chỉ thấy sản phẩm business-status ACTIVE,
+            // kể cả khi client không truyền status (HomeUser/ProductListPage gọi search
+            // không kèm status).
+            predicates.add(cb.equal(root.get("status"), "ACTIVE"));
 
             // 1. Lọc theo Keyword (Dùng EXISTS Subquery cho SKU để tránh duplicate)
             if (StringUtils.hasText(criteria.getKeyword())) {
@@ -38,8 +39,7 @@ public class ProductSpecs {
                 skuSubquery.select(cb.literal(1));
                 skuSubquery.where(
                         cb.equal(skuVariant.get("product"), root),
-                        cb.like(cb.lower(skuVariant.get("sku")), pattern)
-                );
+                        cb.like(cb.lower(skuVariant.get("sku")), pattern));
                 Predicate skuMatch = cb.exists(skuSubquery);
 
                 predicates.add(cb.or(nameMatch, skuMatch));
@@ -75,12 +75,13 @@ public class ProductSpecs {
 
                 List<Predicate> variantPredicates = new ArrayList<>();
                 variantPredicates.add(cb.equal(variantRoot.get("product"), root));
-                if (activeOnly && !criteria.isInStockOnly()) {
-                    variantPredicates.add(cb.equal(variantRoot.get("status"), "ACTIVE"));
-                }
+                // Luôn ràng buộc biến thể trong subquery về trạng thái ACTIVE cho tìm kiếm công
+                // khai.
+                variantPredicates.add(cb.equal(variantRoot.get("status"), "ACTIVE"));
 
                 // Điều kiện Giá (ưu tiên giá khuyến mãi nếu có)
-                Expression<BigDecimal> effectivePrice = cb.coalesce(variantRoot.get("discountPrice"), variantRoot.get("price"));
+                Expression<BigDecimal> effectivePrice = cb.coalesce(variantRoot.get("discountPrice"),
+                        variantRoot.get("price"));
                 if (criteria.getMinPrice() != null) {
                     variantPredicates.add(cb.greaterThanOrEqualTo(effectivePrice, criteria.getMinPrice()));
                 }
@@ -127,7 +128,8 @@ public class ProductSpecs {
             if (StringUtils.hasText(criteria.getSortPriceDirection()) && !Long.class.equals(query.getResultType())) {
                 Subquery<BigDecimal> minPriceSubquery = query.subquery(BigDecimal.class);
                 Root<ProductVariant> sortVariant = minPriceSubquery.from(ProductVariant.class);
-                Expression<BigDecimal> sortEffectivePrice = cb.coalesce(sortVariant.get("discountPrice"), sortVariant.get("price"));
+                Expression<BigDecimal> sortEffectivePrice = cb.coalesce(sortVariant.get("discountPrice"),
+                        sortVariant.get("price"));
                 minPriceSubquery.select(cb.min(sortEffectivePrice));
                 minPriceSubquery.where(cb.equal(sortVariant.get("product"), root));
 
@@ -170,7 +172,8 @@ public class ProductSpecs {
     }
 
     private static Expression<String> normalizeSpecText(CriteriaBuilder cb, Expression<String> field) {
-        Expression<String> noSpaces = cb.function("REPLACE", String.class, cb.lower(field), cb.literal(" "), cb.literal(""));
+        Expression<String> noSpaces = cb.function("REPLACE", String.class, cb.lower(field), cb.literal(" "),
+                cb.literal(""));
         return cb.function("REPLACE", String.class, noSpaces, cb.literal("-"), cb.literal(""));
     }
 

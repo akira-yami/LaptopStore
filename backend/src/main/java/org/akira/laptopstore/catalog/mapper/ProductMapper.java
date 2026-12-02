@@ -1,21 +1,23 @@
 package org.akira.laptopstore.catalog.mapper;
 
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+
 import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
 import org.akira.laptopstore.catalog.dto.response.ProductResponse;
 import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
+import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
+import org.akira.laptopstore.catalog.dto.response.PublicProductResponse;
+import org.akira.laptopstore.catalog.dto.response.PublicVariantSnapshot;
 import org.akira.laptopstore.catalog.dto.response.VariantSnapshot;
 import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.entity.ProductImage;
 import org.akira.laptopstore.catalog.entity.ProductSpecification;
 import org.akira.laptopstore.catalog.entity.ProductVariant;
-import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
-
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
-import java.math.BigDecimal;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Objects;
 
 @Mapper(componentModel = "spring")
 public interface ProductMapper {
@@ -46,9 +48,61 @@ public interface ProductMapper {
 
     List<ProductResponse> toProductResponseList(List<Product> products);
 
+    // ---- Public (storefront) mappings: chỉ ACTIVE variant, không expose tồn
+    // kho/status ----
+
+    default PublicProductResponse toPublicProductResponse(Product product) {
+        if (product == null) {
+            return null;
+        }
+        return PublicProductResponse.builder()
+                .id(product.getId())
+                .name(product.getName())
+                .description(product.getDescription())
+                .status(product.getStatus())
+                .brandName(product.getBrand() != null ? product.getBrand().getName() : null)
+                .categoryName(product.getCategory() != null ? product.getCategory().getName() : null)
+                .specification(toProductSpecificationDto(product.getSpecification()))
+                .images(toProductImageDtoList(product.getImages()))
+                .variants(toPublicVariantSnapshots(product.getVariants()))
+                .build();
+    }
+
+    default List<PublicProductResponse> toPublicProductResponseList(List<Product> products) {
+        if (products == null) {
+            return List.of();
+        }
+        return products.stream()
+                .map(this::toPublicProductResponse)
+                .toList();
+    }
+
+    default List<PublicVariantSnapshot> toPublicVariantSnapshots(List<ProductVariant> variants) {
+        if (variants == null) {
+            return List.of();
+        }
+        return variants.stream()
+                .filter(Objects::nonNull)
+                .filter(v -> v.isActive() && "ACTIVE".equalsIgnoreCase(v.getStatus()))
+                .map(v -> PublicVariantSnapshot.builder()
+                        .id(v.getId())
+                        .sku(v.getSku())
+                        .ram(v.getRam())
+                        .storage(v.getStorage())
+                        .color(v.getColor())
+                        .price(v.getPrice())
+                        .discountPrice(v.getDiscountPrice())
+                        .inStock(v.getQuantity() != null && v.getQuantity() > 0)
+                        .build())
+                .toList();
+    }
+
     ProductImageDto toProductImageDto(ProductImage image);
+
     List<ProductImageDto> toProductImageDtoList(List<ProductImage> images);
+
     ProductSpecificationDto toProductSpecificationDto(ProductSpecification spec);
+
     VariantSnapshot toVariantSnapshot(ProductVariant variant);
 
     default String getThumbnail(Product product) {
@@ -94,7 +148,8 @@ public interface ProductMapper {
         return product.getVariants().stream()
                 .filter(Objects::nonNull)
                 .filter(v -> v.getEffectivePrice() != null)
-                .filter(v -> v.isActive() && "ACTIVE".equalsIgnoreCase(v.getStatus()) && v.getQuantity() != null && v.getQuantity() > 0)
+                .filter(v -> v.isActive() && "ACTIVE".equalsIgnoreCase(v.getStatus()) && v.getQuantity() != null
+                        && v.getQuantity() > 0)
                 .min(byEffectivePrice)
                 .orElseGet(() -> product.getVariants().stream()
                         .filter(Objects::nonNull)
@@ -119,22 +174,24 @@ public interface ProductMapper {
     }
 
     default ProductSummaryResponse.AvailableConfiguration getAvailableConfiguration(Product product) {
-        if (product == null || !product.isActive() || !"ACTIVE".equalsIgnoreCase(product.getStatus()) || product.getVariants() == null) {
+        if (product == null || !product.isActive() || !"ACTIVE".equalsIgnoreCase(product.getStatus())
+                || product.getVariants() == null) {
             return null;
         }
 
         return product.getVariants().stream()
                 .filter(Objects::nonNull)
                 .filter(variant -> variant.isActive() && "ACTIVE".equalsIgnoreCase(variant.getStatus()))
-                .filter(variant -> variant.getQuantity() != null && variant.getQuantity() > 0 && variant.getEffectivePrice() != null)
-                .min(Comparator.comparing(ProductVariant::getEffectivePrice).thenComparing(ProductVariant::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .filter(variant -> variant.getQuantity() != null && variant.getQuantity() > 0
+                        && variant.getEffectivePrice() != null)
+                .min(Comparator.comparing(ProductVariant::getEffectivePrice).thenComparing(ProductVariant::getId,
+                        Comparator.nullsLast(Comparator.naturalOrder())))
                 .map(variant -> new ProductSummaryResponse.AvailableConfiguration(
                         variant.getRam(),
                         variant.getStorage(),
                         variant.getEffectivePrice(),
                         variant.hasValidDiscount() ? variant.getPrice() : null,
-                        variant.getDiscountPercent()
-                ))
+                        variant.getDiscountPercent()))
                 .orElse(null);
     }
 }

@@ -55,9 +55,7 @@ const sampleProduct = (overrides?: Partial<ProductResponse>): ProductResponse =>
       storage: '512GB SSD',
       color: 'Đen',
       price: 38000000,
-      quantity: 5,
-      status: 'ACTIVE',
-      active: true,
+      inStock: true,
     },
     {
       id: 2,
@@ -66,9 +64,7 @@ const sampleProduct = (overrides?: Partial<ProductResponse>): ProductResponse =>
       storage: '1TB SSD',
       color: 'Xám',
       price: 46000000,
-      quantity: 4,
-      status: 'ACTIVE',
-      active: true,
+      inStock: true,
     },
   ],
   images: [],
@@ -116,21 +112,24 @@ describe('ProductDetailPage', () => {
     });
   });
 
-  it('ẩn biến thể có active=false và khóa nút mua khi sản phẩm không ở trạng thái ACTIVE', async () => {
+  it('đánh dấu biến thể hết hàng (inStock=false) và khóa nút mua khi sản phẩm không ở trạng thái ACTIVE', async () => {
     vi.mocked(catalogApi.getProductById).mockResolvedValue(
       sampleProduct({
         status: 'INACTIVE',
         variants: [
-          { id: 1, sku: 'V1', ram: '16GB', storage: '512GB SSD', color: 'Đen', price: 38000000, quantity: 5, status: 'ACTIVE', active: true },
-          { id: 2, sku: 'V2', ram: '32GB', storage: '1TB SSD', color: 'Xám', price: 46000000, quantity: 4, status: 'ACTIVE', active: false },
+          { id: 1, sku: 'V1', ram: '16GB', storage: '512GB SSD', color: 'Đen', price: 38000000, inStock: true },
+          { id: 2, sku: 'V2', ram: '32GB', storage: '1TB SSD', color: 'Xám', price: 46000000, inStock: false },
         ],
       })
     );
 
     renderDetail();
 
+    // Biến thể trả về từ kênh công khai đều đã ACTIVE; biến thể hết hàng vẫn hiển thị kèm nhãn "Hết hàng".
     expect(await screen.findByRole('button', { name: /16GB \/ 512GB SSD/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /32GB \/ 1TB SSD/i })).not.toBeInTheDocument();
+    const outOfStockBtn = screen.getByRole('button', { name: /32GB \/ 1TB SSD/i });
+    expect(outOfStockBtn).toHaveTextContent(/Hết hàng/i);
+    // Sản phẩm INACTIVE: không thể mua.
     expect(screen.getByRole('button', { name: 'Mua ngay' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Thêm vào giỏ/i })).toBeDisabled();
   });

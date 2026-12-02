@@ -1,25 +1,21 @@
 package org.akira.laptopstore.catalog.controller;
 
-import lombok.RequiredArgsConstructor;
+import java.util.List;
 
 import org.akira.laptopstore.catalog.dto.request.ProductSearchCriteria;
-
-import org.akira.laptopstore.catalog.dto.response.ProductResponse;
-import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
 import org.akira.laptopstore.catalog.dto.response.ProductImageDto;
 import org.akira.laptopstore.catalog.dto.response.ProductSpecificationDto;
-
+import org.akira.laptopstore.catalog.dto.response.ProductSummaryResponse;
+import org.akira.laptopstore.catalog.dto.response.PublicProductResponse;
 import org.akira.laptopstore.catalog.service.ProductService;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
-
-import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/v1/products")
@@ -29,24 +25,25 @@ public class ProductController {
     private final ProductService productService;
 
     @GetMapping
-    public ResponseEntity<List<ProductResponse>> getAllProducts() {
-        return ResponseEntity.ok(productService.findAllProducts());
+    public ResponseEntity<List<PublicProductResponse>> getAllProducts() {
+        return ResponseEntity.ok(productService.findActiveProducts());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ProductResponse> getProductById(@PathVariable Long id) {
-        return ResponseEntity.ok(productService.findProductById(id));
+    public ResponseEntity<PublicProductResponse> getProductById(@PathVariable Long id) {
+        return ResponseEntity.ok(productService.findActiveProductById(id));
     }
 
     @GetMapping("/search")
     public ResponseEntity<Page<ProductSummaryResponse>> searchProducts(
-        // @ModelAttribute tự động "hút" các query param trên URL (ví dụ: ?keyword=asus&minPrice=1000) 
-        // và nhồi thẳng vào các thuộc tính tương ứng của object ProductSearchCriteria.
-        @ModelAttribute ProductSearchCriteria criteria,
+            // @ModelAttribute tự động "hút" các query param trên URL (ví dụ:
+            // ?keyword=asus&minPrice=1000)
+            // và nhồi thẳng vào các thuộc tính tương ứng của object ProductSearchCriteria.
+            @ModelAttribute ProductSearchCriteria criteria,
 
-        // @PageableDefault bọc sẵn các tham số (page=0, size=12, sort=createdAt,desc)
-        // Frontend có thể ghi đè bằng cách truyền: ?page=1&size=24&sort=price,asc
-        @PageableDefault(size = 12, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+            // @PageableDefault bọc sẵn các tham số (page=0, size=12, sort=createdAt,desc)
+            // Frontend có thể ghi đè bằng cách truyền: ?page=1&size=24&sort=price,asc
+            @PageableDefault(size = 12, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
 
         Page<ProductSummaryResponse> result = productService.searchAndFilterProducts(criteria, pageable);
         return ResponseEntity.ok(result);
