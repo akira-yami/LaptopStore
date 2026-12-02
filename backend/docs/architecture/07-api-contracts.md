@@ -35,7 +35,8 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | GET `/staff/inventory/movements` | inventory | STAFF/ADMIN; phân trang |
 | CRUD `/admin/suppliers` | procurement | ADMIN; ngừng hoạt động nếu đã được tham chiếu; `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_SUPPLIER_STATUS`) |
 | POST `/staff/purchase-orders`; POST `/staff/purchase-orders/{id}/receive`; POST `/staff/purchase-orders/{id}/close` | procurement | STAFF/ADMIN; state/idempotency; `close` chuyển `PARTIALLY_RECEIVED` → `CLOSED` |
-| CRUD `/admin/coupons`; POST `/me/coupons/preview` | promotion | ADMIN quản lý; USER xem trước (đã bỏ endpoint release usage thủ công) |
+| CRUD `/admin/coupons`; POST `/me/coupons/preview` | promotion | ADMIN quản lý, dùng `featured` để chọn Hot hoặc Normal. USER xem trước ưu đãi khi đặt hàng. |
+| GET `/coupons/featured` | promotion | Công khai. Chỉ trả mã Hot dành cho mọi khách, đang hoạt động, trong thời gian áp dụng và còn tổng lượt dùng. |
 | GET `/products/{id}/reviews`; POST `/me/reviews` | review | Public GET; USER đã mua cho POST |
 | PATCH `/staff/reviews/{reviewId}/visibility` | review | STAFF/ADMIN; `visible` và `note` tùy chọn (≤ 500 ký tự), lưu `moderatedByUserId`, `moderatedAt`, `moderationNote` |
 | GET `/admin/users`; PATCH `/admin/users/{id}/status`, `/roles` | user | ADMIN; `GET /admin/users` phân trang (`PageResponse<UserProfileResponse>`); đổi role tuân thủ `rank < actorMaxRank` (`403 FORBIDDEN_ROLE_OPERATION`), không gán `ROLE_ADMIN` qua API |

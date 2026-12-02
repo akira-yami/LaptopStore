@@ -39,9 +39,12 @@ Coupon, điều kiện áp dụng và lượt sử dụng. Không tự tính l�
 |---|---|---|
 | `POST/GET/PUT/DELETE /api/v1/admin/coupons[/{id}]` | ADMIN | DELETE: coupon đã có usage thì chỉ `active=false` (xóa mềm) |
 | `PATCH /api/v1/admin/coupons/{id}/active` | ADMIN | Body `{"active": true/false}` |
+| `GET /api/v1/coupons/featured` | Công khai | Trả danh sách mã Hot đang hoạt động, đúng thời gian và còn tổng lượt dùng. Khi chưa có mã phù hợp, trả `[]`. |
 | `GET /api/v1/admin/coupon-usages`, `/{id}`, `/coupon/{couponId}` | ADMIN | Chỉ đọc lịch sử sử dụng (đã bỏ `PUT /{id}/release` thủ công) |
 | `POST /api/v1/me/coupons/preview` | Đăng nhập | Body `{"code","subtotal"}`; chỉ tham khảo, không giữ lượt |
 | `GET /api/v1/me/coupons/usages` | Đăng nhập | Lịch sử dùng coupon của chính user |
+
+Khi tạo hoặc sửa coupon, admin gửi `featured: true` cho Hot và `featured: false` cho Normal. Khi tạo, mặc định là Normal và đang hoạt động. Khi sửa, bỏ qua `featured` hoặc `active` để giữ giá trị hiện tại. Coupon cá nhân chỉ dùng được bởi tài khoản sở hữu và không thể đặt thành Hot.
 
 Mã lỗi: 400 `VALIDATION_ERROR`, 404 `RESOURCE_NOT_FOUND`, 409 `COUPON_CODE_EXISTS`, 422 `COUPON_NOT_APPLICABLE`.
 

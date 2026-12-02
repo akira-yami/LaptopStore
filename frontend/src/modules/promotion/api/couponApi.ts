@@ -1,8 +1,12 @@
 import { apiClient } from '@/services/api/apiClient';
-import { Coupon, CouponUsage, CreateCouponRequest, UpdateCouponRequest } from '../types';
+import type { Coupon, CouponUsage, CreateCouponRequest, FeaturedCoupon, UpdateCouponRequest } from '../types';
 
-// API dành riêng cho ADMIN (AdminCouponController, CouponUsageController)
 export const couponApi = {
+    getFeaturedCoupons: async (): Promise<FeaturedCoupon[]> => {
+        const response = await apiClient.get<FeaturedCoupon[]>('/api/v1/coupons/featured');
+        return response.data;
+    },
+
     getAllCoupons: async (): Promise<Coupon[]> => {
         const response = await apiClient.get<Coupon[]>('/api/v1/admin/coupons');
         return response.data;

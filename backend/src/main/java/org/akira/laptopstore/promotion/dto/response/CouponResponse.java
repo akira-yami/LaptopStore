@@ -32,4 +32,6 @@ public class CouponResponse {
     private Instant endsAt;
 
     private boolean active;
+    private boolean featured;
+    private boolean personal;
 }

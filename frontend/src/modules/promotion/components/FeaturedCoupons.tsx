@@ -1,26 +1,25 @@
-import { useAuth } from '@/app/providers/AuthProvider';
 import { Icon, useToast } from '@/components/ui';
-import { userApi } from '@/modules/user/api/userApi';
-import type { AvailableCoupon } from '@/modules/user/types';
 import { useEffect, useState } from 'react';
+import { couponApi } from '../api/couponApi';
+import type { FeaturedCoupon } from '../types';
 import { formatDate, formatVnd } from '../utils/couponFormat';
 
 const FEATURED_COUNT = 3;
 
-function maximumSavings(coupon: AvailableCoupon) {
+function maximumSavings(coupon: FeaturedCoupon) {
     return coupon.discountType === 'FIXED'
         ? coupon.discountValue
         : coupon.maxDiscount ?? Number.MAX_VALUE;
 }
 
-function AccountCoupons() {
-    const [coupons, setCoupons] = useState<AvailableCoupon[]>([]);
+export default function FeaturedCoupons() {
+    const [coupons, setCoupons] = useState<FeaturedCoupon[]>([]);
     const [expanded, setExpanded] = useState(false);
     const toast = useToast();
 
     useEffect(() => {
         let cancelled = false;
-        userApi.getAvailableCoupons()
+        couponApi.getFeaturedCoupons()
             .then((list) => {
                 if (!cancelled) {
                     setCoupons([...list].sort((left, right) =>
@@ -55,7 +54,7 @@ function AccountCoupons() {
                         className="text-btn"
                         aria-expanded={expanded}
                         aria-controls="home-voucher-grid"
-                        onClick={() => setExpanded(!expanded)}
+                        onClick={() => setExpanded(value => !value)}
                     >
                         {expanded ? 'Thu gọn' : 'Xem tất cả'} <Icon name={expanded ? 'chevron-down' : 'arrow-right'} />
                     </button>
@@ -84,9 +83,4 @@ function AccountCoupons() {
             </ul>
         </section>
     );
-}
-
-export default function FeaturedCoupons() {
-    const { user } = useAuth();
-    return user ? <AccountCoupons key={user.id} /> : null;
 }

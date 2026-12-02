@@ -114,7 +114,8 @@ public class SecurityConfig {
                     // Public endpoints
                     auth.requestMatchers("/api/v1/auth/**", "/api/v1/ai/**", "/api/v1/ping", "/api/v1/health").permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/brands/**",
-                            "/api/v1/categories/**", "/api/v1/reviews/**", "/api/v1/discovery/**")
+                            "/api/v1/categories/**", "/api/v1/reviews/**", "/api/v1/discovery/**",
+                            "/api/v1/coupons/featured")
                             .permitAll();
                     auth.requestMatchers(HttpMethod.POST,
                             "/api/v1/chatbot/chat",

@@ -51,6 +51,9 @@ public class Coupon {
     @Column(name = "active")
     private boolean active;
 
+    @Column(nullable = false)
+    private boolean featured;
+
     @Column(name = "owner_user_id")
     private Long ownerUserId;
 

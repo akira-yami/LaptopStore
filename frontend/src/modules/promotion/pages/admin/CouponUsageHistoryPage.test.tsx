@@ -30,6 +30,8 @@ const couponFixture: Coupon = {
   startsAt: '2026-10-01T00:00:00Z',
   endsAt: '2026-12-31T23:59:59Z',
   active: true,
+  featured: false,
+  personal: false,
 };
 
 const usagesFixture: CouponUsage[] = [

@@ -33,6 +33,8 @@ public interface CouponService {
      */
     List<AvailableCouponResponse> getPublicActiveCoupons();
 
+    List<AvailableCouponResponse> getFeaturedCoupons();
+
     /**
      * Lấy chi tiết coupon theo ID.
      */

@@ -40,4 +40,7 @@ public class CreateCouponRequest {
     private Instant startsAt;
 
     private Instant endsAt;
+
+    private Boolean active;
+    private Boolean featured;
 }

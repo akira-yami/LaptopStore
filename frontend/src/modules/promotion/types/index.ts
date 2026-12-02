@@ -14,7 +14,13 @@ export interface Coupon {
     startsAt: string; // ISO Instant
     endsAt: string;   // ISO Instant
     active: boolean;
+    featured: boolean;
+    personal: boolean;
 }
+
+export type FeaturedCoupon = Pick<Coupon, 'id' | 'code' | 'discountType' | 'discountValue' | 'maxDiscount' | 'minOrderAmount'> & {
+    endsAt: string | null;
+};
 
 export interface CouponUsage {
     id: number;
@@ -37,6 +43,8 @@ export interface CreateCouponRequest {
     usagePerUser?: number | null;
     startsAt?: string;
     endsAt?: string;
+    active?: boolean;
+    featured?: boolean;
 }
 
 export type UpdateCouponRequest = CreateCouponRequest;

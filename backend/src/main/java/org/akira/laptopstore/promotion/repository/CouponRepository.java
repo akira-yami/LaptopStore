@@ -35,6 +35,16 @@ public interface CouponRepository
             """)
     List<Coupon> findActivePublicCoupons();
 
+    @Query("""
+            select c
+            from Coupon c
+            where c.active = true
+              and c.featured = true
+              and c.ownerUserId is null
+            order by c.createdAt desc, c.id desc
+            """)
+    List<Coupon> findActiveFeaturedCoupons();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             select c

@@ -44,9 +44,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest({AdminCouponController.class, CouponUsageController.class, MeCouponController.class, MeLoyaltyController.class})
+@WebMvcTest({AdminCouponController.class, CouponUsageController.class, MeCouponController.class,
+        MeLoyaltyController.class, PublicCouponController.class})
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class,
         JwtAuthenticationEntryPoint.class, CustomAccessDeniedHandler.class})
 class CouponControllerSecurityTest {
@@ -61,10 +63,21 @@ class CouponControllerSecurityTest {
     @MockitoBean private CustomUserDetailsService userDetailsService;
 
     @Test
+    void featuredCouponsAllowAnonymousVisitors() throws Exception {
+        when(couponService.getFeaturedCoupons())
+                .thenReturn(List.of(AvailableCouponResponse.builder().id(1L).code("HOT10").build()));
+
+        mockMvc.perform(get("/api/v1/coupons/featured"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].code").value("HOT10"));
+    }
+
+    @Test
     @DisplayName("TDD RED: POST /api/v1/admin/coupons với ROLE_USER bị chặn 403 Forbidden")
     void createCoupon_whenUserRole_shouldReturn403() throws Exception {
         CustomUserDetails principal = principal(42L, "ROLE_USER");
         CreateCouponRequest request = sampleCreateRequest();
+        request.setFeatured(true);
 
         mockMvc.perform(post("/api/v1/admin/coupons")
                         .with(user(principal))

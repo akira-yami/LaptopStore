@@ -291,7 +291,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .home-voucher-ticket {
   position: relative;
   display: grid;
-  grid-template-columns: clamp(78px, 22%, 92px) minmax(0, 1fr);
+  grid-template-columns: clamp(96px, 28%, 118px) minmax(0, 1fr);
   border: 1px solid var(--selected-line);
   border-radius: 12px;
   overflow: hidden;
@@ -323,7 +323,13 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 }
 .home-voucher-discount::before { top: -7px; }
 .home-voucher-discount::after { bottom: -7px; }
-.home-voucher-discount strong { font-size: clamp(17px, 1.55vw, 22px); line-height: 1.12; font-variant-numeric: tabular-nums; }
+.home-voucher-discount strong {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  font-size: clamp(17px, 1.55vw, 20px);
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
 .home-voucher-details {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

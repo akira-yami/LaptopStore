@@ -3489,6 +3489,25 @@
       "name": "08. Promotion & Coupons",
       "item": [
         {
+          "name": "00. Public - Get Featured Coupons",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/coupons/featured",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": ["api", "v1", "coupons", "featured"]
+            },
+            "description": "Danh sách mã Hot còn hiệu lực và còn tổng lượt dùng để hiển thị trên trang chủ."
+          },
+          "response": []
+        },
+        {
           "name": "01. Admin - Create Coupon",
           "request": {
             "method": "POST",
@@ -3511,7 +3530,7 @@
                 "coupons"
               ]
             },
-            "description": "Admin tạo mã giảm giá mới (FIXED_AMOUNT hoặc PERCENTAGE).",
+            "description": "Admin tạo mã giảm giá mới (FIXED hoặc PERCENT). Đặt featured=true để đánh dấu Hot.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -3524,7 +3543,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"WELCOME2026\",\n  \"discountType\": \"FIXED_AMOUNT\",\n  \"discountValue\": 500000,\n  \"maxDiscount\": 500000,\n  \"minOrderAmount\": 10000000,\n  \"usageLimit\": 100,\n  \"usagePerUser\": 1,\n  \"startsAt\": \"2026-01-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\"\n}",
+              "raw": "{\n  \"code\": \"WELCOME2026\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 500000,\n  \"maxDiscount\": 500000,\n  \"minOrderAmount\": 10000000,\n  \"usageLimit\": 100,\n  \"usagePerUser\": 1,\n  \"startsAt\": \"2026-01-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\",\n  \"featured\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3661,7 +3680,7 @@
                 "{{couponId}}"
               ]
             },
-            "description": "Admin sửa thông tin coupon.",
+            "description": "Admin sửa thông tin coupon. Đặt featured=false để chuyển về Normal hoặc bỏ trường này để giữ giá trị hiện tại.",
             "auth": {
               "type": "bearer",
               "bearer": [
@@ -3674,7 +3693,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"code\": \"WELCOME2026\",\n  \"discountType\": \"FIXED_AMOUNT\",\n  \"discountValue\": 600000,\n  \"maxDiscount\": 600000,\n  \"minOrderAmount\": 12000000,\n  \"usageLimit\": 200,\n  \"usagePerUser\": 1,\n  \"startsAt\": \"2026-01-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\"\n}",
+              "raw": "{\n  \"code\": \"WELCOME2026\",\n  \"discountType\": \"FIXED\",\n  \"discountValue\": 600000,\n  \"maxDiscount\": 600000,\n  \"minOrderAmount\": 12000000,\n  \"usageLimit\": 200,\n  \"usagePerUser\": 1,\n  \"startsAt\": \"2026-01-01T00:00:00Z\",\n  \"endsAt\": \"2026-12-31T23:59:59Z\",\n  \"featured\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"

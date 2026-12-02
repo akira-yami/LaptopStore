@@ -43,6 +43,7 @@ public class UpdateCouponRequest {
 
     private Instant endsAt;
 
-    // null = giữ nguyên trạng thái hiện tại
+    // null = giữ nguyên giá trị hiện tại
     private Boolean active;
+    private Boolean featured;
 }

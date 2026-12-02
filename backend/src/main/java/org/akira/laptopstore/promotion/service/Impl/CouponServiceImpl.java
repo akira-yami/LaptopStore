@@ -65,7 +65,8 @@ public class CouponServiceImpl implements CouponService {
                                 .usagePerUser(request.getUsagePerUser())
                                 .startsAt(request.getStartsAt())
                                 .endsAt(request.getEndsAt())
-                                .active(true)
+                                .active(!Boolean.FALSE.equals(request.getActive()))
+                                .featured(Boolean.TRUE.equals(request.getFeatured()))
                                 .build();
 
                 Coupon savedCoupon = couponRepository.save(coupon);
@@ -103,9 +104,18 @@ public class CouponServiceImpl implements CouponService {
         @Override
         @Transactional(readOnly = true)
         public List<AvailableCouponResponse> getPublicActiveCoupons() {
+                return toAvailablePublicCoupons(couponRepository.findActivePublicCoupons());
+        }
+
+        @Override
+        @Transactional(readOnly = true)
+        public List<AvailableCouponResponse> getFeaturedCoupons() {
+                return toAvailablePublicCoupons(couponRepository.findActiveFeaturedCoupons());
+        }
+
+        private List<AvailableCouponResponse> toAvailablePublicCoupons(List<Coupon> candidates) {
                 Instant now = Instant.now();
-                return couponRepository.findActivePublicCoupons()
-                                .stream()
+                return candidates.stream()
                                 .filter(coupon -> coupon.getOwnerUserId() == null)
                                 .filter(coupon -> isCurrentlyActiveWindow(coupon, now))
                                 .map(this::toPublicAvailableCouponIfRemaining)
@@ -149,6 +159,10 @@ public class CouponServiceImpl implements CouponService {
                                         "Coupon code already exists");
                 }
 
+                if (Boolean.TRUE.equals(request.getFeatured()) && coupon.getOwnerUserId() != null) {
+                        throw new ValidationException("Coupon cá nhân không thể hiển thị trên trang chủ");
+                }
+
                 coupon.setCode(code);
                 coupon.setDiscountType(request.getDiscountType());
                 coupon.setDiscountValue(request.getDiscountValue());
@@ -161,6 +175,9 @@ public class CouponServiceImpl implements CouponService {
                 // không gửi active thì giữ nguyên trạng thái hiện tại
                 if (request.getActive() != null) {
                         coupon.setActive(request.getActive());
+                }
+                if (request.getFeatured() != null) {
+                        coupon.setFeatured(request.getFeatured());
                 }
 
                 Coupon savedCoupon = couponRepository.save(coupon);
@@ -318,6 +335,8 @@ public class CouponServiceImpl implements CouponService {
                                 .startsAt(coupon.getStartsAt())
                                 .endsAt(coupon.getEndsAt())
                                 .active(coupon.isActive())
+                                .featured(coupon.isFeatured())
+                                .personal(coupon.getOwnerUserId() != null)
                                 .build();
         }
 

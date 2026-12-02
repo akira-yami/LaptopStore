@@ -185,7 +185,14 @@ const CouponListPage: React.FC = () => {
                             title="Nhấp đúp để xem lịch sử sử dụng"
                             className="cursor-pointer select-none hover:bg-orange-50/40 transition"
                         >
-                            <td className="px-4 py-6 font-bold text-gray-900">{c.code}</td>
+                            <td className="px-4 py-6 text-gray-900">
+                                <span className="block font-bold">{c.code}</span>
+                                <span className={`mt-1 inline-block rounded-md px-2 py-0.5 text-xs font-medium ${
+                                    c.featured ? 'bg-orange-100 text-orange-800' : 'bg-gray-100 text-gray-600'
+                                }`}>
+                                    {c.personal ? 'Cá nhân' : c.featured ? 'Hot' : 'Normal'}
+                                </span>
+                            </td>
                             <td className="px-4 py-6 text-gray-800">{formatDiscount(c)}</td>
                             <td className="px-4 py-6 text-gray-800">{formatVnd(c.minOrderAmount)}</td>
                             <td className="px-4 py-6 text-gray-800 whitespace-nowrap">{formatDateRange(c.startsAt, c.endsAt)}</td>

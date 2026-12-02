@@ -58,7 +58,22 @@ class CouponServiceImplTest {
     void createNormalizesCodeToUpperCase() {
         when(coupons.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
-        assertEquals("SALE10", service.createCoupon(createRequest(" sale10 ")).getCode());
+        var created = service.createCoupon(createRequest(" sale10 "));
+        assertEquals("SALE10", created.getCode());
+        assertTrue(created.isActive());
+        assertFalse(created.isFeatured());
+    }
+
+    @Test
+    void createCanSaveFeaturedAndPausedTogether() {
+        when(coupons.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        CreateCouponRequest request = createRequest("SALE10");
+        request.setFeatured(true);
+        request.setActive(false);
+
+        var created = service.createCoupon(request);
+        assertTrue(created.isFeatured());
+        assertFalse(created.isActive());
     }
 
     @Test
@@ -77,8 +92,9 @@ class CouponServiceImplTest {
     }
 
     @Test
-    void updateKeepsActiveWhenNotSent() {
+    void updateKeepsActiveAndFeaturedWhenNotSent() {
         Coupon coupon = coupon(DiscountType.PERCENT, "10");
+        coupon.setFeatured(true);
         when(coupons.findById(1L)).thenReturn(Optional.of(coupon));
         when(coupons.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         UpdateCouponRequest request = new UpdateCouponRequest();
@@ -86,7 +102,25 @@ class CouponServiceImplTest {
         request.setDiscountType(DiscountType.PERCENT);
         request.setDiscountValue(new BigDecimal("15"));
 
-        assertTrue(service.updateCoupon(1L, request).isActive());
+        var updated = service.updateCoupon(1L, request);
+        assertTrue(updated.isActive());
+        assertTrue(updated.isFeatured());
+    }
+
+    @Test
+    void updateRejectsFeaturingPersonalCoupon() {
+        Coupon coupon = coupon(DiscountType.PERCENT, "10");
+        coupon.setOwnerUserId(42L);
+        when(coupons.findById(1L)).thenReturn(Optional.of(coupon));
+        UpdateCouponRequest request = new UpdateCouponRequest();
+        request.setCode("SALE10");
+        request.setDiscountType(DiscountType.PERCENT);
+        request.setDiscountValue(new BigDecimal("10"));
+        request.setFeatured(true);
+
+        assertThrows(ValidationException.class, () -> service.updateCoupon(1L, request));
+        assertFalse(coupon.isFeatured());
+        verify(coupons, never()).save(any());
     }
 
     @Test

@@ -20,6 +20,7 @@ interface FormState {
     minOrderAmount: number;
     maxDiscount: number;
     active: boolean;
+    featured: boolean;
     usageLimit: string;
     usagePerUser: string;
     startsAt: string; // datetime-local
@@ -58,6 +59,7 @@ const INITIAL_FORM: FormState = {
     minOrderAmount: 0,
     maxDiscount: 0,
     active: true,
+    featured: false,
     usageLimit: '',
     usagePerUser: '1',
     startsAt: '',
@@ -106,6 +108,7 @@ const CouponFormPage: React.FC = () => {
                     minOrderAmount: Number(loaded.minOrderAmount) || 0,
                     maxDiscount: Number(loaded.maxDiscount) || 0,
                     active: loaded.active,
+                    featured: loaded.featured,
                     usageLimit: loaded.usageLimit != null ? String(loaded.usageLimit) : '',
                     usagePerUser: loaded.usagePerUser != null ? String(loaded.usagePerUser) : '',
                     startsAt: toDateTimeLocal(loaded.startsAt),
@@ -185,7 +188,9 @@ const CouponFormPage: React.FC = () => {
             usageLimit: form.usageLimit ? Number(form.usageLimit) : null,
             usagePerUser: form.usagePerUser ? Number(form.usagePerUser) : null,
             startsAt: fromDateTimeLocal(form.startsAt),
-            endsAt: fromDateTimeLocal(form.endsAt)
+            endsAt: fromDateTimeLocal(form.endsAt),
+            active: form.active,
+            featured: form.featured
         };
 
         try {
@@ -193,15 +198,9 @@ const CouponFormPage: React.FC = () => {
             setSubmitError(null);
             if (isEdit && couponId) {
                 const updated = await couponApi.updateCoupon(couponId, payload);
-                if (updated.active !== form.active) {
-                    await couponApi.setActive(couponId, form.active);
-                }
                 toast(`Đã cập nhật mã giảm giá ${updated.code}.`);
             } else {
                 const created = await couponApi.createCoupon(payload);
-                if (!form.active) {
-                    await couponApi.setActive(created.id, false);
-                }
                 toast(`Đã tạo mã giảm giá ${created.code}.`);
             }
             navigate('/admin/promotions');
@@ -337,6 +336,23 @@ const CouponFormPage: React.FC = () => {
                             <option value="true">Đang hoạt động</option>
                             <option value="false">Tạm ngưng</option>
                         </select>
+                    </Field>
+                    <Field label="Hiển thị trên trang chủ">
+                        <select
+                            value={form.featured ? 'HOT' : 'NORMAL'}
+                            onChange={e => update('featured', e.target.value === 'HOT')}
+                            disabled={coupon?.personal}
+                            aria-describedby="coupon-featured-help"
+                            className={inputClass()}
+                        >
+                            <option value="NORMAL">Normal</option>
+                            <option value="HOT">Hot</option>
+                        </select>
+                        <span id="coupon-featured-help" className="mt-1.5 block text-xs text-gray-500">
+                            {coupon?.personal
+                                ? 'Coupon cá nhân chỉ dùng cho tài khoản sở hữu.'
+                                : 'Mã Hot xuất hiện trong mục Ưu đãi & voucher khi còn hiệu lực và còn lượt dùng.'}
+                        </span>
                     </Field>
                 </div>
 
