@@ -177,7 +177,7 @@ Từ `backend/docs/architecture/05-data-and-consistency.md`:
 - **Thời gian: `Instant` ↔ `TIMESTAMPTZ`, lưu UTC.** `LocalDateTime` ánh xạ `TIMESTAMP`. Lưu UTC để tránh nhập nhằng múi giờ; chuyển đổi hiển thị ở tầng client.
 - **Enum lưu STRING** và kiểm soát tập giá trị ở migration (không lưu ordinal, tránh vỡ khi thêm giá trị).
 
-**Tại sao các quyết định này quan trọng cho kiến trúc?** Vì DTO contract xuyên module truyền các giá trị này (giá trong `CartVariantSnapshot`, tổng tiền trong `OrderPaymentSnapshot`, thời điểm `Instant`). Thống nhất kiểu dữ liệu ở mọi contract giúp không mất độ chính xác tiền tệ khi dữ liệu đi qua ranh giới module, và so sánh/sắp xếp thời gian luôn nhất quán theo UTC.
+**Tại sao các quyết định này quan trọng cho kiến trúc?** Vì DTO contract xuyên module truyền các giá trị này (giá biến thể trong `CartVariantSnapshot`/`CheckoutVariantSnapshot` của `catalog`, số tiền hoàn trong `RefundEligibility` của `order`, thời điểm `Instant`). Thống nhất kiểu dữ liệu ở mọi contract giúp không mất độ chính xác tiền tệ khi dữ liệu đi qua ranh giới module, và so sánh/sắp xếp thời gian luôn nhất quán theo UTC.
 
 ---
 

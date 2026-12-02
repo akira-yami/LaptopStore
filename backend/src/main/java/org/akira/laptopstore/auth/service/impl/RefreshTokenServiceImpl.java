@@ -30,7 +30,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
     @Override
     @Transactional
-    public String createRefreshToken(Long userId) {
+    public String createRefreshToken(Long userId, boolean googleLogin) {
         String rawToken = generateSecureToken();
         String tokenHash = hashToken(rawToken);
 
@@ -38,6 +38,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .userId(userId)
                 .tokenHash(tokenHash)
                 .familyId(UUID.randomUUID())
+                .googleLogin(googleLogin)
                 .expiresAt(Instant.now().plusMillis(jwtProperties.getRefreshTokenExpirationMs()))
                 .build();
 
@@ -86,12 +87,13 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                 .userId(token.getUserId())
                 .tokenHash(newTokenHash)
                 .familyId(token.getFamilyId())
+                .googleLogin(token.isGoogleLogin())
                 .expiresAt(now.plusMillis(jwtProperties.getRefreshTokenExpirationMs()))
                 .build();
 
         refreshTokenRepository.save(newToken);
 
-        return new RefreshTokenResult(token.getUserId(), newRawToken);
+        return new RefreshTokenResult(token.getUserId(), newRawToken, token.isGoogleLogin());
     }
 
     @Override

@@ -28,7 +28,7 @@ Nguồn: `backend/AGENTS.md`. Đây là điểm khác biệt quan trọng so v�
 2. **Cross-module chỉ giữ ID** (Golden Rule 2 & 3). Ví dụ:
    - `inventory` lưu `variantId` (một trường ID) thay vì `@ManyToOne` tới `ProductVariant` của `catalog`.
    - `order` snapshot thông tin sản phẩm vào `OrderItem` thay vì tham chiếu live sang entity `catalog`.
-3. **Không gọi repository/entity của module khác** (Golden Rule 2); giao tiếp qua service/DTO contract (ví dụ các record snapshot bất biến như `CartVariantSnapshot`, `OrderPaymentSnapshot`).
+3. **Không gọi repository/entity của module khác** (Golden Rule 2); giao tiếp qua service/DTO contract. Ví dụ: `cart`/`order` đọc biến thể qua DTO `CartVariantSnapshot` (`catalog/dto/response/CartVariantSnapshot.java`); `payment` phối hợp với `order` qua các contract service `OrderQueryService`, `OrderPaymentService`, `OrderRefundService` và DTO `RefundEligibility` (`order/dto/RefundEligibility.java`) — không có một "snapshot" record đơn lẻ cho order→payment.
 
 Các ràng buộc 1–3 được ArchUnit ép buộc: test `modulesMustNotImportPersistenceTypesFromOtherModules` cấm import `*.entity..` và `*.repository..` của module khác (trừ enum). Xem `docs/knowledge/35-archunit.md`.
 

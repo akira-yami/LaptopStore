@@ -29,4 +29,5 @@ export interface RegisterRequest {
 
 export interface RefreshTokenResponse {
   accessToken: string;
+  googleLogin: boolean;
 }

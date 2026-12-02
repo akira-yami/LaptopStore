@@ -1,0 +1,7 @@
+{
+  "task_id": "task-knowledge-docs",
+  "task_description": "Nghiên cứu sâu codebase LaptopStore (backend Spring Boot + frontend React) và viết bộ tài liệu tri thức tiếng Việt vào docs/knowledge/: 1 index, 2 file tổng thể/vận hành (A), 12 file nghiệp vụ (B), 13 file công nghệ (C). Mỗi file grounded vào code thật với trích dẫn đường dẫn/entity/endpoint/version.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004"],
+  "blocked_reason": null
+}

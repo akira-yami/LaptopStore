@@ -7,6 +7,7 @@ import { catalogApi } from '../../api/catalogApi';
 import HomeBrands from '../../components/HomeBrands';
 import ProductCard, { ProductCardSkeleton } from '../../components/ProductCard';
 import { Category, ProductSummaryResponse } from '../../types/catalog';
+import './HomeCollections.css';
 
 const TRUST: [IconName, string][] = [
     ['shield', 'Chính hãng 100%'],
@@ -110,35 +111,47 @@ export const HomeUser: React.FC = () => {
                 )}
             </section>
 
-            <section className="section home-collections" aria-labelledby="collection-title">
-                <h2 id="collection-title">Khám phá bộ sưu tập</h2>
-                <div className="collection-grid">
-                    <Link to={categoryLink('Mỏng nhẹ')} className="collection collection-thin">
-                        <div className="collection-copy">
-                            <h3>Laptop mỏng nhẹ</h3>
-                            <p>Gọn nhẹ để mang theo khi đi học, đi làm hay di chuyển.</p>
-                            <span className="collection-cta">Khám phá <Icon name="arrow-right" /></span>
-                        </div>
-                        <img src={resolveImageUrl('/images/collection-thin.webp')} alt="" width={800} height={600} loading="lazy" />
+            <section className="home-collections" aria-labelledby="collection-title">
+                <div className="collection-heading">
+                    <h2 id="collection-title">Laptop theo cách bạn&nbsp;dùng</h2>
+                    <Link to="/products" className="collection-all">
+                        Xem tất cả laptop <Icon name="arrow-right" />
                     </Link>
-                    <Link to={categoryLink('Gaming')} className="collection collection-gaming">
+                </div>
+                <div className="collection-grid">
+                    <Link to={categoryLink('Gaming')} className="collection-card collection-card--gaming" aria-label="Xem laptop gaming">
                         <div className="collection-copy">
                             <h3>Laptop gaming</h3>
-                            <p>Đồ họa mạnh và màn hình mượt cho những tựa game yêu thích.</p>
-                            <span className="collection-cta">Khám phá <Icon name="arrow-right" /></span>
+                            <p>Đồ họa mạnh, khung hình mượt cho tựa game bạn thích.</p>
                         </div>
-                        <img src={resolveImageUrl('/images/collection-gaming.webp')} alt="" width={800} height={600} loading="lazy" />
+                        <img className="collection-device" src={resolveImageUrl('/images/collection-gaming.webp')} alt="" width={800} height={600} loading="lazy" decoding="async" />
+                        <span className="collection-action">Xem laptop gaming <Icon name="arrow-right" /></span>
                     </Link>
-                </div>
-            </section>
+                    <Link to={categoryLink('Mỏng nhẹ')} className="collection-card collection-card--thin" aria-label="Xem máy mỏng nhẹ">
+                        <div className="collection-copy">
+                            <h3>Laptop<br />mỏng nhẹ</h3>
+                            <p>Gọn nhẹ để mang theo khi đi học, đi làm.</p>
+                            <span className="collection-action">Xem máy <Icon name="arrow-right" /></span>
+                        </div>
+                        <img className="collection-device" src={resolveImageUrl('/images/collection-thin.webp')} alt="" width={800} height={600} loading="lazy" decoding="async" />
+                    </Link>
 
-            <section className="ai-banner" aria-labelledby="ai-banner-title">
-                <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={56} height={56} />
-                <div>
-                    <h2 id="ai-banner-title">Tìm laptop cùng Ladux</h2>
-                    <p>Cho AI biết nhu cầu và ngân sách để nhận gợi ý cấu hình phù hợp.</p>
+                    <article className="collection-card collection-card--ladux">
+                        <div className="collection-ladux-title">
+                            <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={48} height={48} loading="lazy" />
+                            <h3>Hỏi Ladux chọn máy</h3>
+                        </div>
+                        <p>Nhận gợi ý theo nhu cầu và ngân sách.</p>
+                        <div className="collection-ladux-actions">
+                            <span className="collection-prompt">
+                                <Icon name="sparkles" /> “Laptop đi học dưới 20 triệu”
+                            </span>
+                            <Link to="/ai-assistant" className="collection-action">
+                                Hỏi Ladux <Icon name="arrow-right" />
+                            </Link>
+                        </div>
+                    </article>
                 </div>
-                <Link to="/ai-assistant" className="btn primary push">Bắt đầu tư vấn <Icon name="arrow-right" /></Link>
             </section>
         </div>
     );

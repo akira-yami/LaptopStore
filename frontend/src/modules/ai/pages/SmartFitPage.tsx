@@ -411,7 +411,7 @@ export const SmartFitPage: React.FC = () => {
           </span>
           <div className="summary-actions">
             <button type="button" className="btn primary sm" onClick={discussRecommendations}>
-              <Icon name="sparkles" /> Hỏi trợ lý Gemini về {compared.length || result.recommendations.length} cấu hình
+              <Icon name="sparkles" /> Hỏi trợ lý Ladux về {compared.length || result.recommendations.length} cấu hình
             </button>
             {!!comparedIds.length && (
               <button type="button" className="btn sm" onClick={() => setComparedIds([])}>

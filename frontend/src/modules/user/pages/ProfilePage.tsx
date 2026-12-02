@@ -18,7 +18,7 @@ const initials = (name?: string, username?: string) => {
 };
 
 const ProfileForm: React.FC = () => {
-  const { user, refreshProfile } = useAuth();
+  const { user, isGoogleLogin, refreshProfile } = useAuth();
   const toast = useToast();
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -321,234 +321,238 @@ const ProfileForm: React.FC = () => {
         </div>
       </form>
 
-      <section className="panel stack">
-        <div className="row between wrap" style={{ gap: 12 }}>
-          <div>
-            <h4>Liên kết &amp; xác thực Email (Gmail)</h4>
-            <small className="muted">
-              {user?.email
-                ? 'Email của bạn đã được xác thực để nhận thông báo đơn hàng và khôi phục tài khoản.'
-                : 'Tài khoản đăng ký bằng tên đăng nhập chưa có email. Thêm Gmail và nhập mã OTP 6 chữ số để xác thực.'}
-            </small>
-          </div>
-          {user?.email && !editingEmail && (
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                setEditingEmail(true);
-                setEmailInput('');
-                setPendingEmail(null);
-                setEmailError(null);
-              }}
-            >
-              <Icon name="edit" /> Đổi email
-            </button>
-          )}
-        </div>
-
-        {user?.email && !editingEmail ? (
-          <div className="row wrap gap8" style={{ alignItems: 'center' }}>
-            <strong>{user.email}</strong>
-            <Badge tone="green"><Icon name="check" /> Đã xác thực</Badge>
-          </div>
-        ) : (
-          showEmailVerificationForm && (
-            <div className="stack" style={{ gap: 12 }}>
-              {emailError && (
-                <div className="notice red">
-                  <Icon name="alert" />
-                  <div>{emailError}</div>
-                </div>
+      {!isGoogleLogin && (
+        <>
+          <section className="panel stack">
+            <div className="row between wrap" style={{ gap: 12 }}>
+              <div>
+                <h4>Liên kết &amp; xác thực Email (Gmail)</h4>
+                <small className="muted">
+                  {user?.email
+                    ? 'Email của bạn đã được xác thực để nhận thông báo đơn hàng và khôi phục tài khoản.'
+                    : 'Tài khoản đăng ký bằng tên đăng nhập chưa có email. Thêm Gmail và nhập mã OTP 6 chữ số để xác thực.'}
+                </small>
+              </div>
+              {user?.email && !editingEmail && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    setEditingEmail(true);
+                    setEmailInput('');
+                    setPendingEmail(null);
+                    setEmailError(null);
+                  }}
+                >
+                  <Icon name="edit" /> Đổi email
+                </button>
               )}
-              <div className="field-row" style={{ alignItems: 'flex-end' }}>
-                <label className="field" style={{ flex: 1 }}>
-                  <span>Địa chỉ Gmail</span>
-                  <input
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="tenban@gmail.com"
-                    autoComplete="email"
-                    disabled={sendingOtp || verifyingOtp}
-                  />
-                </label>
-                <div className="row gap8">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => void handleSendOtp()}
-                    disabled={sendingOtp || cooldown > 0}
-                  >
-                    <Icon name="send" />
-                    {sendingOtp
-                      ? 'Đang gửi...'
-                      : cooldown > 0
-                        ? `Gửi lại sau ${cooldown}s`
-                        : pendingEmail
-                          ? 'Gửi lại mã'
-                          : 'Gửi mã xác thực'}
-                  </button>
-                  {user?.email && (
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        setEditingEmail(false);
-                        setPendingEmail(null);
-                        setEmailError(null);
-                      }}
-                    >
-                      Hủy
-                    </button>
+            </div>
+
+            {user?.email && !editingEmail ? (
+              <div className="row wrap gap8" style={{ alignItems: 'center' }}>
+                <strong>{user.email}</strong>
+                <Badge tone="green"><Icon name="check" /> Đã xác thực</Badge>
+              </div>
+            ) : (
+              showEmailVerificationForm && (
+                <div className="stack" style={{ gap: 12 }}>
+                  {emailError && (
+                    <div className="notice red">
+                      <Icon name="alert" />
+                      <div>{emailError}</div>
+                    </div>
+                  )}
+                  <div className="field-row" style={{ alignItems: 'flex-end' }}>
+                    <label className="field" style={{ flex: 1 }}>
+                      <span>Địa chỉ Gmail</span>
+                      <input
+                        type="email"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="tenban@gmail.com"
+                        autoComplete="email"
+                        disabled={sendingOtp || verifyingOtp}
+                      />
+                    </label>
+                    <div className="row gap8">
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => void handleSendOtp()}
+                        disabled={sendingOtp || cooldown > 0}
+                      >
+                        <Icon name="send" />
+                        {sendingOtp
+                          ? 'Đang gửi...'
+                          : cooldown > 0
+                            ? `Gửi lại sau ${cooldown}s`
+                            : pendingEmail
+                              ? 'Gửi lại mã'
+                              : 'Gửi mã xác thực'}
+                      </button>
+                      {user?.email && (
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => {
+                            setEditingEmail(false);
+                            setPendingEmail(null);
+                            setEmailError(null);
+                          }}
+                        >
+                          Hủy
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {pendingEmail && (
+                    <div className="stack" style={{ gap: 10, paddingTop: 6 }}>
+                      <small className="muted">
+                        Mã xác thực 6 chữ số đã được gửi tới <strong>{pendingEmail}</strong> (hiệu lực 5 phút).
+                      </small>
+                      <div className="field-row" style={{ alignItems: 'flex-end' }}>
+                        <label className="field" style={{ maxWidth: 260 }}>
+                          <span>Mã xác thực 6 chữ số</span>
+                          <input
+                            inputMode="numeric"
+                            maxLength={6}
+                            value={otpInput}
+                            onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="123456"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="btn primary"
+                          onClick={() => void handleVerifyOtp()}
+                          disabled={verifyingOtp || otpInput.trim().length !== 6}
+                        >
+                          <Icon name="shield" />
+                          {verifyingOtp ? 'Đang xác thực...' : 'Xác nhận email'}
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
-              </div>
+              )
+            )}
+          </section>
 
-              {pendingEmail && (
-                <div className="stack" style={{ gap: 10, paddingTop: 6 }}>
-                  <small className="muted">
-                    Mã xác thực 6 chữ số đã được gửi tới <strong>{pendingEmail}</strong> (hiệu lực 5 phút).
-                  </small>
-                  <div className="field-row" style={{ alignItems: 'flex-end' }}>
-                    <label className="field" style={{ maxWidth: 260 }}>
-                      <span>Mã xác thực 6 chữ số</span>
+          <form className="panel stack" onSubmit={handleChangePassword}>
+            <div>
+              <h4>Đổi mật khẩu</h4>
+              <small className="muted">
+                {hasVerifiedEmail
+                  ? 'Tài khoản đã xác thực email: vui lòng nhập lại email xác thực để nhận mã 6 chữ số qua Gmail trước khi đổi mật khẩu.'
+                  : 'Nhập mật khẩu hiện tại để đổi mật khẩu. Bạn nên liên kết Gmail ở mục trên để bật thêm bước xác thực mã OTP khi đổi mật khẩu.'}
+              </small>
+            </div>
+
+            {pwError && (
+              <div className="notice red">
+                <Icon name="alert" />
+                <div>{pwError}</div>
+              </div>
+            )}
+
+            <label className="field">
+              <span>Mật khẩu hiện tại</span>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+            </label>
+
+            <div className="field-row">
+              <label className="field">
+                <span>Mật khẩu mới</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </label>
+              <label className="field">
+                <span>Xác nhận mật khẩu mới</span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+              </label>
+            </div>
+
+            {hasVerifiedEmail && (
+              <div className="stack" style={{ gap: 10 }}>
+                <div className="field-row" style={{ alignItems: 'flex-end' }}>
+                  <label className="field" style={{ flex: 1 }}>
+                    <span>Nhập lại email đã xác thực</span>
+                    <input
+                      type="email"
+                      required
+                      value={pwEmailInput}
+                      onChange={(e) => setPwEmailInput(e.target.value)}
+                      placeholder="tenban@gmail.com"
+                      autoComplete="email"
+                      disabled={sendingPwOtp || changingPassword}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => void handleSendPasswordOtp()}
+                    disabled={sendingPwOtp || pwCooldown > 0}
+                  >
+                    <Icon name="send" />
+                    {sendingPwOtp
+                      ? 'Đang gửi...'
+                      : pwCooldown > 0
+                        ? `Gửi lại sau ${pwCooldown}s`
+                        : 'Gửi mã đổi mật khẩu'}
+                  </button>
+                </div>
+
+                {pwPendingEmail && (
+                  <div className="stack" style={{ gap: 6 }}>
+                    <small className="muted">
+                      Mã xác thực 6 chữ số đã gửi tới <strong>{pwPendingEmail}</strong> (hiệu lực 5 phút).
+                    </small>
+                    <label className="field" style={{ maxWidth: 280 }}>
+                      <span>Mã xác thực đổi mật khẩu (6 chữ số)</span>
                       <input
                         inputMode="numeric"
                         maxLength={6}
-                        value={otpInput}
-                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        required
+                        value={pwOtpInput}
+                        onChange={(e) => setPwOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                         placeholder="123456"
                       />
                     </label>
-                    <button
-                      type="button"
-                      className="btn primary"
-                      onClick={() => void handleVerifyOtp()}
-                      disabled={verifyingOtp || otpInput.trim().length !== 6}
-                    >
-                      <Icon name="shield" />
-                      {verifyingOtp ? 'Đang xác thực...' : 'Xác nhận email'}
-                    </button>
                   </div>
-                </div>
-              )}
-            </div>
-          )
-        )}
-      </section>
-
-      <form className="panel stack" onSubmit={handleChangePassword}>
-        <div>
-          <h4>Đổi mật khẩu</h4>
-          <small className="muted">
-            {hasVerifiedEmail
-              ? 'Tài khoản đã xác thực email: vui lòng nhập lại email xác thực để nhận mã 6 chữ số qua Gmail trước khi đổi mật khẩu.'
-              : 'Nhập mật khẩu hiện tại để đổi mật khẩu. Bạn nên liên kết Gmail ở mục trên để bật thêm bước xác thực mã OTP khi đổi mật khẩu.'}
-          </small>
-        </div>
-
-        {pwError && (
-          <div className="notice red">
-            <Icon name="alert" />
-            <div>{pwError}</div>
-          </div>
-        )}
-
-        <label className="field">
-          <span>Mật khẩu hiện tại</span>
-          <input
-            type="password"
-            required
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            autoComplete="current-password"
-          />
-        </label>
-
-        <div className="field-row">
-          <label className="field">
-            <span>Mật khẩu mới</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              autoComplete="new-password"
-            />
-          </label>
-          <label className="field">
-            <span>Xác nhận mật khẩu mới</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              autoComplete="new-password"
-            />
-          </label>
-        </div>
-
-        {hasVerifiedEmail && (
-          <div className="stack" style={{ gap: 10 }}>
-            <div className="field-row" style={{ alignItems: 'flex-end' }}>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Nhập lại email đã xác thực</span>
-                <input
-                  type="email"
-                  required
-                  value={pwEmailInput}
-                  onChange={(e) => setPwEmailInput(e.target.value)}
-                  placeholder="tenban@gmail.com"
-                  autoComplete="email"
-                  disabled={sendingPwOtp || changingPassword}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => void handleSendPasswordOtp()}
-                disabled={sendingPwOtp || pwCooldown > 0}
-              >
-                <Icon name="send" />
-                {sendingPwOtp
-                  ? 'Đang gửi...'
-                  : pwCooldown > 0
-                    ? `Gửi lại sau ${pwCooldown}s`
-                    : 'Gửi mã đổi mật khẩu'}
-              </button>
-            </div>
-
-            {pwPendingEmail && (
-              <div className="stack" style={{ gap: 6 }}>
-                <small className="muted">
-                  Mã xác thực 6 chữ số đã gửi tới <strong>{pwPendingEmail}</strong> (hiệu lực 5 phút).
-                </small>
-                <label className="field" style={{ maxWidth: 280 }}>
-                  <span>Mã xác thực đổi mật khẩu (6 chữ số)</span>
-                  <input
-                    inputMode="numeric"
-                    maxLength={6}
-                    required
-                    value={pwOtpInput}
-                    onChange={(e) => setPwOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                    placeholder="123456"
-                  />
-                </label>
+                )}
               </div>
             )}
-          </div>
-        )}
 
-        <div className="form-actions">
-          <button type="submit" className="btn primary" disabled={changingPassword}>
-            <Icon name="lock" />
-            {changingPassword ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
-          </button>
-        </div>
-      </form>
+            <div className="form-actions">
+              <button type="submit" className="btn primary" disabled={changingPassword}>
+                <Icon name="lock" />
+                {changingPassword ? 'Đang cập nhật...' : 'Đổi mật khẩu'}
+              </button>
+            </div>
+          </form>
+        </>
+      )}
     </div>
   );
 };

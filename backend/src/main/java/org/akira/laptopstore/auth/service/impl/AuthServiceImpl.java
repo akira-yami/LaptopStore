@@ -52,7 +52,7 @@ public class AuthServiceImpl implements AuthService {
 
         CustomUserDetails userDetails = buildUserDetails(credential);
         String accessToken = jwtTokenProvider.generateAccessToken(userDetails);
-        String rawRefreshToken = refreshTokenService.createRefreshToken(credential.getId());
+        String rawRefreshToken = refreshTokenService.createRefreshToken(credential.getId(), false);
 
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken(accessToken)
@@ -89,7 +89,7 @@ public class AuthServiceImpl implements AuthService {
 
         CustomUserDetails userDetails = buildUserDetails(credential);
         String accessToken = jwtTokenProvider.generateAccessToken(userDetails);
-        String rawRefreshToken = refreshTokenService.createRefreshToken(credential.getId());
+        String rawRefreshToken = refreshTokenService.createRefreshToken(credential.getId(), false);
 
         AuthResponse authResponse = AuthResponse.builder()
                 .accessToken(accessToken)
@@ -122,7 +122,10 @@ public class AuthServiceImpl implements AuthService {
         String newAccessToken = jwtTokenProvider.generateAccessToken(userDetails);
 
         return new RefreshTokenResult(
-                RefreshTokenResponse.builder().accessToken(newAccessToken).build(),
+                RefreshTokenResponse.builder()
+                        .accessToken(newAccessToken)
+                        .googleLogin(rotationResult.googleLogin())
+                        .build(),
                 rotationResult.newRawRefreshToken()
         );
     }

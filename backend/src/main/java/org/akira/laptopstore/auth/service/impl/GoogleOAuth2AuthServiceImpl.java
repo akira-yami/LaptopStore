@@ -29,6 +29,6 @@ public class GoogleOAuth2AuthServiceImpl implements GoogleOAuth2AuthService {
                 fullName,
                 () -> passwordEncoder.encode(UUID.randomUUID().toString())
         );
-        return refreshTokenService.createRefreshToken(credential.getId());
+        return refreshTokenService.createRefreshToken(credential.getId(), true);
     }
 }

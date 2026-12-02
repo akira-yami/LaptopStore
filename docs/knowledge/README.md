@@ -26,7 +26,7 @@ Tài liệu được chia thành ba nhóm:
 | [12-nghiep-vu-catalog.md](12-nghiep-vu-catalog.md) | Nghiệp vụ danh mục sản phẩm: product, variant, thuộc tính và truy vấn danh mục của module `catalog`. |
 | [13-nghiep-vu-cart.md](13-nghiep-vu-cart.md) | Nghiệp vụ giỏ hàng: thêm/sửa dòng hàng, snapshot biến thể (`CartVariantSnapshot`) và ràng buộc của module `cart`. |
 | [14-nghiep-vu-order.md](14-nghiep-vu-order.md) | Nghiệp vụ đơn hàng: luồng checkout, máy trạng thái `OrderStateMachine`, khóa cart→variants→coupon và idempotency của module `order`. |
-| [15-nghiep-vu-payment.md](15-nghiep-vu-payment.md) | Nghiệp vụ thanh toán: trạng thái thanh toán, luồng refund hợp nhất thành StoreCredit và snapshot `OrderPaymentSnapshot` của module `payment`. |
+| [15-nghiep-vu-payment.md](15-nghiep-vu-payment.md) | Nghiệp vụ thanh toán: trạng thái thanh toán, luồng refund hợp nhất thành StoreCredit và phối hợp với `order` qua contract `OrderPaymentService`/`OrderRefundService` của module `payment`. |
 | [16-nghiep-vu-promotion.md](16-nghiep-vu-promotion.md) | Nghiệp vụ khuyến mãi: coupon, điều kiện áp dụng và mã lỗi `COUPON_NOT_APPLICABLE` của module `promotion`. |
 | [17-nghiep-vu-inventory.md](17-nghiep-vu-inventory.md) | Nghiệp vụ tồn kho: inventory là owner duy nhất thay đổi `product_variants.quantity` và ghi `stock_movements` trong cùng transaction. |
 | [18-nghiep-vu-procurement.md](18-nghiep-vu-procurement.md) | Nghiệp vụ mua hàng: nhà cung cấp, phiếu nhập và luồng bổ sung tồn kho của module `procurement`. |

@@ -8,6 +8,7 @@ import { setAccessToken } from '@/services/api/apiClient';
 interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
+  isGoogleLogin: boolean;
   isLoading: boolean;
   login: (credentials: LoginRequest) => Promise<UserProfile>;
   register: (data: RegisterRequest) => Promise<void>;
@@ -19,6 +20,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [isGoogleLogin, setIsGoogleLogin] = useState(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
@@ -27,6 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const refreshResponse = await authApi.refresh();
         if (refreshResponse.accessToken) {
           const profile = await userApi.getProfile();
+          setIsGoogleLogin(refreshResponse.googleLogin === true);
           setUser(profile);
         }
       } catch {
@@ -41,6 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const handleUnauthorized = () => {
       setUser(null);
+      setIsGoogleLogin(false);
       setAccessToken(null);
     };
 
@@ -53,6 +57,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authApi.login(credentials);
       const profile = await userApi.getProfile();
+      setIsGoogleLogin(false);
       setUser(profile);
       return profile;
     } finally {
@@ -65,6 +70,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       await authApi.register(data);
       const profile = await userApi.getProfile();
+      setIsGoogleLogin(false);
       setUser(profile);
     } finally {
       setIsLoading(false);
@@ -77,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await authApi.logout();
     } finally {
       setUser(null);
+      setIsGoogleLogin(false);
       setAccessToken(null);
       setIsLoading(false);
     }
@@ -94,6 +101,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         isAuthenticated: !!user,
+        isGoogleLogin,
         isLoading,
         login,
         register,

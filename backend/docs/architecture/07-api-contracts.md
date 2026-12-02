@@ -17,7 +17,8 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | Method và path | Owner | Quyền/điều kiện |
 |---|---|---|
 | POST `/auth/register`, `/auth/login` | auth | Public; có rate limit |
-| POST `/auth/refresh`, `/auth/logout` | auth | Refresh cookie và bảo vệ CSRF phù hợp |
+| POST `/auth/refresh` | auth | Refresh cookie và bảo vệ CSRF phù hợp. Trả `accessToken` và `googleLogin` để giao diện nhận biết phiên đăng nhập Google OAuth 2.0. |
+| POST `/auth/logout` | auth | Refresh cookie và bảo vệ CSRF phù hợp |
 | GET/PATCH `/me` | user | Đã xác thực, tài khoản hoạt động |
 | GET/POST `/me/addresses` | user | Đã xác thực; ownership |
 | PATCH/DELETE `/me/addresses/{id}` | user | Đã xác thực; ownership |

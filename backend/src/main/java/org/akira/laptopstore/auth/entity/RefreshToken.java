@@ -29,6 +29,9 @@ public class RefreshToken {
     @Column(name = "family_id", nullable = false)
     private UUID familyId;
 
+    @Column(name = "google_login", nullable = false)
+    private boolean googleLogin;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 

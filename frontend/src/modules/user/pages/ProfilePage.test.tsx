@@ -8,6 +8,7 @@ import type { Address, UserProfile } from '../types';
 const mockRefreshProfile = vi.fn();
 const mockLogout = vi.fn();
 const mockToast = vi.fn();
+let mockIsGoogleLogin = false;
 
 let mockUser: UserProfile = {
   id: 10,
@@ -25,6 +26,7 @@ vi.mock('@/app/providers/AuthProvider', () => ({
   useAuth: () => ({
     user: mockUser,
     isAuthenticated: true,
+    isGoogleLogin: mockIsGoogleLogin,
     isLoading: false,
     logout: mockLogout,
     refreshProfile: mockRefreshProfile,
@@ -65,6 +67,7 @@ const renderAt = (path: string) =>
 describe('ProfilePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockIsGoogleLogin = false;
     mockUser = {
       id: 10,
       username: 'phunv_user',
@@ -76,6 +79,19 @@ describe('ProfilePage', () => {
       roles: ['ROLE_USER'],
       createdAt: '2026-01-01T00:00:00Z',
     };
+  });
+
+  it('ẩn mục xác thực email và đổi mật khẩu khi đăng nhập bằng Google', () => {
+    mockIsGoogleLogin = true;
+    mockUser = { ...mockUser, email: 'phunv@gmail.com' };
+
+    renderAt('/profile');
+
+    expect(screen.queryByRole('heading', { name: /liên kết & xác thực email/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /đổi mật khẩu/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /đổi email/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/mật khẩu hiện tại/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /lưu hồ sơ/i })).toBeInTheDocument();
   });
 
   it('cho phép người dùng tải lên ảnh đại diện mới', async () => {

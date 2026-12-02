@@ -1,0 +1,235 @@
+.home-collections {
+  padding-block: clamp(22px, 3.2vw, 44px) clamp(36px, 5vw, 68px);
+}
+
+.collection-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 20px;
+  margin-bottom: clamp(18px, 2.2vw, 28px);
+}
+
+.collection-heading h2 {
+  position: relative;
+  padding-top: 15px;
+  font-size: clamp(32px, 4.2vw, 62px);
+  line-height: 1.12;
+  font-weight: 700;
+  letter-spacing: -.065em;
+  text-wrap: balance;
+}
+
+.collection-heading h2::before {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 42px;
+  height: 3px;
+  background: var(--orange);
+  content: "";
+}
+
+.collection-all,
+.collection-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 9px;
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.collection-all {
+  border-bottom: 1px solid var(--line);
+  color: var(--orange-dark);
+  transition: border-color .2s ease;
+}
+
+.collection-all:is(:hover, :focus-visible) { border-color: currentColor; }
+.collection-heading .icon, .collection-action .icon { width: 17px; height: 17px; }
+.collection-all .icon { rotate: -45deg; }
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(238px, 1fr));
+  gap: 14px;
+}
+
+.collection-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-width: 0;
+  padding: 26px 30px;
+  border: 1px solid transparent;
+  border-radius: 22px;
+}
+
+.collection-card h3 { line-height: 1.08; letter-spacing: -.055em; font-weight: 700; }
+.collection-card p { line-height: 1.5; }
+.collection-copy { position: relative; z-index: 1; }
+
+.collection-action {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: background-color .2s ease, border-color .2s ease;
+}
+
+.collection-device {
+  position: absolute;
+  display: block;
+  height: auto;
+  pointer-events: none;
+}
+
+.collection-card--gaming {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+  min-height: 528px;
+  padding: 40px 42px;
+  color: #fff8f2;
+  background:
+    radial-gradient(ellipse at 72% 85%, #723b27 0%, #3b2722 44%, transparent 72%),
+    linear-gradient(145deg, #241d1a 10%, #1e1918 73%, #503021);
+}
+
+.collection-card--gaming::before {
+  position: absolute;
+  z-index: -1;
+  right: -35%;
+  bottom: 20%;
+  width: 118%;
+  aspect-ratio: 2.15;
+  border: 1px solid #bb6d4590;
+  border-radius: 50%;
+  box-shadow: 0 0 0 34px #c2794b28, 0 0 0 70px #de885316;
+  mask-image: linear-gradient(115deg, transparent 1%, #000 48%);
+  transform: rotate(-25deg);
+  content: "";
+}
+
+.collection-card--gaming h3 { font-size: clamp(41px, 4.65vw, 70px); }
+.collection-card--gaming p { max-width: 28ch; margin-top: 12px; color: #efdbce; font-size: 16px; }
+.collection-card--gaming .collection-device { right: 13px; bottom: 26px; width: min(67%, 550px); }
+.collection-card--gaming .collection-action { background: #fff4e8; color: #432820; }
+.collection-card--gaming .collection-action .icon { color: #a93a16; }
+.collection-card--gaming:is(:hover, :focus-visible) .collection-action { background: #ffe2ca; }
+
+.collection-card--thin {
+  border-color: #e9d2ba;
+  background: radial-gradient(ellipse at 95% 82%, #f1b382 0%, #f7d9bd 48%, transparent 78%), #f9ebde;
+  color: #46291d;
+}
+
+.collection-card--thin h3 { font-size: clamp(30px, 2.75vw, 42px); }
+.collection-card--thin p { max-width: 19ch; margin-top: 9px; color: #694b3c; font-size: 15px; }
+.collection-card--thin .collection-device { right: 1%; bottom: 5%; width: min(61%, 345px); }
+.collection-card--thin .collection-action { margin-top: 15px; border-color: #bb9984; color: inherit; }
+.collection-card--thin:is(:hover, :focus-visible) .collection-action { border-color: currentColor; }
+
+.collection-card--ladux {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-color: #e4d7c9;
+  background: #fffaf4;
+}
+
+.collection-ladux-title { display: flex; align-items: center; gap: 13px; }
+.collection-ladux-title .assistant-avatar { border-radius: 14px; }
+.collection-card--ladux h3 { font-size: clamp(23px, 2.3vw, 35px); }
+.collection-card--ladux p { margin-top: 10px; color: #604b42; font-size: 15px; }
+
+.collection-ladux-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.collection-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 11px;
+  border-radius: 12px;
+  background: #f5ebe1;
+  color: #5e3c2f;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.collection-prompt .icon { width: 14px; height: 14px; color: var(--orange-dark); }
+.collection-card--ladux .collection-action { background: #a73715; color: #fffaf4; }
+.collection-card--ladux .collection-action:is(:hover, :focus-visible) { background: #882a10; }
+
+.app-theme[data-theme="dark"] .collection-card--thin {
+  border-color: #795746;
+  background: radial-gradient(ellipse at 95% 82%, #79503b, #453027 64%, #382a24);
+  color: #fff1e7;
+}
+
+.app-theme[data-theme="dark"] .collection-card--thin p { color: #f1d9ca; }
+.app-theme[data-theme="dark"] .collection-card--ladux { border-color: var(--line); background: var(--surface); }
+.app-theme[data-theme="dark"] .collection-card--ladux p { color: var(--muted); }
+.app-theme[data-theme="dark"] .collection-prompt { background: var(--soft); color: var(--ink); }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .collection-card:any-link, .collection-device, .collection-action .icon {
+    transition: transform .2s ease;
+  }
+  .collection-card:any-link:hover { transform: translateY(-2px); }
+  .collection-card:any-link:hover .collection-device { transform: scale(1.025); }
+  .collection-card:any-link:hover .collection-action .icon,
+  .collection-action:hover .icon { transform: translateX(3px); }
+}
+
+@media (max-width: 1050px) {
+  .collection-grid { grid-template-columns: minmax(0, 1.22fr) minmax(0, 1fr); }
+  .collection-card { padding-inline: 22px; }
+  .collection-card--gaming { padding: 32px; }
+  .collection-card--gaming h3 { font-size: clamp(36px, 4.4vw, 54px); }
+  .collection-card--gaming .collection-device { right: 1%; bottom: 48px; width: 87%; }
+  .collection-card--thin .collection-device { right: 0; width: 59%; }
+}
+
+@media (max-width: 760px) {
+  .collection-heading { flex-direction: column; align-items: start; gap: 4px; }
+  .collection-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 12px; }
+  .collection-card { padding: 23px; border-radius: 18px; }
+  .collection-card--gaming { grid-row: auto; display: grid; gap: 9px; min-height: 0; }
+  .collection-card--gaming h3 { font-size: clamp(33px, 10.6vw, 51px); }
+  .collection-card--gaming p { margin-top: 9px; font-size: 15px; }
+  .collection-card--gaming .collection-device {
+    position: static;
+    justify-self: end;
+    width: min(100%, 390px);
+    margin-block: -3px -13px;
+  }
+  .collection-card--thin .collection-device { right: 1%; width: min(55%, 310px); }
+}
+
+@media (max-width: 430px) {
+  .collection-card--thin p { max-width: 16ch; font-size: 14px; }
+}
+
+@media (max-width: 350px) {
+  .collection-card { padding-inline: 17px; }
+  .collection-card--thin .collection-device { right: 0; width: 53%; }
+}

@@ -157,7 +157,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("POST /api/v1/auth/refresh - Thành công trả về 200 OK với accessToken mới")
     void refresh_success() throws Exception {
-        RefreshTokenResponse refreshResponse = new RefreshTokenResponse("new-jwt-access-token");
+        RefreshTokenResponse refreshResponse = new RefreshTokenResponse("new-jwt-access-token", true);
         AuthService.RefreshTokenResult result = new AuthService.RefreshTokenResult(refreshResponse, "rotated-refresh-token");
         when(authService.refresh("incoming-refresh-token")).thenReturn(result);
 
@@ -165,6 +165,7 @@ class AuthControllerTest {
                         .cookie(new Cookie("refresh_token", "incoming-refresh-token")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("new-jwt-access-token"))
+                .andExpect(jsonPath("$.googleLogin").value(true))
                 .andExpect(header().exists("Set-Cookie"));
 
         verify(authService).refresh("incoming-refresh-token");

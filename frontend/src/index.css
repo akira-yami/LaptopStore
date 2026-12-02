@@ -406,35 +406,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .home-catalog .section-head .text-btn { min-height: 44px; white-space: nowrap; }
 .home-catalog .chips { margin: 14px 0 20px; }
 .home-catalog .chip { min-height: 40px; }
-.home-collections { padding-top: 12px; }
-.home-collections h2 { margin-bottom: 18px; font-size: clamp(23px, 2.35vw, 34px); font-weight: 700; letter-spacing: -.035em; }
-.collection-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; }
-.collection {
-  padding: clamp(18px, 2.4vw, 36px);
-  border: 1px solid transparent;
-  border-radius: 20px;
-  display: grid;
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
-  gap: 12px;
-  align-items: center;
-  overflow: hidden;
-  min-height: 240px;
-  transition: border-color .2s, box-shadow .2s;
-}
-.collection:hover { border-color: var(--selected-line); box-shadow: 0 14px 30px #17161520; }
-.collection-thin { background: radial-gradient(ellipse at 90% 60%, #f7ccae, #fff0e3 68%); color: #42281e; }
-.collection-gaming { background: radial-gradient(ellipse at 83% 70%, #563c35, #282421 66%); color: #fff1e8; }
-.collection h3 { font-size: clamp(21px, 2.45vw, 34px); letter-spacing: -.035em; line-height: 1.25; font-weight: 700; }
-.collection p { font-size: clamp(12px, 1.1vw, 15px); margin: 10px 0 18px; opacity: .87; }
-.collection img { width: 100%; height: auto; filter: drop-shadow(0 9px 10px #10070335); transition: transform .25s; }
-.collection:hover img { transform: translateY(-4px); }
-.collection-cta { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; font-size: 13px; color: #923511; }
-.collection-gaming .collection-cta { color: #ffb395; }
-.collection-cta .icon { width: 17px; height: 17px; }
-.ai-banner { margin: 0 0 40px; padding: 32px; border-radius: 20px; display: flex; align-items: center; gap: 22px; background: radial-gradient(ellipse at 90% 140%, #603422, #2a1f1c 65%); color: #fff0e6; }
-.ai-banner h2 { font-size: clamp(21px, 2.1vw, 29px); font-weight: 700; }
 .assistant-avatar { display: block; flex-shrink: 0; }
-.ai-banner p { margin-top: 4px; color: #ead3c8; }
 
 /* ---------- Product card ---------- */
 .products-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
@@ -1405,7 +1377,6 @@ html:has(.quick-cart[open]) { overflow: hidden; }
 .app-theme[data-theme="dark"] .variant-option.active { box-shadow: 0 0 0 1px var(--selected-line); }
 .app-theme[data-theme="dark"] :is(.main-product-image, .cart-thumb, .order-line img, .thumb) { background: var(--photo); }
 .app-theme[data-theme="dark"] .thumb.active { border-color: var(--orange); }
-.app-theme[data-theme="dark"] .collection-thin { background: radial-gradient(ellipse at 95% 55%, #5f3a2b, #32251f 70%); color: var(--ink); }
 .app-theme[data-theme="dark"] .auth-form-card { box-shadow: 0 22px 54px rgba(0, 0, 0, .38); }
 .app-theme[data-theme="dark"] .product-card {
   background: var(--surface);
@@ -1461,7 +1432,6 @@ html:has(.quick-cart[open]) { overflow: hidden; }
 .app-theme[data-theme="dark"] .timeline-step.done::before,
 .app-theme[data-theme="dark"] .timeline-step.current::before,
 .app-theme[data-theme="dark"] .timeline-step.failed::before { background: #365a47; }
-.app-theme[data-theme="dark"] .collection-thin .collection-cta { color: var(--orange); }
 .app-theme[data-theme="dark"] .skeleton { background-image: linear-gradient(90deg, #2b2826 25%, #383330 37%, #2b2826 63%); }
 .app-theme[data-theme="dark"] .badge:not(.orange, .green, .blue, .red) { color: var(--muted); background: var(--canvas); }
 .app-theme[data-theme="dark"] .step-dot { border-color: var(--surface); }
@@ -1572,12 +1542,6 @@ html:has(.quick-cart[open]) { overflow: hidden; }
   .pc-actions { grid-template-columns: 1fr; gap: 6px; }
   .pc-btn-cart, .pc-btn-buy { height: 34px; font-size: 11.5px; }
   .card-stock { font-size: 10px; }
-  .collection-grid { grid-template-columns: 1fr; gap: 14px; }
-  .collection { min-height: 174px; }
-  .collection img { max-width: 310px; justify-self: center; }
-  .ai-banner { display: grid; grid-template-columns: auto minmax(0, 1fr); padding: 22px; gap: 14px; align-items: start; }
-  .ai-banner .push { margin-left: 0; grid-column: 2; justify-self: start; }
-  .ai-banner .assistant-avatar { width: 42px; height: 42px; }
   .catalog-layout { grid-template-columns: 1fr; }
   .filters { display: none; position: static; }
   .filters.open { display: block; }

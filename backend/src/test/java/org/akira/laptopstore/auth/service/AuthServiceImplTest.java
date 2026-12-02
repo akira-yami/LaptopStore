@@ -73,7 +73,7 @@ class AuthServiceImplTest {
         when(userCredentialService.findByUsername("customer")).thenReturn(Optional.of(activeUser));
         when(passwordEncoder.matches("password123", "$2a$10$hashedPassword")).thenReturn(true);
         when(jwtTokenProvider.generateAccessToken(any(CustomUserDetails.class))).thenReturn("mock-access-token");
-        when(refreshTokenService.createRefreshToken(1L)).thenReturn("mock-refresh-token");
+        when(refreshTokenService.createRefreshToken(1L, false)).thenReturn("mock-refresh-token");
 
         AuthService.AuthResult result = authService.login(request);
 
@@ -83,7 +83,7 @@ class AuthServiceImplTest {
         assertThat(result.response().getEmail()).isNull();
         assertThat(result.rawRefreshToken()).isEqualTo("mock-refresh-token");
         verify(jwtTokenProvider).generateAccessToken(any());
-        verify(refreshTokenService).createRefreshToken(1L);
+        verify(refreshTokenService).createRefreshToken(1L, false);
     }
 
     @Test
@@ -168,7 +168,7 @@ class AuthServiceImplTest {
                 any()
         )).thenReturn(activeUser);
         when(jwtTokenProvider.generateAccessToken(any())).thenReturn("token-new");
-        when(refreshTokenService.createRefreshToken(1L)).thenReturn("refresh-new");
+        when(refreshTokenService.createRefreshToken(1L, false)).thenReturn("refresh-new");
 
         AuthService.AuthResult result = authService.register(request);
 
@@ -178,6 +178,20 @@ class AuthServiceImplTest {
         verify(passwordEncoder).encode("rawPassword123");
         verify(userCredentialService).createUser(any(), any(), any(), any(), any());
         verify(eventPublisher).publishEvent(any(UserRegisteredEvent.class));
+    }
+
+    @Test
+    void refresh_shouldReturnGoogleLoginFromTheSession() {
+        when(refreshTokenService.rotateRefreshToken("google-refresh-token"))
+                .thenReturn(new RefreshTokenService.RefreshTokenResult(1L, "rotated-token", true));
+        when(userCredentialService.findById(1L)).thenReturn(Optional.of(activeUser));
+        when(jwtTokenProvider.generateAccessToken(any())).thenReturn("new-access-token");
+
+        AuthService.RefreshTokenResult result = authService.refresh("google-refresh-token");
+
+        assertThat(result.response().isGoogleLogin()).isTrue();
+        assertThat(result.response().getAccessToken()).isEqualTo("new-access-token");
+        assertThat(result.newRawRefreshToken()).isEqualTo("rotated-token");
     }
 
     @Test
