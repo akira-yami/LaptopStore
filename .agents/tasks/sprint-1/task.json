@@ -1,0 +1,7 @@
+{
+  "task_id": "task-sprint-1-backend-fixes",
+  "task_description": "Sprint 1: three HIGH backend fixes in LaptopStore (Spring Boot 4.1.1 + React). (1) Public catalog must expose only ACTIVE products/variants and no internal stock quantity, while STAFF/ADMIN keep full variant+quantity via the existing /api/v1/admin/products path. (2) Restrict cart/checkout/order-creation under /api/v1/me/** to accounts holding ROLE_USER (union of roles). (3) Add in-memory per-caller rate limiting to the public AI/chatbot chat endpoints returning 429 RATE_LIMITED, exempting ADMIN indexing endpoints. Update docs; no new Flyway migration; no Redis; keep changes scoped.",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003"],
+  "blocked_reason": null
+}

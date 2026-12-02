@@ -1,5 +1,5 @@
 import { Badge, formatMoney, Modal, ProductImage } from '@/components/ui';
-import { ProductResponse, ProductSpecificationDto } from '../../types/catalog';
+import type { FullProductResponse, ProductSpecificationDto } from '../../types/catalog';
 import { getEffectivePrice, hasValidDiscount } from '../../utils/variants';
 
 const specificationLabels: Record<keyof ProductSpecificationDto, string> = {
@@ -14,12 +14,13 @@ const specificationLabels: Record<keyof ProductSpecificationDto, string> = {
 };
 
 interface Props {
-    product: ProductResponse;
+    product: FullProductResponse;
     onClose: () => void;
     onEdit: () => void;
 }
 
 export function AdminProductDetails({ product, onClose, onEdit }: Props) {
+    const productIsActive = product.status === 'ACTIVE';
     const images = product.images ?? [];
     const variants = product.variants ?? [];
     const specifications = (Object.keys(specificationLabels) as (keyof ProductSpecificationDto)[])
@@ -36,7 +37,7 @@ export function AdminProductDetails({ product, onClose, onEdit }: Props) {
                 <div className="row wrap" style={{ gap: 12 }}>
                     <span className="muted">ID {product.id}</span>
                     <span>{product.brandName} · {product.categoryName}</span>
-                    {product.status === 'ACTIVE' ? <Badge tone="green">Đang bán</Badge> : <Badge tone="red">Ngừng bán</Badge>}
+                    {productIsActive ? <Badge tone="green">Đang bán</Badge> : <Badge tone="red">Ngừng bán</Badge>}
                 </div>
                 {product.description && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{product.description}</p>}
 
@@ -81,7 +82,10 @@ export function AdminProductDetails({ product, onClose, onEdit }: Props) {
                                                 )}
                                             </td>
                                             <td>{variant.quantity}</td>
-                                            <td>{variant.active !== false && variant.status === 'ACTIVE' ? 'Đang bán' : 'Ngừng bán'}</td>
+                                            <td>
+                                                {productIsActive && variant.active !== false && variant.status === 'ACTIVE'
+                                                    ? 'Đang bán' : 'Ngừng bán'}
+                                            </td>
                                         </tr>
                                     ))}
                                 </tbody>

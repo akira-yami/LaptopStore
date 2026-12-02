@@ -65,6 +65,18 @@ describe('AdminProductPage', () => {
     expect(screen.getByRole('dialog', { name: 'Sửa sản phẩm' })).toBeInTheDocument();
   });
 
+  it('hiển thị biến thể là ngừng bán khi sản phẩm cha đã ngừng bán', async () => {
+    vi.mocked(catalogApi.getBrands).mockResolvedValue([]);
+    vi.mocked(catalogApi.getCategories).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue({ data: pageOf([{ ...mockProduct, status: 'INACTIVE' }]) });
+    render(<ToastProvider><MemoryRouter><AdminProductPage /></MemoryRouter></ToastProvider>);
+
+    fireEvent.click(await screen.findByRole('button', { name: mockProduct.name }));
+    const details = screen.getByRole('dialog', { name: `Chi tiết sản phẩm · ${mockProduct.name}` });
+    const variant = within(details).getByRole('row', { name: /MBA-M2-8-256/ });
+    expect(within(variant).getByRole('cell', { name: 'Ngừng bán' })).toBeInTheDocument();
+  });
+
   it('hiển thị danh sách sản phẩm với các nút quản lý biến thể và bộ ảnh sản phẩm', async () => {
     vi.mocked(catalogApi.getBrands).mockResolvedValue([
       { id: 1, name: 'Apple', active: true },
