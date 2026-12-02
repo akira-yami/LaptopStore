@@ -23,9 +23,9 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | PATCH/DELETE `/me/addresses/{id}` | user | Đã xác thực; ownership |
 | GET `/products`, `/products/{id}`, `/brands`, `/categories` | catalog | Public; chỉ dữ liệu đang bán |
 | POST/PATCH `/admin/products` hoặc `/admin/products/{id}`; PATCH `/admin/products/{id}/status` | catalog | STAFF/ADMIN (theo ADR-005); `UpdateProductRequest` bỏ `price`/`isActive`, `id` tùy chọn (phải khớp path); `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_PRODUCT_STATUS`); chặn tắt/xóa Brand/Category còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS`/`CATEGORY_HAS_ACTIVE_PRODUCTS`) |
-| GET `/me/cart`; POST `/me/cart/items`; PATCH/DELETE `/me/cart/items/{id}` | cart | USER; ownership |
-| POST `/me/orders` | order | USER; Idempotency-Key bắt buộc |
-| GET `/me/orders`, `/me/orders/{id}` | order | USER; ownership |
+| GET `/me/cart`; POST `/me/cart/items`; PATCH/DELETE `/me/cart/items/{id}` | cart | `hasRole('USER')` (SecurityConfig chặn `/api/v1/me/cart/**`); ownership |
+| POST `/me/orders` | order | `hasRole('USER')` (SecurityConfig chặn `/api/v1/me/orders/**`); Idempotency-Key bắt buộc |
+| GET `/me/orders`, `/me/orders/{id}` | order | `hasRole('USER')`; ownership |
 | POST `/me/orders/{id}/cancel` | order | Chủ đơn ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION` (`reason` tùy chọn); chặn nếu `refundHold = true` (`409 REFUND_REVIEW_PENDING`) |
 | GET `/staff/orders`; PUT `/staff/orders/{id}/status` | order | STAFF/ADMIN; chuyển trạng thái (chặn nếu `refundHold = true` với `409 REFUND_REVIEW_PENDING`) |
 | POST `/me/orders/{id}/payment-session` | payment | USER; ownership; online payable (chặn nếu payment `REFUNDED`) |
@@ -42,6 +42,8 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | GET `/admin/users`; PATCH `/admin/users/{id}/status`, `/roles` | user | ADMIN; `GET /admin/users` phân trang (`PageResponse<UserProfileResponse>`); đổi role tuân thủ `rank < actorMaxRank` (`403 FORBIDDEN_ROLE_OPERATION`), không gán `ROLE_ADMIN` qua API |
 
 Các path trong bảng đều nối với `/api/v1`; `{id}` của user roles là `/admin/users/{id}/roles`. Đây là danh sách khởi đầu, không tuyên bố đầy đủ tất cả CRUD.
+
+Toàn bộ buy path (`/api/v1/me/cart/**`, `/api/v1/me/orders/**`, kể cả `POST /me/orders/preview` và `POST /me/orders/{id}/cancel`) cùng tầng payment USER-only yêu cầu `hasRole('USER')` tại SecurityConfig; matcher cụ thể đặt trước `/api/v1/me/**` authenticated. Role mang tính cộng gộp: account STAFF/ADMIN chỉ mua được khi đồng thời có `USER`; tài khoản không có `USER` nhận `403`. Các endpoint `/me/**` còn lại (profile, address, email, password, coupon preview, loyalty, store-credit) vẫn chỉ cần đã xác thực.
 
 ## Đăng ký và đăng nhập bằng mật khẩu
 
