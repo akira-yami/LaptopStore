@@ -220,7 +220,7 @@ class OrderLifecycleE2ETest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = OrderStatus.class, names = {"CONFIRMED", "PACKING", "DELIVERY_FAILED"})
+    @EnumSource(value = OrderStatus.class, names = {"CONFIRMED", "PACKING"})
     void codCancellationViaUnifiedRefundRequestRestoresStockAndCouponOnce(OrderStatus status) {
         cartService.addItemToCart(userId, new AddCartItemRequest(variantId, 3));
         var created = orderService.createOrder(userId, CreateOrderRequest.builder()
@@ -229,12 +229,8 @@ class OrderLifecycleE2ETest {
                 .couponCode(couponCode)
                 .build());
         orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.CONFIRMED, null));
-        if (status == OrderStatus.PACKING || status == OrderStatus.DELIVERY_FAILED) {
+        if (status == OrderStatus.PACKING) {
             orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.PACKING, null));
-        }
-        if (status == OrderStatus.DELIVERY_FAILED) {
-            orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.SHIPPING, null));
-            orderService.updateOrderStatus(staffId, created.getId(), new UpdateOrderStatusRequest(OrderStatus.DELIVERY_FAILED, null));
         }
 
         assertThrows(ResourceNotFoundException.class, () -> orderService.cancelOrder(staffId, created.getId(), null));
@@ -249,12 +245,7 @@ class OrderLifecycleE2ETest {
         assertEquals("ACTIVE", couponUsageStatus(created.getId()));
         assertEquals("PENDING", paymentStatus(created.getId()));
 
-        var nextStatus = switch (status) {
-            case CONFIRMED -> OrderStatus.PACKING;
-            case PACKING -> OrderStatus.SHIPPING;
-            case DELIVERY_FAILED -> OrderStatus.SHIPPING;
-            default -> throw new AssertionError(status);
-        };
+        var nextStatus = status == OrderStatus.CONFIRMED ? OrderStatus.PACKING : OrderStatus.SHIPPING;
         var blocked = assertThrows(BusinessException.class, () -> orderService.updateOrderStatus(
                 staffId, created.getId(), new UpdateOrderStatusRequest(nextStatus, null)));
         assertEquals("REFUND_REVIEW_PENDING", blocked.getCode());
@@ -414,13 +405,22 @@ class OrderLifecycleE2ETest {
         paymentService.recordCodPayment(staffId, collection);
         assertEquals(400, loyaltyService.getMyLoyaltyOverview(userId).getPointsBalance());
 
-        var refund = refundRequestService.submit(userId, original.getId(), "Yêu cầu hoàn tiền", List.of());
-        var approved = refundRequestService.review(staffId, refund.id(), true, null);
+        var blockedRefund = assertThrows(BusinessException.class,
+                () -> refundRequestService.submit(userId, original.getId(), "Yêu cầu hoàn tiền", List.of()));
+        assertEquals("REFUND_NOT_ALLOWED_FOR_STATUS", blockedRefund.getCode());
+
+        // Existing requests submitted under the old policy can still be reviewed.
+        Long refundId = jdbc.queryForObject("""
+                insert into refund_requests (order_id, amount, reason, status, created_at)
+                values (?, 40000000.00, 'Yêu cầu đã lưu', 'PENDING', now()) returning id
+                """, Long.class, original.getId());
+        jdbc.update("update orders set refund_hold = true where id = ?", original.getId());
+        var approved = refundRequestService.review(staffId, refundId, true, null);
         assertEquals(OrderStatus.RETURNED, approved.orderStatus());
         assertEquals(10, currentStock(variantId));
         assertEquals("REFUNDED", paymentStatus(original.getId()));
         assertEquals(0, loyaltyService.getMyLoyaltyOverview(userId).getPointsBalance());
-        refundRequestService.review(staffId, refund.id(), true, null);
+        refundRequestService.review(staffId, refundId, true, null);
         assertEquals(10, currentStock(variantId));
         assertEquals(new BigDecimal("40000000.00"), storeCreditService.getWallet(userId).balance());
 

@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @EnabledIfSystemProperty(named = "cart.test.jdbc-url", matches = ".+")
 @SpringBootTest(properties = {
-        "app.ai.enabled=false", "APP_SEED_DEMO_DATA=false",
+        "app.ai.enabled=false",
         "app.media.r2.enabled=true", "app.media.r2.bucket=catalog-test",
         "app.media.r2.access-key-id=test-key", "app.media.r2.secret-access-key=test-secret",
         "app.media-base-url=https://media.example.test"

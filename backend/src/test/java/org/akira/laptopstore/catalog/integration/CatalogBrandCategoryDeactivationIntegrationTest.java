@@ -47,7 +47,7 @@ class CatalogBrandCategoryDeactivationIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    private CustomUserDetails staffPrincipal;
+    private CustomUserDetails adminPrincipal;
     private Long brandId;
     private Long categoryId;
     private Long productId;
@@ -58,14 +58,14 @@ class CatalogBrandCategoryDeactivationIntegrationTest {
     void setUp() {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         sku = "SKU-GD-" + suffix;
-        staffPrincipal = new CustomUserDetails(
+        adminPrincipal = new CustomUserDetails(
                 9001L,
-                "staff-it",
-                "staff-it@laptopstore.com",
+                "admin-it",
+                "admin-it@laptopstore.com",
                 "secret",
                 0,
                 "ACTIVE",
-                List.of(new SimpleGrantedAuthority("ROLE_STAFF"))
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))
         );
 
         brandId = jdbc.queryForObject(
@@ -105,23 +105,23 @@ class CatalogBrandCategoryDeactivationIntegrationTest {
         // (a) Brand & Category with active product -> 409 CONFLICT
         mockMvc.perform(patch("/api/v1/admin/brands/{id}/status", brandId)
                         .param("active", "false")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("BRAND_HAS_ACTIVE_PRODUCTS"));
 
         mockMvc.perform(delete("/api/v1/admin/brands/{id}", brandId)
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("BRAND_HAS_ACTIVE_PRODUCTS"));
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}/status", categoryId)
                         .param("active", "false")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CATEGORY_HAS_ACTIVE_PRODUCTS"));
 
         mockMvc.perform(delete("/api/v1/admin/categories/{id}", categoryId)
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CATEGORY_HAS_ACTIVE_PRODUCTS"));
 
@@ -140,30 +140,30 @@ class CatalogBrandCategoryDeactivationIntegrationTest {
 
         mockMvc.perform(patch("/api/v1/admin/brands/{id}/status", brandId)
                         .param("active", "false")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/admin/brands/{id}/status", brandId)
                         .param("active", "true")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(delete("/api/v1/admin/brands/{id}", brandId)
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}/status", categoryId)
                         .param("active", "false")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(patch("/api/v1/admin/categories/{id}/status", categoryId)
                         .param("active", "true")
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         mockMvc.perform(delete("/api/v1/admin/categories/{id}", categoryId)
-                        .with(user(staffPrincipal)))
+                        .with(user(adminPrincipal)))
                 .andExpect(status().isOk());
     }
 }
