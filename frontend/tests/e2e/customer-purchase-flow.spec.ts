@@ -38,22 +38,32 @@ test.describe('Luồng mua hàng E2E của Khách hàng (Customer)', () => {
     expect(state.orders.find((o) => o.id === 300)).toMatchObject({ status: 'CANCELLED' });
   });
 
-  test('Đơn COD đã xác nhận → Gửi yêu cầu hoàn tiền cho quản trị viên duyệt', async ({ page }) => {
+  test('Đơn COD đã xác nhận, chưa thu tiền → Gửi yêu cầu hủy cho cửa hàng duyệt', async ({ page }) => {
     const state = createInitialMockState();
     state.currentUser = state.users[0];
     const order = state.orders.find((o) => o.id === 202)!;
     order.status = 'CONFIRMED';
+    state.payments.push({
+      id: 902,
+      orderId: order.id,
+      method: 'COD',
+      amount: order.totalAmount,
+      status: 'PENDING',
+      createdAt: order.createdAt,
+      expiresAt: null,
+    });
     await setupMockBackend(page, state);
 
     await page.goto(`/orders/${order.id}`);
+    await page.getByRole('button', { name: 'Hủy đơn', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Hủy đơn hàng', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Yêu cầu hoàn tiền', exact: true }).click();
-    await page.getByLabel('Lý do hoàn tiền').fill('Muốn nâng cấp bản 1TB');
-    await page.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' }).click();
+    await expect(page.getByRole('button', { name: 'Yêu cầu hoàn tiền', exact: true })).toHaveCount(0);
+    await page.getByLabel('Lý do hủy đơn').fill('Muốn nâng cấp bản 1TB');
+    await page.getByRole('button', { name: 'Xác nhận hủy đơn', exact: true }).click();
 
-    const refundSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Hoàn tiền', exact: true }) });
-    await expect(refundSection).toContainText('Muốn nâng cấp bản 1TB');
-    await expect(refundSection.getByText('Chờ duyệt', { exact: true })).toBeVisible();
+    const cancellationSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Hủy đơn', exact: true }) });
+    await expect(cancellationSection).toContainText('Muốn nâng cấp bản 1TB');
+    await expect(cancellationSection.getByText('Chờ duyệt', { exact: true })).toBeVisible();
     expect(order).toMatchObject({
       status: 'CONFIRMED',
       refundHold: true,
