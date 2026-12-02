@@ -8,6 +8,18 @@ import { supplierApi } from '../../api/supplierApi';
 import { PurchaseOrder } from '../../types';
 import PurchaseOrderListPage from './PurchaseOrderListPage';
 
+let mockRoles: string[] = ['ROLE_ADMIN'];
+
+vi.mock('@/app/providers/AuthProvider', () => ({
+  useAuth: () => ({
+    user: {
+      id: 1,
+      username: 'tester',
+      roles: mockRoles,
+    },
+  }),
+}));
+
 vi.mock('../../api/purchaseOrderApi', () => ({
   purchaseOrderApi: {
     getAllPurchaseOrders: vi.fn(),
@@ -67,8 +79,8 @@ const purchaseOrdersFixture: PurchaseOrder[] = [
   },
 ];
 
-const renderPage = () => render(
-  <MemoryRouter>
+const renderPage = (initialEntry = '/admin/procurement') => render(
+  <MemoryRouter initialEntries={[initialEntry]}>
     <ToastProvider>
       <PurchaseOrderListPage />
     </ToastProvider>
@@ -78,12 +90,13 @@ const renderPage = () => render(
 describe('PurchaseOrderListPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockRoles = ['ROLE_ADMIN'];
     vi.mocked(purchaseOrderApi.getAllPurchaseOrders).mockResolvedValue(purchaseOrdersFixture);
     vi.mocked(supplierApi.getAllSuppliers).mockResolvedValue([supplier]);
     vi.mocked(catalogApi.getAllProducts).mockResolvedValue([]);
   });
 
-  it('hiển thị trạng thái Đã đóng và nút Đóng phiếu chỉ cho phiếu PARTIALLY_RECEIVED', async () => {
+  it('hiển thị trạng thái Đã đóng và nút Đóng phiếu chỉ cho phiếu PARTIALLY_RECEIVED (ADMIN)', async () => {
     renderPage();
 
     const draftRow = (await screen.findByText('PN-10')).closest('tr')!;
@@ -101,6 +114,22 @@ describe('PurchaseOrderListPage', () => {
     expect(within(closedRow).getByText('Đã đóng')).toBeInTheDocument();
     expect(within(closedRow).queryByRole('button', { name: 'Nhận hàng' })).not.toBeInTheDocument();
     expect(within(closedRow).queryByRole('button', { name: 'Đóng phiếu' })).not.toBeInTheDocument();
+  });
+
+  it('STAFF được lập phiếu nhập và bấm Nhận hàng, nhưng ẩn Hủy / Đóng phiếu (ADMIN hậu kiểm)', async () => {
+    mockRoles = ['ROLE_STAFF'];
+    renderPage('/staff/procurement?new=1');
+
+    const draftRow = (await screen.findByText('PN-10')).closest('tr')!;
+    expect(screen.getByRole('button', { name: /Lập phiếu nhập/i })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: /Lập phiếu nhập/i })).toBeInTheDocument();
+
+    expect(within(draftRow).getByRole('button', { name: 'Nhận hàng' })).toBeInTheDocument();
+    expect(within(draftRow).queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+
+    const partialRow = screen.getByText('PN-11').closest('tr')!;
+    expect(within(partialRow).getByRole('button', { name: 'Nhận hàng' })).toBeInTheDocument();
+    expect(within(partialRow).queryByRole('button', { name: 'Đóng phiếu' })).not.toBeInTheDocument();
   });
 
   it('mở modal xác nhận và gọi closePurchaseOrder khi bấm Đóng phiếu', async () => {

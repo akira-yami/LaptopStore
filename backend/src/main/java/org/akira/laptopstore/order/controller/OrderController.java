@@ -67,11 +67,25 @@ public class OrderController {
         return ResponseEntity.ok(OrderPageResponse.from(orderService.getAllOrders(status, keyword, pageable)));
     }
 
-    // Thống kê tổng quan đơn hàng cho Dashboard Staff/Admin
+    // Thống kê tổng quan đơn hàng cho Dashboard Staff/Admin (ẩn doanh thu nếu không phải ADMIN)
     @GetMapping("/staff/orders/summary")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    public ResponseEntity<OrderDashboardSummaryResponse> getDashboardSummary() {
-        return ResponseEntity.ok(orderService.getDashboardSummary());
+    public ResponseEntity<OrderDashboardSummaryResponse> getDashboardSummary(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        OrderDashboardSummaryResponse summary = orderService.getDashboardSummary();
+        boolean isAdmin = userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!isAdmin) {
+            return ResponseEntity.ok(OrderDashboardSummaryResponse.builder()
+                    .totalOrders(summary.getTotalOrders())
+                    .pendingCount(summary.getPendingCount())
+                    .inProgressCount(summary.getInProgressCount())
+                    .deliveredCount(summary.getDeliveredCount())
+                    .deliveredRevenue(null)
+                    .build());
+        }
+        return ResponseEntity.ok(summary);
     }
 
     // Lấy chi tiết 1 đơn hàng

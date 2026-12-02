@@ -8,6 +8,11 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       MEDIA_BASE_URL: ${MEDIA_BASE_URL:-https://laptopstore-media.ladux-media.workers.dev}
+      MEDIA_R2_ENABLED: ${MEDIA_R2_ENABLED:-false}
+      MEDIA_R2_ENDPOINT: ${MEDIA_R2_ENDPOINT:-}
+      MEDIA_R2_BUCKET: ${MEDIA_R2_BUCKET:-laptopstore-products}
+      MEDIA_R2_ACCESS_KEY_ID: ${MEDIA_R2_ACCESS_KEY_ID:-}
+      MEDIA_R2_SECRET_ACCESS_KEY: ${MEDIA_R2_SECRET_ACCESS_KEY:-}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-laptop_store}
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}

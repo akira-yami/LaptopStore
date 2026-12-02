@@ -3320,13 +3320,13 @@
                   ]
                 },
                 "url": "{{baseUrl}}/api/v1/me/orders/{{orderId}}/refund-request",
-                "description": "Chủ đơn đã thanh toán gửi lý do và có thể chọn tối đa 3 ảnh minh chứng JPEG hoặc PNG.",
+                "description": "Chủ đơn gửi yêu cầu ở CONFIRMED hoặc PACKING cho COD, VNPay hoặc StoreCredit. Có thể đính kèm tối đa 3 ảnh JPEG hoặc PNG. Các trạng thái khác trả 409 REFUND_NOT_ALLOWED_FOR_STATUS.",
                 "body": {
                   "mode": "formdata",
                   "formdata": [
                     {
                       "key": "reason",
-                      "value": "Sản phẩm gặp lỗi khi nhận hàng",
+                      "value": "Tôi muốn hủy đơn trước khi giao",
                       "type": "text"
                     },
                     {

@@ -20,10 +20,13 @@ import java.util.UUID;
 
 import javax.imageio.ImageIO;
 
+import org.akira.laptopstore.order.entity.enums.CheckoutPaymentMethod;
 import org.akira.laptopstore.security.principal.CustomUserDetails;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -134,7 +137,7 @@ class RefundRequestIntegrationTest {
 
                 mvc.perform(multipart(ownRequest).param("reason", "Gửi trùng").with(user(owner)))
                                 .andExpect(status().isConflict())
-                                .andExpect(jsonPath("$.code").value("REFUND_REQUEST_EXISTS"));
+                                .andExpect(jsonPath("$.code").value("REFUND_NOT_ALLOWED_FOR_STATUS"));
                 mvc.perform(put(adminRequest + "/decision").with(user(staff))
                                 .contentType(MediaType.APPLICATION_JSON).content("{\"approved\":true}"))
                                 .andExpect(status().isForbidden());
@@ -157,6 +160,10 @@ class RefundRequestIntegrationTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.reviewNote").value("Cần xác minh thêm"));
 
+                mvc.perform(multipart(ownRequest).param("reason", "Bổ sung sau giao").with(user(owner)))
+                                .andExpect(status().isConflict())
+                                .andExpect(jsonPath("$.code").value("REFUND_NOT_ALLOWED_FOR_STATUS"));
+                jdbc.update("UPDATE orders SET status = 'PACKING' WHERE id = ?", orderId);
                 var resubmission = mvc
                                 .perform(multipart(ownRequest).param("reason", "Bổ sung thông tin").with(user(owner)))
                                 .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING"))
@@ -166,6 +173,8 @@ class RefundRequestIntegrationTest {
                 mvc.perform(get("/api/v1/admin/refund-requests/" + newRequestId + "/evidence/" + firstEvidenceId)
                                 .with(user(admin)))
                                 .andExpect(status().isNotFound());
+                // An already-saved request can still be resolved for a legacy delivered order.
+                jdbc.update("UPDATE orders SET status = 'DELIVERED' WHERE id = ?", orderId);
                 for (int attempt = 0; attempt < 2; attempt++) {
                         mvc.perform(put(decision).with(user(admin))
                                         .contentType(MediaType.APPLICATION_JSON).content("{\"approved\":true}"))
@@ -193,6 +202,38 @@ class RefundRequestIntegrationTest {
                 long paymentId = jdbc.queryForObject("SELECT id FROM payments WHERE order_id = ?", Long.class, orderId);
                 mvc.perform(post("/api/v1/payments/" + paymentId + "/vnpay-session").with(user(owner)))
                                 .andExpect(status().isConflict());
+        }
+
+        @ParameterizedTest
+        @EnumSource(CheckoutPaymentMethod.class)
+        void allowsNewRequestsOnlyBeforeShippingForEachPaymentMethod(CheckoutPaymentMethod method) throws Exception {
+                jdbc.update("UPDATE orders SET payment_method = ?, status = 'PACKING' WHERE id = ?", method.name(), orderId);
+                jdbc.update("UPDATE payments SET method = ?, status = ? WHERE order_id = ?",
+                                method.name(), method == CheckoutPaymentMethod.COD ? "PENDING" : "PAID", orderId);
+                String ownRequest = "/api/v1/me/orders/" + orderId + "/refund-request";
+
+                var submitted = mvc.perform(multipart(ownRequest).param("reason", "Khách đổi ý").with(user(owner)))
+                                .andExpect(status().isCreated()).andReturn();
+                long requestId = jsonLong(submitted, "$.id");
+                mvc.perform(put("/api/v1/admin/refund-requests/" + requestId + "/decision").with(user(admin))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                                {"approved":false,"note":"Không đủ điều kiện"}
+                                                """))
+                                .andExpect(status().isOk());
+
+                for (String blockedStatus : List.of("SHIPPING", "DELIVERY_FAILED", "DELIVERED")) {
+                        jdbc.update("UPDATE orders SET status = ? WHERE id = ?", blockedStatus, orderId);
+                        mvc.perform(multipart(ownRequest).param("reason", "Thử gửi lại").with(user(owner)))
+                                        .andExpect(status().isConflict())
+                                        .andExpect(jsonPath("$.code").value("REFUND_NOT_ALLOWED_FOR_STATUS"));
+                        mvc.perform(get(ownRequest).with(user(owner)))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.id").value(requestId))
+                                        .andExpect(jsonPath("$.status").value("REJECTED"));
+                }
+                assertFalse(Boolean.TRUE.equals(jdbc.queryForObject("SELECT refund_hold FROM orders WHERE id = ?",
+                                Boolean.class, orderId)));
         }
 
         @Test

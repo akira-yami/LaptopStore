@@ -61,7 +61,7 @@ Các khoảng trống trên là kết quả phân tích source, chưa được s
 | **Đơn hàng** | Xem danh sách đơn của mình |
 |  | Xem chi tiết đơn |
 |  | Theo dõi trạng thái |
-|  | Hủy trực tiếp ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`; gửi yêu cầu hoàn/hủy hợp nhất (`refund-request`) ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`, `DELIVERED` |
+|  | Hủy trực tiếp ở `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION`. Gửi yêu cầu hoàn/hủy ở `CONFIRMED` hoặc `PACKING`. Xem lại yêu cầu đã gửi. |
 | **Payment** | Chọn thanh toán online hoặc COD |
 |  | Thực hiện thanh toán online |
 |  | Xem trạng thái thanh toán |
@@ -87,7 +87,7 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 
 | Nhóm | Chức năng |
 |---|---|
-| **Dashboard** | Xem đơn chờ xử lý, đang đóng gói, đang giao, giao thất bại, chưa thanh toán |
+| **Dashboard** | Xem đơn chờ xử lý, đang đóng gói, đang giao, giao thất bại, chưa thanh toán (`deliveredRevenue = null` đối với `STAFF`) |
 |  | Xem sản phẩm sắp hết hàng |
 | **Order** | Xem toàn bộ đơn hàng |
 |  | Tìm kiếm/lọc đơn, xem chi tiết đơn |
@@ -104,21 +104,16 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 | **Payment** | Xem trạng thái payment, payment transaction và giao dịch cần đối soát |
 | **Inventory** | Xem tồn kho, lịch sử nhập/xuất, sản phẩm sắp hết |
 |  | Không được tự ý chỉnh số lượng tồn |
-| **Procurement** | Xem supplier |
-|  | Tạo purchase order ở trạng thái `DRAFT` |
-|  | Thêm variant + quantity + unit cost |
-|  | Sửa/hủy purchase order khi còn `DRAFT` |
-|  | Xác nhận nhận hàng |
+| **Procurement** | Xem supplier (chỉ đọc) |
+|  | Xem danh sách & chi tiết purchase order (`GET /api/v1/staff/purchase-orders/**`) |
+|  | Tạo purchase order ở trạng thái `DRAFT` (`POST /api/v1/staff/purchase-orders`) |
+|  | Xác nhận nhận hàng / nhập kho (`POST /api/v1/staff/purchase-orders/{id}/receive`) |
 |  | Nhận một phần: `DRAFT → PARTIALLY_RECEIVED` |
 |  | Nhận đủ: `PARTIALLY_RECEIVED → RECEIVED` hoặc `DRAFT → RECEIVED` |
-|  | Đóng phiếu nhận một phần: `PARTIALLY_RECEIVED → CLOSED` (`POST /api/v1/staff/purchase-orders/{id}/close`) |
+|  | Không tự hủy (`cancel`) hoặc đóng (`close`) phiếu nhập — chỉ `ADMIN` hậu kiểm |
 |  | Khi receive, hệ thống gọi `InventoryService.receivePurchase` trước (trả về dòng thực nhận, bỏ qua cộng dồn khi replay idempotent) |
-| **Catalog** | Quản lý sản phẩm, biến thể, ảnh sản phẩm, danh mục và thương hiệu (bao gồm xóa ở `AdminBrandController` / `AdminCategoryController`, chủ đích theo [ADR-005](../adr/ADR-005-staff-catalog-management.md)) |
-|  | Xem danh sách (kể cả bản ghi ngừng hoạt động/ngừng bán) |
-|  | Thêm/sửa sản phẩm, cập nhật cấu hình/thông số kỹ thuật (`status` chỉ nhận `ACTIVE`/`INACTIVE`) |
-|  | Thêm/sửa thông tin biến thể, gạt bật/tắt trạng thái kinh doanh (`active = true/false`) |
-|  | Cập nhật bộ sưu tập ảnh (thêm, xóa, đánh dấu ảnh chính `isPrimary`) |
-|  | Thêm/sửa/xóa/bật-tắt danh mục và thương hiệu (chặn tắt/xóa nếu còn sản phẩm active: `409 BRAND_HAS_ACTIVE_PRODUCTS` / `CATEGORY_HAS_ACTIVE_PRODUCTS`) |
+| **Catalog** | Chỉ xem danh sách/chi tiết sản phẩm, biến thể, danh mục, thương hiệu (`GET /api/v1/admin/{products,brands,categories}/**`) |
+|  | Không tạo, sửa, đổi giá, đổi trạng thái, upload ảnh hoặc xóa Catalog (thu về `ADMIN`) |
 | **Review** | Xem review |
 |  | Ẩn review vi phạm (kèm `note` tùy chọn ≤ 500 ký tự, ghi `moderatedByUserId`, `moderatedAt`, `moderationNote`) |
 |  | Hiện lại review đã ẩn |
@@ -210,10 +205,11 @@ Audit tổng quát cho đổi role, sửa catalog và các dữ liệu khác thu
 | Xem tồn kho | ❌ | ✅ | ✅ |
 | Điều chỉnh tồn kho thủ công | ❌ | ❌ | ✅ |
 | Tạo purchase order | ❌ | ✅ | ✅ |
-| Receive purchase order | ❌ | ✅ | ✅ |
+| Receive purchase order (nhập kho) | ❌ | ✅ | ✅ |
+| Hủy / đóng purchase order (hậu kiểm) | ❌ | ❌ | ✅ |
 | CRUD supplier | ❌ | ❌ | ✅ |
-| CRUD product | ❌ | ✅ (ADR-005) | ✅ |
-| CRUD brand/category (gồm xóa) | ❌ | ✅ (ADR-005) | ✅ |
+| CRUD product / variant / media | ❌ | ❌ (chỉ xem) | ✅ |
+| CRUD brand/category (gồm xóa) | ❌ | ❌ (chỉ xem) | ✅ |
 | CRUD coupon | ❌ | ❌ | ✅ |
 | Duyệt/từ chối `refund-request` | ❌ | ❌ | ✅ |
 | Quản lý user | ❌ | ❌ | ✅ |

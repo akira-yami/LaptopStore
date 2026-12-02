@@ -60,8 +60,8 @@ class ProductMediaControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/admin/products/images/upload - STAFF upload ảnh thành công trả 201 Created")
-    void uploadImages_asStaff_returns201() throws Exception {
+    @DisplayName("POST /api/v1/admin/products/images/upload - ADMIN upload ảnh thành công trả 201 Created")
+    void uploadImages_asAdmin_returns201() throws Exception {
         MockMultipartFile file = new MockMultipartFile("files", "laptop.png", "image/png", new byte[]{1, 2, 3});
         when(productMediaService.uploadImages(anyList())).thenReturn(List.of(
                 new UploadedProductMediaResponse(9L, "/api/v1/products/media/9", "laptop.png", "image/png", 3L)
@@ -69,10 +69,23 @@ class ProductMediaControllerTest {
 
         mockMvc.perform(multipart("/api/v1/admin/products/images/upload")
                         .file(file)
-                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                        .with(user(createPrincipal(1L, "ROLE_ADMIN"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].id").value(9))
                 .andExpect(jsonPath("$[0].url").value("/api/v1/products/media/9"));
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/products/images/upload - ROLE_STAFF bị chặn 403 Forbidden")
+    void uploadImages_asStaff_returns403() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("files", "laptop.png", "image/png", new byte[]{1, 2, 3});
+
+        mockMvc.perform(multipart("/api/v1/admin/products/images/upload")
+                        .file(file)
+                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(productMediaService);
     }
 
     @Test

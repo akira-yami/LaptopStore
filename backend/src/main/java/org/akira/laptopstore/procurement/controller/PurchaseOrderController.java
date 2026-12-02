@@ -29,21 +29,24 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/staff/purchase-orders")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+@PreAuthorize("hasRole('ADMIN')")
 public class PurchaseOrderController {
-private final PurchaseOrderService purchaseOrderService;
+    private final PurchaseOrderService purchaseOrderService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<PurchaseOrderResponse>> getAllPurchaseOrders() {
         return ResponseEntity.ok(purchaseOrderService.getAllPurchaseOrders());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<PurchaseOrderResponse> getPurchaseOrderById(@PathVariable Long id) {
         return ResponseEntity.ok(purchaseOrderService.getPurchaseOrderById(id));
     }
 
     @PostMapping
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<PurchaseOrderResponse> createPurchaseOrder(
             @Valid @RequestBody CreatePurchaseOrderRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
@@ -53,6 +56,7 @@ private final PurchaseOrderService purchaseOrderService;
     }
 
     @PostMapping("/{id}/receive")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<PurchaseOrderResponse> receivePurchaseOrder(
             @PathVariable Long id,
             @Valid @RequestBody ReceivePurchaseOrderRequest request,
@@ -63,6 +67,7 @@ private final PurchaseOrderService purchaseOrderService;
     }
 
     @PostMapping("/{id}/cancel")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PurchaseOrderResponse> cancelPurchaseOrder(
             @PathVariable Long id,
             @AuthenticationPrincipal CustomUserDetails userDetails) {
@@ -72,6 +77,7 @@ private final PurchaseOrderService purchaseOrderService;
     }
 
     @PostMapping("/{id}/close")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<PurchaseOrderResponse> closePurchaseOrder(
             @PathVariable Long id,
             @AuthenticationPrincipal CustomUserDetails userDetails) {

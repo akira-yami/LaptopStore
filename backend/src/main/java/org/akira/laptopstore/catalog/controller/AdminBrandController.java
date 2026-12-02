@@ -38,14 +38,15 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/admin/brands")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminBrandController {
 
     private final BrandService brandService;
     private final ProductMediaService productMediaService;
 
-    // Lấy toàn bộ thương hiệu cho giao diện quản trị của Staff/Admin (bao gồm cả tạm ẩn)
+    // Lấy toàn bộ thương hiệu (chỉ đọc cho STAFF, đầy đủ CRUD cho ADMIN)
     @GetMapping
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<BrandResponse>> getAllBrands() {
         return ResponseEntity.ok(brandService.findAllBrandsForAdmin());
     }

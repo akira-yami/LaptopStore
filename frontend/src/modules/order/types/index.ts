@@ -103,7 +103,7 @@ export interface OrderDashboardSummary {
   pendingCount: number;
   inProgressCount: number;
   deliveredCount: number;
-  deliveredRevenue: number;
+  deliveredRevenue: number | null;
 }
 
 export interface PageResponse<T> {

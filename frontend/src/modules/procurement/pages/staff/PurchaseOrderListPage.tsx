@@ -1,4 +1,6 @@
+import { useAuth } from '@/app/providers/AuthProvider';
 import { apiErrorMessage, Badge, BadgeTone, formatDateTime, formatMoney, Icon, Modal, PageHeading, Spinner, useToast } from '@/components/ui';
+import { ROLES } from '@/constants/roles';
 import { catalogApi } from '@/modules/catalog/api/catalogApi';
 import { formatMoneyDots, parseMoneyDigits } from '@/utils/currencyInput';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -22,7 +24,9 @@ const newLine = (): Line => ({ key: Date.now() + Math.random(), variantId: '', q
 const idempotencyKey = () => `po-receive-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 const PurchaseOrderListPage: React.FC = () => {
+    const { user } = useAuth();
     const toast = useToast();
+    const isAdmin = !!user?.roles.includes(ROLES.ADMIN);
     const [searchParams, setSearchParams] = useSearchParams();
     const [orders, setOrders] = useState<PurchaseOrder[]>([]);
     const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -173,7 +177,9 @@ const PurchaseOrderListPage: React.FC = () => {
             <PageHeading
                 eyebrow="Vận hành / Nhập hàng"
                 title="Phiếu nhập hàng"
-                sub="Lập phiếu, nhận một phần hoặc nhận đủ; tồn kho được cộng tự động."
+                sub={isAdmin
+                    ? 'Lập phiếu, nhận hàng, hủy hoặc đóng phiếu nhập; tồn kho được cộng tự động.'
+                    : 'Lập phiếu nhập và xác nhận nhận hàng vào kho (hủy/đóng phiếu do Admin hậu kiểm).'}
                 actions={<button type="button" className="btn sm primary" onClick={openCreate}><Icon name="plus" /> Lập phiếu nhập</button>}
             />
 
@@ -200,8 +206,8 @@ const PurchaseOrderListPage: React.FC = () => {
                                             <td>
                                                 <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
                                                     {open && <button type="button" className="btn sm soft" onClick={() => openReceive(po)}>Nhận hàng</button>}
-                                                    {po.status === 'PARTIALLY_RECEIVED' && <button type="button" className="btn sm" onClick={() => setClosing(po)}>Đóng phiếu</button>}
-                                                    {po.status === 'DRAFT' && <button type="button" className="btn sm danger" onClick={() => setCancelling(po)}>Hủy</button>}
+                                                    {isAdmin && po.status === 'PARTIALLY_RECEIVED' && <button type="button" className="btn sm" onClick={() => setClosing(po)}>Đóng phiếu</button>}
+                                                    {isAdmin && po.status === 'DRAFT' && <button type="button" className="btn sm danger" onClick={() => setCancelling(po)}>Hủy</button>}
                                                     {!open && <span className="small muted">—</span>}
                                                 </div>
                                             </td>

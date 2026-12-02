@@ -31,7 +31,7 @@ public class PurchaseOrderControllerTest {
 
     @Test
     void createPurchaseOrder_ShouldReturn201() {
-        CustomUserDetails userDetails = new CustomUserDetails(99L, "staff", "staff@mail.com", "pass", 1, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        CustomUserDetails userDetails = new CustomUserDetails(99L, "admin", "admin@mail.com", "pass", 1, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         CreatePurchaseOrderRequest request = new CreatePurchaseOrderRequest(1L, "Nhập hàng", List.of());
         PurchaseOrderResponse mockResponse = PurchaseOrderResponse.builder().id(1L).status("DRAFT").build();
         
@@ -44,7 +44,7 @@ public class PurchaseOrderControllerTest {
 
     @Test
     void closePurchaseOrder_ShouldReturn200() {
-        CustomUserDetails userDetails = new CustomUserDetails(99L, "staff", "staff@mail.com", "pass", 1, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_STAFF")));
+        CustomUserDetails userDetails = new CustomUserDetails(99L, "admin", "admin@mail.com", "pass", 1, "ACTIVE", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         PurchaseOrderResponse mockResponse = PurchaseOrderResponse.builder().id(1L).status("CLOSED").build();
 
         when(purchaseOrderService.closePurchaseOrder(1L, 99L)).thenReturn(mockResponse);

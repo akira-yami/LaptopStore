@@ -39,6 +39,8 @@ Sở hữu thông tin laptop, biến thể/SKU, giá bán, ảnh, thông số, b
 
 ## Bàn giao và kiểm tra
 
+- API upload ảnh catalog trả URL xem trước như trước. Khi bật `MEDIA_R2_ENABLED`, lưu hình ảnh sản phẩm hoặc logo thương hiệu đẩy ảnh mới sang R2 theo ID, cập nhật đường dẫn catalog và giải phóng dữ liệu ảnh trong PostgreSQL. URL xem trước chuyển hướng đến CDN sau khi lưu. Ảnh cũ trong database vẫn tải qua API. Xem cấu hình tại [DEPLOY_RAILWAY.md](../../../../../../../../DEPLOY_RAILWAY.md).
+
 Các ca cần chứng minh: SKU trùng; ẩn sản phẩm inactive; lọc/phân trang; concurrent update giá; ProductSpecification filter đúng; public không thấy giá nhập. Cập nhật API, migration và test module cùng PR.
 
 Chi tiết entity xem [Entity model](../../../../../../../docs/architecture/11-entity-model.md); phụ thuộc xem [allowlist](../../../../../../../docs/architecture/04-dependencies.md).

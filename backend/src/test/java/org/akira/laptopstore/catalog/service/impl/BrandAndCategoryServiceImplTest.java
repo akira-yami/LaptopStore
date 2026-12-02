@@ -44,12 +44,17 @@ class BrandAndCategoryServiceImplTest {
     @Mock
     private ProductRepository productRepository;
 
+    @Mock
+    private org.akira.laptopstore.catalog.service.ProductMediaService productMediaService;
+
     private BrandServiceImpl brandService;
     private CategoryServiceImpl categoryService;
 
     @BeforeEach
     void setUp() {
-        brandService = new BrandServiceImpl(brandRepository, brandMapper, productRepository);
+        lenient().when(productMediaService.attachBrandLogo(nullable(Long.class), nullable(String.class)))
+                .thenAnswer(invocation -> invocation.getArgument(1));
+        brandService = new BrandServiceImpl(brandRepository, brandMapper, productRepository, productMediaService);
         categoryService = new CategoryServiceImpl(categoryRepository, categoryMapper, productRepository);
     }
 

@@ -5,10 +5,10 @@ import org.akira.laptopstore.catalog.entity.ProductMedia;
 import org.akira.laptopstore.catalog.repository.ProductMediaRepository;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockMultipartFile;
@@ -32,8 +32,12 @@ class ProductMediaServiceImplTest {
     @Mock
     private ProductMediaRepository productMediaRepository;
 
-    @InjectMocks
     private ProductMediaServiceImpl productMediaService;
+
+    @BeforeEach
+    void setUp() {
+        productMediaService = new ProductMediaServiceImpl(productMediaRepository, Optional.empty(), "https://media.example.test");
+    }
 
     private static byte[] samplePngBytes() throws Exception {
         BufferedImage img = new BufferedImage(4, 4, BufferedImage.TYPE_INT_RGB);

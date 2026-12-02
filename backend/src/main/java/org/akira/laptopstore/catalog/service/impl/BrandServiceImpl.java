@@ -9,6 +9,7 @@ import org.akira.laptopstore.catalog.entity.Brand;
 import org.akira.laptopstore.catalog.repository.BrandRepository;
 import org.akira.laptopstore.catalog.repository.ProductRepository;
 import org.akira.laptopstore.catalog.service.BrandService;
+import org.akira.laptopstore.catalog.service.ProductMediaService;
 import org.akira.laptopstore.catalog.mapper.BrandMapper;
 
 import org.akira.laptopstore.exception.BusinessException;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +29,7 @@ public class BrandServiceImpl implements BrandService {
     private final BrandRepository brandRepository;
     private final BrandMapper brandMapper;
     private final ProductRepository productRepository;
+    private final ProductMediaService productMediaService;
 
     @Override
     public List<BrandResponse> findAllBrands() {
@@ -77,6 +80,7 @@ public class BrandServiceImpl implements BrandService {
                 .build();
 
         Brand savedBrand = brandRepository.save(brand);
+        savedBrand.setLogoUrl(productMediaService.attachBrandLogo(savedBrand.getId(), normalizedLogoUrl));
         return brandMapper.toResponse(savedBrand); 
     }
 
@@ -101,7 +105,10 @@ public class BrandServiceImpl implements BrandService {
         existingBrand.setName(request.getName().trim());
         existingBrand.setDescription(request.getDescription());
         if (request.getLogoUrl() != null) {
-            existingBrand.setLogoUrl(normalizeAndValidateLogoUrl(request.getLogoUrl()));
+            String normalizedLogoUrl = normalizeAndValidateLogoUrl(request.getLogoUrl());
+            if (!Objects.equals(normalizedLogoUrl, existingBrand.getLogoUrl())) {
+                existingBrand.setLogoUrl(productMediaService.attachBrandLogo(id, normalizedLogoUrl));
+            }
         }
 
         Brand updatedBrand = brandRepository.save(existingBrand);

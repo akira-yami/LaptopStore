@@ -38,6 +38,9 @@ import static org.mockito.Mockito.*;
 class ProductServiceImplTest {
 
     @Mock
+    private org.akira.laptopstore.catalog.service.ProductMediaService productMediaService;
+
+    @Mock
     private ProductRepository productRepository;
 
     @Mock
@@ -64,6 +67,8 @@ class ProductServiceImplTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(productMediaService.attachProductImage(anyLong(), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(1));
         productService = new ProductServiceImpl(
                 productRepository,
                 categoryRepository,
@@ -71,7 +76,10 @@ class ProductServiceImplTest {
                 productVariantRepository,
                 productMapper,
                 productImageRepository,
-                productSpecificationRepository
+                productSpecificationRepository,
+                null,
+                null,
+                productMediaService
         );
 
         sampleProduct = Product.builder()
@@ -214,7 +222,9 @@ class ProductServiceImplTest {
                 productMapper,
                 productImageRepository,
                 productSpecificationRepository,
-                publisher
+                publisher,
+                null,
+                productMediaService
         );
 
         Category category = Category.builder().id(2L).name("Ultrabook").build();
@@ -349,7 +359,9 @@ class ProductServiceImplTest {
                 productMapper,
                 productImageRepository,
                 productSpecificationRepository,
-                publisher
+                publisher,
+                null,
+                productMediaService
         );
 
         when(productRepository.findById(1L)).thenReturn(Optional.of(sampleProduct));

@@ -22,10 +22,11 @@ import { Link, useParams } from 'react-router-dom';
 import { orderApi } from '../../api/orderApi';
 import { OrderStatusTree } from '../../components/OrderStatusTree';
 import { OrderDetail } from '../../types';
+import { latestHistoryFor } from '../../utils/statusHistory';
 
-const DIRECT_CANCEL_STATUSES: OrderDetail['status'][] = ['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION'];
-const REFUND_FORM_STATUSES: OrderDetail['status'][] = ['CONFIRMED', 'PACKING', 'DELIVERY_FAILED', 'DELIVERED'];
-const REFUND_READONLY_STATUSES: OrderDetail['status'][] = ['CANCELLED', 'RETURNED'];
+const DIRECT_CANCEL_STATUSES: OrderDetail['status'][] = ['PENDING_PAYMENT', 'WAITING_CONFIRMATION'];
+const REFUND_FORM_STATUSES: OrderDetail['status'][] = ['CONFIRMED', 'PACKING'];
+const REFUND_HISTORY_STATUSES: OrderDetail['status'][] = ['SHIPPING', 'DELIVERY_FAILED', 'DELIVERED', 'CANCELLED', 'RETURNED'];
 
 const PAYMENT_STATUS_LABEL: Record<string, { label: string; tone: 'green' | 'orange' | 'red' | 'neutral' }> = {
   PAID: { label: 'Đã thanh toán', tone: 'green' },
@@ -123,11 +124,14 @@ export const OrderDetailPage = () => {
   if (!order) return <AccountLayout title="Chi tiết đơn hàng"><Spinner /></AccountLayout>;
 
   const canCancel = !order.refundHold && DIRECT_CANCEL_STATUSES.includes(order.status);
-  const canShowRefundForm = REFUND_FORM_STATUSES.includes(order.status);
-  const canShowRefundSection = canShowRefundForm || REFUND_READONLY_STATUSES.includes(order.status);
+  const inRefundRequestWindow = REFUND_FORM_STATUSES.includes(order.status);
+  const canShowRefundSection = inRefundRequestWindow || REFUND_HISTORY_STATUSES.includes(order.status);
   const canPayVnpay = order.status === 'PENDING_PAYMENT';
   const canReview = order.status === 'DELIVERED';
   const paymentBadge = payment ? PAYMENT_STATUS_LABEL[payment.status] : null;
+  const currentHistory = latestHistoryFor(order.statusHistories, order.status);
+  const currentStatusNote = currentHistory?.note?.trim();
+  const previousNotes = order.statusHistories.filter((entry) => entry.id !== currentHistory?.id && entry.note?.trim());
 
   return (
     <AccountLayout
@@ -184,18 +188,26 @@ export const OrderDetailPage = () => {
             <OrderStatusBadge status={order.status} />
           </div>
           <OrderStatusTree order={order} paymentMethod={payment?.method} />
-          {order.statusHistories.some((h) => h.note) && (
-            <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-              <p className="small muted" style={{ marginBottom: 6 }}>Ghi chú cập nhật trạng thái</p>
-              {order.statusHistories.filter((h) => h.note).map((h) => (
-                <p key={h.id} className="small" style={{ marginBottom: 4 }}>
-                  <strong>{ORDER_STATUS[h.toStatus]?.label ?? h.toStatus}</strong>
-                  <span className="muted"> · {formatDateTime(h.changedAt)} — </span>
-                  {h.note}
-                </p>
-              ))}
-            </div>
-          )}
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+            <p className="small muted" style={{ marginBottom: 6 }}>Cập nhật gần nhất</p>
+            <p className="small">
+              <strong>{ORDER_STATUS[order.status]?.label ?? order.status}</strong>
+              <span className="muted"> · {formatDateTime(currentHistory?.changedAt ?? order.updatedAt)}</span>
+              {currentStatusNote && <> — {currentStatusNote}</>}
+            </p>
+            {previousNotes.length > 0 && (
+              <details className="small" style={{ marginTop: 8 }}>
+                <summary className="muted" style={{ cursor: 'pointer' }}>Ghi chú trước đó</summary>
+                {previousNotes.map((entry) => (
+                  <p key={entry.id} style={{ marginTop: 4 }}>
+                    <strong>{ORDER_STATUS[entry.toStatus]?.label ?? entry.toStatus}</strong>
+                    <span className="muted"> · {formatDateTime(entry.changedAt)} — </span>
+                    {entry.note}
+                  </p>
+                ))}
+              </details>
+            )}
+          </div>
         </section>
 
         <div className="grid2">
@@ -260,7 +272,8 @@ export const OrderDetailPage = () => {
           <OrderRefundSection
             key={order.id}
             orderId={order.id}
-            allowNewRequest={canShowRefundForm}
+            allowNewRequest={inRefundRequestWindow && !order.refundHold}
+            onSubmitted={() => setOrder(current => current?.id === order.id ? { ...current, refundHold: true } : current)}
           />
         )}
       </div>

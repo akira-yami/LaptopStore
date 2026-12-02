@@ -1,4 +1,4 @@
-import { ToastProvider } from '@/components/ui';
+import { formatDateTime, ToastProvider } from '@/components/ui';
 import { paymentApi } from '@/modules/payment/api/paymentApi';
 import { refundApi } from '@/modules/payment/api/refundApi';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -95,6 +95,29 @@ describe('OrderDetailPage', () => {
     vi.mocked(refundApi.getLatest).mockResolvedValue(null);
   });
 
+  it('hiển thị cập nhật Đã giao khi chỉ bước xác nhận có ghi chú', async () => {
+    const deliveredAt = '2026-10-15T10:04:00Z';
+    const paymentNote = 'Thanh toán trực tuyến VNPay thành công';
+    vi.mocked(orderApi.getMineById).mockResolvedValue({
+      ...sampleOrder('DELIVERED'),
+      statusHistories: [
+        { id: 2, fromStatus: 'SHIPPING', toStatus: 'DELIVERED', changedAt: deliveredAt, changedBy: 2, note: null },
+        { id: 1, fromStatus: 'PENDING_PAYMENT', toStatus: 'CONFIRMED', changedAt: '2026-10-15T10:02:00Z', changedBy: null, note: paymentNote },
+      ],
+    });
+
+    renderDetail();
+
+    const latest = await screen.findByText('Cập nhật gần nhất');
+    expect(latest.nextElementSibling).toHaveTextContent(`Đã giao · ${formatDateTime(deliveredAt)}`);
+    expect(latest.nextElementSibling).not.toHaveTextContent(paymentNote);
+    const previousNotes = screen.getByText('Ghi chú trước đó').closest('details');
+    expect(previousNotes).not.toHaveAttribute('open');
+    await userEvent.click(screen.getByText('Ghi chú trước đó'));
+    expect(previousNotes).toHaveAttribute('open');
+    expect(previousNotes).toHaveTextContent(paymentNote);
+  });
+
   it('gửi lý do và ảnh minh chứng khi đơn đã thanh toán', async () => {
     const user = userEvent.setup();
     vi.mocked(orderApi.getMineById).mockResolvedValue(sampleOrder('CONFIRMED'));
@@ -121,11 +144,13 @@ describe('OrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' }));
 
     expect(await screen.findByText('Chờ duyệt')).toBeInTheDocument();
+    expect(screen.getByLabelText('Cây trạng thái đơn hàng')).toHaveTextContent('Chờ duyệt hoàn tiền');
+    expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
     expect(refundApi.submit).toHaveBeenCalledWith(10, 'Máy bị lỗi', [proof]);
     expect(refundApi.getEvidence).toHaveBeenCalledWith(9, 5, 'me');
   });
 
-  it.each(['CONFIRMED', 'PACKING', 'DELIVERY_FAILED', 'DELIVERED'] as const)(
+  it.each(['CONFIRMED', 'PACKING'] as const)(
     'hiển thị form yêu cầu hoàn tiền ở trạng thái %s kể cả với đơn COD chưa thanh toán',
     async (status) => {
       vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder(status), paymentMethod: 'COD' });
@@ -140,7 +165,7 @@ describe('OrderDetailPage', () => {
     },
   );
 
-  it.each(['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION', 'SHIPPING'] as const)(
+  it.each(['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION', 'SHIPPING', 'DELIVERY_FAILED', 'DELIVERED'] as const)(
     'ẩn form yêu cầu hoàn tiền ở trạng thái %s ngay cả khi đã thanh toán',
     async (status) => {
       vi.mocked(orderApi.getMineById).mockResolvedValue(sampleOrder(status));
@@ -153,11 +178,29 @@ describe('OrderDetailPage', () => {
 
       await screen.findByText('Hành trình đơn hàng');
       expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: 'Hoàn tiền' })).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('heading', { name: 'Hoàn tiền' })).not.toBeInTheDocument());
     },
   );
 
-  it.each(['CREATED', 'PENDING_PAYMENT', 'WAITING_CONFIRMATION'] as const)(
+  it.each(['COD', 'VNPAY', 'STORE_CREDIT'] as const)(
+    'cho xem yêu cầu cũ nhưng chặn gửi lại sau khi đã giao đơn %s',
+    async (paymentMethod) => {
+      vi.mocked(orderApi.getMineById).mockResolvedValue({ ...sampleOrder('DELIVERED'), paymentMethod });
+      vi.mocked(refundApi.getLatest).mockResolvedValue({
+        id: 9, orderId: 10, orderStatus: 'DELIVERED', amount: 25000000, reason: 'Đổi ý trước khi giao', status: 'REJECTED',
+        createdAt: '2026-10-15T10:03:00Z', reviewedAt: '2026-10-15T10:04:00Z', reviewedByUserId: 1,
+        reviewNote: 'Không đủ điều kiện', creditedToStoreCredit: false, evidenceIds: [],
+      });
+
+      renderDetail();
+
+      expect(await screen.findByText('Không đủ điều kiện', { exact: false })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Gửi yêu cầu mới' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['PENDING_PAYMENT', 'WAITING_CONFIRMATION'] as const)(
     'cho phép khách hủy trực tiếp đơn ở %s mà không cần lý do',
     async (status) => {
       const user = userEvent.setup();

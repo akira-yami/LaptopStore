@@ -16,13 +16,13 @@ import org.akira.laptopstore.catalog.repository.ProductSpecificationRepository;
 import org.akira.laptopstore.catalog.repository.ProductVariantRepository;
 import org.akira.laptopstore.catalog.repository.ProductSpecs;
 
+import org.akira.laptopstore.catalog.service.ProductMediaService;
 import org.akira.laptopstore.catalog.service.ProductService;
 
 import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 import org.akira.laptopstore.exception.ValidationException;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
@@ -72,34 +72,8 @@ public class ProductServiceImpl implements ProductService {
     private final ApplicationEventPublisher eventPublisher;
     private final ProductDiscoveryRepository productDiscoveryRepository;
 
-    public ProductServiceImpl(
-            ProductRepository productRepository,
-            CategoryRepository categoryRepository,
-            BrandRepository brandRepository,
-            ProductVariantRepository productVariantRepository,
-            ProductMapper productMapper,
-            ProductImageRepository productImageRepository,
-            ProductSpecificationRepository productSpecificationRepository
-    ) {
-        this(productRepository, categoryRepository, brandRepository, productVariantRepository,
-                productMapper, productImageRepository, productSpecificationRepository, null, null);
-    }
+    private final ProductMediaService productMediaService;
 
-    public ProductServiceImpl(
-            ProductRepository productRepository,
-            CategoryRepository categoryRepository,
-            BrandRepository brandRepository,
-            ProductVariantRepository productVariantRepository,
-            ProductMapper productMapper,
-            ProductImageRepository productImageRepository,
-            ProductSpecificationRepository productSpecificationRepository,
-            ApplicationEventPublisher eventPublisher
-    ) {
-        this(productRepository, categoryRepository, brandRepository, productVariantRepository,
-                productMapper, productImageRepository, productSpecificationRepository, eventPublisher, null);
-    }
-
-    @Autowired
     public ProductServiceImpl(
             ProductRepository productRepository,
             CategoryRepository categoryRepository,
@@ -109,7 +83,8 @@ public class ProductServiceImpl implements ProductService {
             ProductImageRepository productImageRepository,
             ProductSpecificationRepository productSpecificationRepository,
             ApplicationEventPublisher eventPublisher,
-            ProductDiscoveryRepository productDiscoveryRepository
+            ProductDiscoveryRepository productDiscoveryRepository,
+            ProductMediaService productMediaService
     ) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
@@ -120,6 +95,7 @@ public class ProductServiceImpl implements ProductService {
         this.productSpecificationRepository = productSpecificationRepository;
         this.eventPublisher = eventPublisher;
         this.productDiscoveryRepository = productDiscoveryRepository;
+        this.productMediaService = productMediaService;
     }
 
     @Override
@@ -418,7 +394,7 @@ public class ProductServiceImpl implements ProductService {
             UpdateProductImageRequest dto = imageDtos.get(i);
             newImages.add(ProductImage.builder()
                     .product(product)
-                    .imageUrl(dto.getImageUrl().trim())
+                    .imageUrl(productMediaService.attachProductImage(productId, dto.getImageUrl().trim()))
                     .isPrimary(i == primaryIndex)
                     .build());
         }

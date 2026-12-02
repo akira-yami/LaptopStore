@@ -385,7 +385,7 @@ class OrderServiceImplTest {
         }
 
         @Test
-        void userCannotCancelConfirmedPackingOrDeliveryFailedDirectlyAndIsDirectedToRefundFlow() {
+        void userCannotCancelConfirmedPackingOrDeliveryFailedDirectly() {
                 for (OrderStatus blockedStatus : List.of(OrderStatus.CONFIRMED, OrderStatus.PACKING,
                                 OrderStatus.DELIVERY_FAILED)) {
                         Order order = order(12L, 42L);
@@ -397,6 +397,8 @@ class OrderServiceImplTest {
                                         () -> service.cancelOrder(42L, 12L, "Đổi ý"));
                         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
                         assertEquals("REFUND_NOT_ALLOWED_FOR_STATUS", ex.getCode());
+                        assertEquals(blockedStatus != OrderStatus.DELIVERY_FAILED,
+                                        ex.getMessage().contains("qua biểu mẫu hoàn tiền"));
                         verify(orders, never()).save(any());
                 }
         }
@@ -876,8 +878,7 @@ class OrderServiceImplTest {
 
         @Test
         void prepareRefundAllowsEligibleStatusesAndBlocksIneligibleOrHeldOrders() {
-                for (OrderStatus allowed : List.of(OrderStatus.CONFIRMED, OrderStatus.PACKING,
-                                OrderStatus.DELIVERY_FAILED, OrderStatus.DELIVERED)) {
+                for (OrderStatus allowed : List.of(OrderStatus.CONFIRMED, OrderStatus.PACKING)) {
                         Order order = order(60L, 42L);
                         order.setStatus(allowed);
                         when(orders.findByIdForUpdate(60L)).thenReturn(Optional.of(order));
@@ -891,8 +892,8 @@ class OrderServiceImplTest {
                 }
 
                 for (OrderStatus blocked : List.of(OrderStatus.CREATED, OrderStatus.PENDING_PAYMENT,
-                                OrderStatus.WAITING_CONFIRMATION, OrderStatus.SHIPPING, OrderStatus.CANCELLED,
-                                OrderStatus.RETURNED)) {
+                                OrderStatus.WAITING_CONFIRMATION, OrderStatus.SHIPPING, OrderStatus.DELIVERY_FAILED,
+                                OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.RETURNED)) {
                         Order order = order(61L, 42L);
                         order.setStatus(blocked);
                         when(orders.findByIdForUpdate(61L)).thenReturn(Optional.of(order));
@@ -900,6 +901,7 @@ class OrderServiceImplTest {
                         BusinessException ex = assertThrows(BusinessException.class, () -> service.prepareRefund(61L));
                         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
                         assertEquals("REFUND_NOT_ALLOWED_FOR_STATUS", ex.getCode());
+                        assertFalse(order.isRefundHold());
                 }
 
                 Order alreadyHeld = order(62L, 42L);

@@ -32,12 +32,13 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/admin/categories")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminCategoryController {
     private final CategoryService categoryService;
 
-    // Lấy toàn bộ danh mục cho phân hệ quản trị (bao gồm cả tạm ẩn)
+    // Lấy toàn bộ danh mục (chỉ đọc cho STAFF, đầy đủ CRUD cho ADMIN)
     @GetMapping
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<CategoryResponse>> getAllCategories() {
         return ResponseEntity.ok(categoryService.findAllCategoriesForAdmin());
     }

@@ -1,5 +1,6 @@
 import { formatDateTime, ORDER_STATUS } from '@/components/ui';
 import { CheckoutPaymentMethod, OrderDetail, OrderStatus, OrderStatusHistory } from '../types';
+import { latestHistoryFor } from '../utils/statusHistory';
 
 interface OrderStatusTreeProps {
   order: OrderDetail;
@@ -21,14 +22,6 @@ interface BranchNode {
 const VNPAY_STAGES: OrderStatus[] = ['PENDING_PAYMENT', 'CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED'];
 const STORE_CREDIT_STAGES: OrderStatus[] = ['CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED'];
 const COD_STAGES: OrderStatus[] = ['WAITING_CONFIRMATION', 'CONFIRMED', 'PACKING', 'SHIPPING', 'DELIVERED'];
-
-const latestHistoryFor = (histories: OrderStatusHistory[], status: OrderStatus): OrderStatusHistory | undefined => {
-  const matches = histories.filter((h) => h.toStatus === status);
-  if (matches.length === 0) return undefined;
-  return matches.reduce((latest, item) =>
-    new Date(item.changedAt).getTime() >= new Date(latest.changedAt).getTime() ? item : latest,
-  );
-};
 
 const resolveMainStages = (order: OrderDetail, paymentMethod?: CheckoutPaymentMethod | null): OrderStatus[] => {
   const method = paymentMethod ?? order.paymentMethod ?? null;
@@ -79,6 +72,9 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
 
   const cancelHistory = latestHistoryFor(histories, 'CANCELLED');
   const returnHistory = latestHistoryFor(histories, 'RETURNED');
+  const paymentHistory = mainStages === VNPAY_STAGES
+    ? latestHistoryFor(histories.filter((entry) => entry.fromStatus === 'PENDING_PAYMENT'), 'CONFIRMED')
+    : undefined;
   const failedHistories = histories.filter((h) => h.toStatus === 'DELIVERY_FAILED');
   const latestFailed = failedHistories.length > 0 ? latestHistoryFor(histories, 'DELIVERY_FAILED') : undefined;
 
@@ -91,10 +87,13 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
 
   const steps = mainStages.map((stage, i) => {
     const history = latestHistoryFor(histories, stage);
+    const unpaidCancellation = stage === 'PENDING_PAYMENT' && cancelAnchor?.anchorStatus === 'PENDING_PAYMENT';
     let state: StepVisualState = 'upcoming';
 
     if (isCancelled && cancelAnchor) {
-      state = i <= cancelAnchor.anchorIndex ? 'done' : 'skipped';
+      if (unpaidCancellation) state = 'skipped';
+      else if (stage === 'SHIPPING' && cancelAnchor.anchorStatus === 'DELIVERY_FAILED') state = 'failed';
+      else state = i <= cancelAnchor.anchorIndex ? 'done' : 'skipped';
     } else if (isReturned) {
       state = 'done';
     } else if (isDeliveryFailed) {
@@ -104,14 +103,20 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
       else state = 'upcoming';
     } else if (isCreated) {
       state = 'upcoming';
-    } else if (i < activeIndex) {
+    } else if (i < activeIndex || (stage === 'DELIVERED' && order.status === 'DELIVERED')) {
       state = 'done';
     } else if (i === activeIndex) {
       state = 'current';
     }
 
+    const paidFirstStep = stage === 'PENDING_PAYMENT' && state === 'done';
     let subText = 'Tiếp theo';
-    if (state === 'skipped') {
+    if (paidFirstStep) {
+      const paidAt = paymentHistory?.changedAt ?? latestHistoryFor(histories, 'CONFIRMED')?.changedAt;
+      subText = paidAt ? formatDateTime(paidAt) : 'Hoàn tất';
+    } else if (state === 'failed' && latestFailed) {
+      subText = formatDateTime(latestFailed.changedAt);
+    } else if (state === 'skipped') {
       subText = 'Không thực hiện';
     } else if (history) {
       subText = formatDateTime(history.changedAt);
@@ -121,13 +126,9 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
       subText = i === 0 ? formatDateTime(order.createdAt) : 'Hoàn tất';
     }
 
-    const paidFirstStep = stage === 'PENDING_PAYMENT'
-      && state === 'done'
-      && !(isCancelled && cancelAnchor && cancelAnchor.anchorIndex === 0);
-
     return {
       stage,
-      label: paidFirstStep ? 'Đã thanh toán' : (ORDER_STATUS[stage]?.label ?? stage),
+      label: paidFirstStep ? 'Đã thanh toán' : (unpaidCancellation ? 'Chưa thanh toán' : (ORDER_STATUS[stage]?.label ?? stage)),
       state,
       subText,
       dotText: state === 'done' ? '✓' : state === 'failed' ? '!' : String(i + 1),
@@ -155,7 +156,7 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
       anchorLabel: ORDER_STATUS.SHIPPING.label,
       title: `${ORDER_STATUS.DELIVERY_FAILED.label}${attemptSuffix}`,
       timestamp: latestFailed?.changedAt ?? (isDeliveryFailed ? order.updatedAt : null),
-      note: latestFailed?.note ?? (isDeliveryFailed ? 'Chờ giao lại hoặc gửi yêu cầu hoàn tiền' : 'Đã chuyển sang giao lại'),
+      note: latestFailed?.note,
       active: isDeliveryFailed,
     });
   }
@@ -201,7 +202,11 @@ export const OrderStatusTree = ({ order, paymentMethod }: OrderStatusTreeProps) 
     <div className="order-status-tree" aria-label="Cây trạng thái đơn hàng">
       <div className="timeline">
         {steps.map((step) => (
-          <div key={step.stage} className={`timeline-step ${step.state}`}>
+          <div
+            key={step.stage}
+            className={`timeline-step ${step.state}`}
+            aria-current={step.stage === order.status ? 'step' : undefined}
+          >
             <div className="step-dot">{step.dotText}</div>
             <strong>{step.label}</strong>
             <small>{step.subText}</small>

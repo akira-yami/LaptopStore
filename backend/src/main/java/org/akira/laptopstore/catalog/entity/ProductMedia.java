@@ -27,8 +27,14 @@ public class ProductMedia {
     @Column(name = "file_size", nullable = false)
     private Long fileSize;
 
-    @Column(name = "content", nullable = false)
+    @Column(name = "content")
     private byte[] content;
+
+    @Column(name = "storage_key", length = 255)
+    private String storageKey;
+
+    @Column(name = "staged_for_r2", nullable = false)
+    private boolean stagedForR2;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

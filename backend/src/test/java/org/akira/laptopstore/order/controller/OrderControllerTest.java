@@ -29,6 +29,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -198,7 +199,7 @@ class OrderControllerTest {
     }
 
     @Test
-    void staffSummaryEndpointRequiresStaffOrAdminAndReturnsTotals() throws Exception {
+    void staffSummaryEndpointMasksRevenueForStaffAndReturnsRevenueForAdmin() throws Exception {
         OrderDashboardSummaryResponse summary = OrderDashboardSummaryResponse.builder()
                 .totalOrders(18)
                 .pendingCount(5)
@@ -217,9 +218,12 @@ class OrderControllerTest {
                 .andExpect(jsonPath("$.pendingCount").value(5))
                 .andExpect(jsonPath("$.inProgressCount").value(7))
                 .andExpect(jsonPath("$.deliveredCount").value(5))
-                .andExpect(jsonPath("$.deliveredRevenue").value(125000000));
+                .andExpect(jsonPath("$.deliveredRevenue").value(nullValue()));
 
-        verify(orderService).getDashboardSummary();
+        mockMvc.perform(get("/api/v1/staff/orders/summary").with(user(principal(1L, "ROLE_ADMIN"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalOrders").value(18))
+                .andExpect(jsonPath("$.deliveredRevenue").value(125000000));
     }
 
     private CustomUserDetails principal(Long id, String role) {

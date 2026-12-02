@@ -31,18 +31,18 @@ flowchart TD
 
 | Từ | Đến | Ai và điều kiện | Tác động |
 |---|---|---|---|
-| CREATED / PENDING_PAYMENT / WAITING_CONFIRMATION | CANCELLED | Chủ đơn hoặc STAFF/ADMIN khi chưa thanh toán/chưa xác nhận | Hoàn tồn/coupon một lần (hủy trực tiếp, không qua `refund-request`) |
+| PENDING_PAYMENT / WAITING_CONFIRMATION | CANCELLED | Chủ đơn hoặc STAFF/ADMIN khi chưa thanh toán hoặc chưa xác nhận | Hủy trực tiếp, hoàn tồn và lượt coupon một lần |
 | CONFIRMED | PACKING | STAFF/ADMIN (chặn nếu `refund_hold = true`) | History |
 | CONFIRMED | CANCELLED | STAFF/ADMIN hoặc qua duyệt `refund-request` bởi ADMIN | Hoàn tồn/coupon một lần; nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
 | PACKING | SHIPPING | STAFF/ADMIN (chặn nếu `refund_hold = true`) | Ghi thông tin bàn giao |
-| PACKING | CANCELLED | Qua duyệt `refund-request` bởi ADMIN | Hoàn tồn/coupon một lần; nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
+| PACKING | CANCELLED | STAFF/ADMIN hủy hoặc ADMIN duyệt `refund-request` | Hoàn tồn/coupon một lần; nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
 | SHIPPING | DELIVERED | STAFF/ADMIN xác nhận giao | Không đổi stock; COD thu tiền là bước payment riêng |
 | SHIPPING | DELIVERY_FAILED | STAFF/ADMIN | Giữ tồn đã trừ |
 | DELIVERY_FAILED | SHIPPING | STAFF/ADMIN giao lại (`deliveryAttempts < 3`, chặn nếu `refund_hold = true`) | Không đổi stock |
-| DELIVERY_FAILED | CANCELLED | STAFF/ADMIN hoặc qua duyệt `refund-request` bởi ADMIN | Hoàn tồn/coupon đúng một lần; nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
-| DELIVERED | RETURNED | ADMIN duyệt `refund-request` hợp nhất | `restoreForReturnedOrder`, nhả coupon, đảo điểm loyalty (`REVERSE_ORDER`); nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
+| DELIVERY_FAILED | CANCELLED | STAFF/ADMIN hủy hoặc ADMIN duyệt yêu cầu đã lưu từ quy trình cũ | Hoàn tồn/coupon đúng một lần; nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
+| DELIVERED | RETURNED | ADMIN duyệt yêu cầu đã lưu từ quy trình cũ | `restoreForReturnedOrder`, nhả coupon, đảo điểm loyalty (`REVERSE_ORDER`); nếu `PAID` cộng StoreCredit + `PaymentStatus.REFUNDED` |
 
-Khách hàng chỉ được hủy trực tiếp qua `POST /api/v1/me/orders/{id}/cancel` (`reason` tùy chọn) ở `CREATED`, `PENDING_PAYMENT`, hoặc `WAITING_CONFIRMATION`. Với các trạng thái `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}`, mọi phương thức thanh toán (`COD`, `VNPAY`, `STORE_CREDIT`) dùng chung luồng hợp nhất `refund-request` (`reason` bắt buộc 1–1.000 ký tự). Khi gửi yêu cầu, `orders.refund_hold` được bật `TRUE` để chặn nhân viên cập nhật trạng thái đơn và chặn hủy trực tiếp (`409 REFUND_REVIEW_PENDING`); từ chối yêu cầu sẽ giải phóng `refund_hold = FALSE`. Trạng thái `SHIPPING`, `CANCELLED`, `RETURNED` bị chặn gửi yêu cầu (`409 REFUND_NOT_ALLOWED_FOR_STATUS`). Luồng `cancellationRequestReason` cũ (`COD_CANCELLATION_STATUSES`, `CANCELLATION_REQUEST_PENDING`) đã được gỡ bỏ (V19 giữ cột để tương thích ngược V11 và migrate yêu cầu mở ở `CONFIRMED`/`PACKING` sang `refund_requests`). Mỗi lần chuyển lưu `from_status`, `to_status`, `changed_by_user_id`, `changed_at`.
+Chủ đơn hủy trực tiếp qua `POST /api/v1/me/orders/{id}/cancel` ở `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION`. Tại `CONFIRMED` hoặc `PACKING`, cả ba phương thức thanh toán dùng `refund-request`. Hệ thống khóa đơn bằng `orders.refund_hold` trong thời gian chờ duyệt và nhả khóa khi từ chối. Các trạng thái khác trả `409 REFUND_NOT_ALLOWED_FOR_STATUS` khi khách gửi yêu cầu mới. Mỗi lần chuyển trạng thái lưu `from_status`, `to_status`, `changed_by_user_id` và `changed_at`.
 
 ## Hủy và payment callback đồng thời
 
@@ -54,7 +54,7 @@ Module thanh toán quản lý trạng thái `PENDING`/`PAID`/`FAILED`/`CANCELLED
 
 Online: payment kiểm tra order và số tiền → tạo attempt PENDING có idempotency key → commit → gọi provider/mô phỏng ngoài transaction → callback xác minh → ghi kết quả và thông báo order service trong cùng transaction. Trạng thái `REFUNDED` chặn khởi tạo phiên thanh toán VNPay mới và không bị ghi đè bởi callback `FAILED` trễ; callback FAILED lặp hoặc đến sau PAID không làm PAID lùi về FAILED. Payment attempt thứ hai thành công phải giữ record và đưa vào đối soát thay vì ghi đè lịch sử.
 
-Chủ đơn ở các trạng thái `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` gửi yêu cầu hợp nhất (`refund-request`, kèm `reason` 1–1.000 ký tự và tối đa 3 ảnh minh chứng tùy chọn) cho cả `COD`, `VNPAY`, `STORE_CREDIT`. Khi `ADMIN` duyệt (`PUT /api/v1/admin/refund-requests/{id}/decision`, không nhận `returnOrder`), server khóa đơn và tự quyết định kết quả theo trạng thái đơn:
+Chủ đơn ở `CONFIRMED` hoặc `PACKING` gửi `refund-request` cho cả `COD`, `VNPAY` và `STORE_CREDIT`, kèm lý do 1–1.000 ký tự và tối đa 3 ảnh tùy chọn. Khi `ADMIN` duyệt qua `PUT /api/v1/admin/refund-requests/{id}/decision`, server khóa đơn và xử lý theo trạng thái hiện tại. Các nhánh `DELIVERY_FAILED` và `DELIVERED` tiếp tục phục vụ yêu cầu đã lưu từ quy trình cũ.
 - Nếu đơn đang `SHIPPING`: chặn duyệt (`409 REFUND_ORDER_STATUS_CHANGED`).
 - Nếu đơn ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`: chuyển đơn sang `CANCELLED`, gọi `restoreForOrder` và `couponService.releaseForOrder`, phát `OrderCancelledEvent(orderId, false)`. Với COD `PENDING`, payment chuyển `CANCELLED` và không cộng StoreCredit; với đơn đã `PAID` (`VNPAY`/`STORE_CREDIT`), cộng StoreCredit và đặt `PaymentStatus.REFUNDED` (`creditedToStoreCredit = true`).
 - Nếu đơn ở `DELIVERED`: chuyển đơn sang `RETURNED`, gọi `restoreForReturnedOrder`, `couponService.releaseForOrder`, và đảo điểm thưởng qua `LoyaltyService.reversePointsForReturnedOrder` (`LoyaltyTransactionType.REVERSE_ORDER`, key `REVERSE_ORDER_{orderId}`, giới hạn theo `Math.min(pointsBalance, earnedPoints)` để số dư và `totalEarned` không âm). Nếu payment đã `PAID`, cộng StoreCredit và đặt `PaymentStatus.REFUNDED`.

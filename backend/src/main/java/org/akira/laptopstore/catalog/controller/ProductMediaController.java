@@ -21,7 +21,7 @@ public class ProductMediaController {
     private final ProductMediaService productMediaService;
 
     @PostMapping(value = "/api/v1/admin/products/images/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<UploadedProductMediaResponse>> uploadImages(
             @RequestPart("files") List<MultipartFile> files
     ) {
@@ -31,9 +31,15 @@ public class ProductMediaController {
     @GetMapping("/api/v1/products/media/{mediaId}")
     public ResponseEntity<byte[]> getMedia(@PathVariable Long mediaId) {
         ProductMediaService.MediaBinary binary = productMediaService.getMedia(mediaId);
+        if (binary.redirect() != null) {
+            return ResponseEntity.status(HttpStatus.TEMPORARY_REDIRECT)
+                    .location(binary.redirect())
+                    .cacheControl(CacheControl.noStore())
+                    .build();
+        }
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(binary.contentType()))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic())
+                .cacheControl(binary.draft() ? CacheControl.noStore() : CacheControl.maxAge(Duration.ofDays(365)).cachePublic())
                 .body(binary.content());
     }
 }

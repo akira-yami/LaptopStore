@@ -42,11 +42,11 @@ Kiểm tra order/ownership → lập payment → tạo session ngoài khóa DB �
 
 ## Yêu cầu hoàn / hủy hợp nhất (`refund-request`)
 
-- Áp dụng thống nhất cho mọi phương thức (`COD`, `VNPAY`, `STORE_CREDIT`) khi đơn ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` (`reason` bắt buộc 1–1.000 ký tự, tối đa 3 ảnh minh chứng tùy chọn). Số tiền lấy từ payment `PAID` hoặc `totalAmount` của đơn COD chưa thu tiền (Flyway V12 & V19).
-- Bị chặn tại `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`, `SHIPPING`, `CANCELLED`, `RETURNED` (`409 REFUND_NOT_ALLOWED_FOR_STATUS`). Khi gửi yêu cầu, `OrderRefundService.prepareRefund` bật `orders.refund_hold = true`.
+- Chủ đơn chỉ gửi yêu cầu mới ở `CONFIRMED` hoặc `PACKING`, áp dụng cho `COD`, `VNPAY` và `STORE_CREDIT`. Trường `reason` bắt buộc từ 1 đến 1.000 ký tự, có thể kèm tối đa 3 ảnh. Số tiền lấy từ payment `PAID` hoặc `totalAmount` của đơn COD chưa thu.
+- Các trạng thái khác trả `409 REFUND_NOT_ALLOWED_FOR_STATUS`. Chủ đơn vẫn đọc được yêu cầu đã lưu. Khi tiếp nhận yêu cầu, `OrderRefundService.prepareRefund` bật `orders.refund_hold = true`.
 - `PUT /api/v1/admin/refund-requests/{id}/decision`: `ADMIN` duyệt (`{"approved":true}`, đã bỏ `returnOrder` khỏi `ReviewRefundRequest`) hoặc từ chối (`{"approved":false,"note":"..."}`). Nếu đơn đang `SHIPPING`, chặn duyệt với `409 REFUND_ORDER_STATUS_CHANGED`.
-- Khi duyệt, `OrderRefundService.confirmRefund` tự quyết định `CANCELLED` (`CONFIRMED`/`PACKING`/`DELIVERY_FAILED`) hoặc `RETURNED` (`DELIVERED`), hoàn kho, nhả coupon và đảo điểm loyalty nếu trả hàng. Nếu payment đã `PAID` (`VNPAY`/`STORE_CREDIT`), hệ thống cộng StoreCredit (`creditedToStoreCredit = true`) và chuyển `PaymentStatus.REFUNDED` trong cùng transaction; nếu COD `PENDING`, payment chuyển `CANCELLED` và không cộng StoreCredit.
-- Khi từ chối, hệ thống lưu lý do từ chối và gọi `OrderRefundService.releaseRefundHold(orderId)` để nhả `refund_hold = false`. Khách có thể gửi yêu cầu mới sau khi bị từ chối. Mỗi đơn chỉ có một yêu cầu đang chờ hoặc đã duyệt. Ảnh minh chứng cần quyền chủ đơn hoặc `ADMIN`.
+- Khi duyệt yêu cầu ở `CONFIRMED` hoặc `PACKING`, đơn chuyển sang `CANCELLED`. Admin vẫn có thể duyệt yêu cầu cũ ở `DELIVERY_FAILED` (hủy đơn) hoặc `DELIVERED` (trả hàng). Đơn đã thanh toán được hoàn vào StoreCredit và payment chuyển sang `REFUNDED`. Đơn COD chưa thu tiền có payment chuyển sang `CANCELLED`.
+- Khi từ chối, hệ thống lưu lý do và nhả `refund_hold`. Khách có thể gửi lại khi đơn vẫn ở `CONFIRMED` hoặc `PACKING`. Mỗi đơn chỉ có một yêu cầu đang chờ hoặc đã duyệt. Ảnh minh chứng cần quyền chủ đơn hoặc `ADMIN`.
 
 ## StoreCredit
 

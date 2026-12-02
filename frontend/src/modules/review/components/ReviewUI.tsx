@@ -114,22 +114,3 @@ export const PurchasedBadge: React.FC = () => <Badge tone="green">Đã mua hàng
 
 export const VisibilityBadge: React.FC<{ visible: boolean }> = ({ visible }) =>
     visible ? <Badge tone="green">Đang hiển thị</Badge> : <Badge tone="gray">Đã ẩn</Badge>;
-
-// Minh hoạ laptop bằng SVG, dùng khi sản phẩm chưa có ảnh
-export const LaptopIllustration: React.FC = () => (
-    <svg viewBox="0 0 320 220" className="w-full max-w-xs" aria-hidden="true">
-        <defs>
-            <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stopColor="#FED7AA" />
-                <stop offset="0.55" stopColor="#FB923C" />
-                <stop offset="1" stopColor="#C2410C" />
-            </linearGradient>
-        </defs>
-        <ellipse cx="160" cy="200" rx="130" ry="8" fill="#E5E7EB" />
-        <rect x="58" y="22" width="204" height="138" rx="10" fill="#374151" />
-        <rect x="68" y="32" width="184" height="118" rx="4" fill="url(#screen)" />
-        <path d="M68 120c40-30 70 10 110-20s54-40 74-30v80H68z" fill="#FFEDD5" opacity="0.55" />
-        <path d="M30 168h260l-14 24H44z" fill="#D1D5DB" />
-        <rect x="132" y="172" width="56" height="10" rx="3" fill="#E5E7EB" />
-    </svg>
-);

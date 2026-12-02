@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/components/ui';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { OrderDetail } from '../types';
@@ -80,7 +81,25 @@ describe('OrderStatusTree', () => {
 
     const doneStep = container.querySelector('.timeline-step.done');
     expect(doneStep?.textContent).toContain('Đã thanh toán');
+    expect(doneStep).toHaveTextContent(formatDateTime('2026-12-01T14:08:00Z'));
+    expect(doneStep).not.toHaveTextContent(formatDateTime('2026-12-01T14:07:00Z'));
     expect(container.querySelector('.timeline-step.current')?.textContent).toContain('Đã xác nhận');
+  });
+
+  it('đánh dấu Chưa thanh toán khi đơn VNPay bị hủy trước khi trả tiền', () => {
+    const order = baseOrder({
+      status: 'CANCELLED',
+      statusHistories: [
+        { id: 2, fromStatus: 'PENDING_PAYMENT', toStatus: 'CANCELLED', changedAt: '2026-12-01T14:22:00Z', changedBy: null },
+        { id: 1, fromStatus: null, toStatus: 'PENDING_PAYMENT', changedAt: '2026-12-01T14:07:00Z', changedBy: 42 },
+      ],
+    });
+
+    const { container } = render(<OrderStatusTree order={order} />);
+
+    expect(container.querySelector('.timeline-step.skipped')).toHaveTextContent('Chưa thanh toán');
+    expect(container.querySelector('.timeline-step.done')).toBeNull();
+    expect(screen.queryByText('Đã thanh toán')).not.toBeInTheDocument();
   });
 
   it('hiển thị tuyến COD bắt đầu từ Chờ xác nhận', () => {
@@ -147,11 +166,31 @@ describe('OrderStatusTree', () => {
 
     const { container } = render(<OrderStatusTree order={order} />);
 
-    expect(container.querySelector('.timeline-step.current')?.textContent).toContain('Đã giao');
+    const delivered = container.querySelector('.timeline-step[aria-current="step"]');
+    expect(delivered).toHaveClass('done');
+    expect(delivered).toHaveTextContent('Đã giao');
     const failedBranch = container.querySelector('.timeline-branch.failed');
     expect(failedBranch).not.toBeNull();
     expect(failedBranch?.textContent).toContain('Giao thất bại');
     expect(failedBranch?.textContent).toContain('Khách không nghe máy');
+  });
+
+  it('giữ bước giao hàng là thất bại nếu cửa hàng hủy đơn sau lần giao lỗi', () => {
+    const order = baseOrder({
+      status: 'CANCELLED',
+      paymentMethod: 'COD',
+      statusHistories: [
+        { id: 3, fromStatus: 'DELIVERY_FAILED', toStatus: 'CANCELLED', changedAt: '2026-12-01T15:45:00Z', changedBy: 2 },
+        { id: 2, fromStatus: 'SHIPPING', toStatus: 'DELIVERY_FAILED', changedAt: '2026-12-01T15:00:00Z', changedBy: 2 },
+        { id: 1, fromStatus: 'PACKING', toStatus: 'SHIPPING', changedAt: '2026-12-01T14:30:00Z', changedBy: 2 },
+      ],
+    });
+
+    const { container } = render(<OrderStatusTree order={order} />);
+
+    expect(container.querySelector('.timeline-step.failed')).toHaveTextContent(formatDateTime('2026-12-01T15:00:00Z'));
+    expect(container.querySelector('.timeline-branch.cancelled')).toHaveTextContent('Từ Giao thất bại');
+    expect(screen.queryByText(/gửi yêu cầu hoàn tiền|Đã chuyển sang giao lại/)).not.toBeInTheDocument();
   });
 
   it('hiển thị nhánh Đã trả hàng sau Đã giao và hiển thị nhánh chờ duyệt hoàn tiền khi refundHold = true', () => {

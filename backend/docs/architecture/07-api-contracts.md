@@ -98,7 +98,7 @@ Retry cùng key/payload trả order cũ với 200; cùng key khác payload trả
 
 ## Hủy đơn trực tiếp
 
-`POST /api/v1/me/orders/{id}/cancel` hủy trực tiếp đơn hàng khi đang ở `CREATED`, `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION`, với tham số `reason` tùy chọn. Nếu đơn đang có `refundHold = true`, API trả `409 REFUND_REVIEW_PENDING`. Ở các trạng thái đã xác nhận trở đi (`CONFIRMED`, `PACKING`, `DELIVERY_FAILED`, `DELIVERED`), khách hàng không dùng endpoint hủy trực tiếp mà chuyển sang luồng `refund-request` hợp nhất bên dưới. API trả `404` nếu đơn nằm ngoài quyền sở hữu và `409 INVALID_ORDER_STATE` nếu trạng thái không cho phép hủy trực tiếp. Luồng `cancellationRequestReason` cũ (`COD_CANCELLATION_STATUSES`, `CANCELLATION_REQUEST_PENDING`) đã bị loại bỏ.
+`POST /api/v1/me/orders/{id}/cancel` hủy trực tiếp đơn ở `PENDING_PAYMENT` hoặc `WAITING_CONFIRMATION` với tham số `reason` tùy chọn. Nếu đơn có `refundHold = true`, API trả `409 REFUND_REVIEW_PENDING`. Chủ đơn ở `CONFIRMED` hoặc `PACKING` dùng luồng `refund-request` bên dưới.
 
 `OrderResponse` và `OrderSummaryResponse` bổ sung trường `refundHold` (`boolean`) phản ánh `orders.refund_hold`. Khi `refundHold = true`, cả `PUT /api/v1/staff/orders/{id}/status` và `POST /api/v1/me/orders/{id}/cancel` đều bị chặn với `409 REFUND_REVIEW_PENDING`.
 
@@ -107,21 +107,21 @@ Retry cùng key/payload trả order cũ với 200; cùng key khác payload trả
 | Method và path (sau `/api/v1`) | Quyền | Kết quả |
 |---|---|---|
 | GET `/me/orders/{id}/refund-request` | Chủ đơn | `200` trả yêu cầu mới nhất, `204` khi chưa có |
-| POST `/me/orders/{id}/refund-request` | Chủ đơn ở `{CONFIRMED, PACKING, DELIVERY_FAILED, DELIVERED}` (mọi `paymentMethod`) | `201` trả yêu cầu `PENDING` và bật `orders.refund_hold = true` |
+| POST `/me/orders/{id}/refund-request` | Chủ đơn ở `CONFIRMED` hoặc `PACKING` (mọi `paymentMethod`) | `201` trả yêu cầu `PENDING` và bật `orders.refund_hold = true` |
 | GET `/me/refund-requests/{id}/evidence/{evidenceId}` | Chủ đơn | `200` trả ảnh riêng tư |
 | GET `/admin/refund-requests` | ADMIN | `200` trả danh sách phân trang, lọc theo `status` và `orderIds` tùy chọn |
 | GET `/admin/refund-requests/{id}/evidence/{evidenceId}` | ADMIN | `200` trả ảnh riêng tư |
 | PUT `/admin/refund-requests/{id}/decision` | ADMIN | `200` trả yêu cầu đã duyệt hoặc đã từ chối |
 
-Gửi yêu cầu bằng `multipart/form-data` với `reason` bắt buộc (1–1.000 ký tự) và tối đa 3 phần `images` tùy chọn (JPEG/PNG, tối đa 5 MB và 20 triệu điểm ảnh). Số tiền lấy từ thanh toán `PAID` (hoặc `totalAmount` của đơn nếu là COD chưa thu tiền). Yêu cầu có trường `evidenceIds` để tải từng ảnh theo quyền truy cập. Gửi yêu cầu ở `CREATED`, `PENDING_PAYMENT`, `WAITING_CONFIRMATION`, `SHIPPING`, `CANCELLED` hoặc `RETURNED` bị chặn với `409 REFUND_NOT_ALLOWED_FOR_STATUS`.
+Gửi yêu cầu bằng `multipart/form-data` với `reason` bắt buộc (1–1.000 ký tự) và tối đa 3 phần `images` tùy chọn (JPEG/PNG, tối đa 5 MB và 20 triệu điểm ảnh). Số tiền lấy từ thanh toán `PAID` hoặc `totalAmount` của đơn COD chưa thu. Các trạng thái ngoài `CONFIRMED` và `PACKING` trả `409 REFUND_NOT_ALLOWED_FOR_STATUS`. Chủ đơn vẫn xem được yêu cầu và ảnh minh chứng đã lưu.
 
-Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao hàng. `PUT /api/v1/admin/refund-requests/{id}/decision` nhận `{"approved":true}` (đã bỏ trường `returnOrder` khỏi `ReviewRefundRequest`) hoặc `{"approved":false,"note":"Lý do từ chối"}`. Server khóa đơn và tự quyết định nghiệp vụ theo trạng thái đơn:
+Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao hàng. `PUT /api/v1/admin/refund-requests/{id}/decision` nhận `{"approved":true}` hoặc `{"approved":false,"note":"Lý do từ chối"}`. Server khóa đơn và xử lý theo trạng thái hiện tại, kể cả yêu cầu cũ ở `DELIVERY_FAILED` hoặc `DELIVERED`.
 - Nếu đơn đang ở `SHIPPING`: chặn duyệt với `409 REFUND_ORDER_STATUS_CHANGED`.
 - Nếu đơn ở `CONFIRMED`, `PACKING`, `DELIVERY_FAILED`: chuyển đơn sang `CANCELLED`, gọi `restoreForOrder` và `couponService.releaseForOrder`, phát `OrderCancelledEvent(orderId, false)`. Với COD thanh toán `PENDING`, chuyển payment sang `CANCELLED` và không cộng StoreCredit; với đơn đã `PAID` (`VNPAY`/`STORE_CREDIT`), cộng StoreCredit và đặt `PaymentStatus.REFUNDED` (`creditedToStoreCredit: true`).
 - Nếu đơn ở `DELIVERED`: chuyển đơn sang `RETURNED`, gọi `restoreForReturnedOrder`, `couponService.releaseForOrder`, và đảo điểm thưởng qua `LoyaltyService.reversePointsForReturnedOrder` (`LoyaltyTransactionType.REVERSE_ORDER`, key `REVERSE_ORDER_{orderId}`, kẹp mức đảo trong `Math.min(pointsBalance, earnedPoints)`). Nếu payment đã `PAID`, cộng StoreCredit và đặt `PaymentStatus.REFUNDED`.
 - Khi từ chối (`approved: false`), giải phóng `orders.refund_hold = false` qua `releaseRefundHold`. Gửi lại cùng quyết định trả kết quả trước đó; gửi quyết định ngược lại trả `409 REFUND_REQUEST_REVIEWED`.
 
-API trả `409 REFUND_REQUEST_EXISTS` nếu đã có yêu cầu đang chờ hoặc đã duyệt. Khách có thể gửi yêu cầu mới sau khi bị từ chối.
+Ở `CONFIRMED` hoặc `PACKING`, API trả `409 REFUND_REQUEST_EXISTS` nếu đã có yêu cầu đang chờ hoặc đã duyệt. Sau khi bị từ chối, khách có thể gửi lại khi đơn vẫn ở một trong hai trạng thái đó.
 
 ## Phân trang người dùng (`GET /api/v1/admin/users`)
 

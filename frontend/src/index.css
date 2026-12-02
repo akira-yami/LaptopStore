@@ -1456,7 +1456,7 @@ html:has(.quick-cart[open]) { overflow: hidden; }
   background: rgba(249, 115, 22, 0.14);
 }
 .app-theme[data-theme="dark"] .auth-input-wrap { border-color: var(--line); background: var(--canvas); }
-.app-theme[data-theme="dark"] .step-dot { border-color: var(--surface); background: #2d2a28; color: #b5afa8; }
+.app-theme[data-theme="dark"] .timeline-step:not(.done, .current, .failed) .step-dot { background: #2d2a28; color: #b5afa8; }
 .app-theme[data-theme="dark"] .timeline-step::before { background: var(--line); }
 .app-theme[data-theme="dark"] .timeline-step.done::before,
 .app-theme[data-theme="dark"] .timeline-step.current::before,

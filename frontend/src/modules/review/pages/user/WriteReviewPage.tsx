@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { apiErrorMessage, Badge, EmptyState, Icon, PageHeading, Spinner, useToast } from '@/components/ui';
+import { apiErrorMessage, Badge, EmptyState, Icon, PageHeading, ProductImage, Spinner, useToast } from '@/components/ui';
+import { catalogApi } from '@/modules/catalog/api/catalogApi';
 import { reviewApi } from '../../api/reviewApi';
 import { Review, ReviewableOrderItem } from '../../types';
 import { formatReviewDate } from '../../utils/reviewFormat';
-import { LaptopIllustration, StarInput } from '../../components/ReviewUI';
+import { StarInput } from '../../components/ReviewUI';
 
 const MAX_COMMENT = 2000;
 
@@ -24,6 +25,29 @@ const WriteReviewPage: React.FC = () => {
     const [error, setError] = useState('');
     const [submitted, setSubmitted] = useState(false);
     const [savedReview, setSavedReview] = useState<Review | null>(null);
+    const [productPhoto, setProductPhoto] = useState<{ productId: number; url: string } | null>(null);
+
+    const reviewForItem = [savedReview, existing].find(review => review?.orderItemId === numericOrderItemId);
+    const displayProductId = reviewForItem?.productId ?? navState?.productId;
+
+    useEffect(() => {
+        if (!displayProductId) return;
+        let cancelled = false;
+
+        catalogApi.getProductById(displayProductId)
+            .then(product => {
+                if (cancelled) return;
+                const images = product.images ?? [];
+                const photo = images.find(image => image.isPrimary && image.imageUrl.trim())
+                    ?? images.find(image => image.imageUrl.trim());
+                setProductPhoto(photo ? { productId: displayProductId, url: photo.imageUrl } : null);
+            })
+            .catch(() => {
+                if (!cancelled) setProductPhoto(null);
+            });
+
+        return () => { cancelled = true; };
+    }, [displayProductId]);
 
     useEffect(() => {
         if (!numericOrderItemId || Number.isNaN(numericOrderItemId)) {
@@ -68,9 +92,8 @@ const WriteReviewPage: React.FC = () => {
         );
     }
 
-    const displayProductName = savedReview?.productName ?? existing?.productName ?? navState?.productName ?? `Sản phẩm #${numericOrderItemId}`;
-    const displayVariantName = savedReview?.variantName ?? existing?.variantName ?? navState?.variantName ?? `Dòng hàng #${numericOrderItemId}`;
-    const displayProductId = savedReview?.productId ?? existing?.productId ?? navState?.productId;
+    const displayProductName = reviewForItem?.productName ?? navState?.productName ?? `Sản phẩm #${numericOrderItemId}`;
+    const displayVariantName = reviewForItem?.variantName ?? navState?.variantName ?? `Dòng hàng #${numericOrderItemId}`;
     const displayOrderCode = navState?.orderCode;
     const displayDeliveredAt = navState?.deliveredAt ?? existing?.createdAt;
 
@@ -116,7 +139,12 @@ const WriteReviewPage: React.FC = () => {
             <div className="content-columns">
                 <aside className="panel stack" style={{ alignItems: 'center', textAlign: 'center' }}>
                     <div style={{ width: '100%', display: 'flex', justifyContent: 'center', padding: 12 }}>
-                        <LaptopIllustration />
+                        <ProductImage
+                            src={productPhoto && productPhoto.productId === displayProductId ? productPhoto.url : null}
+                            alt={displayProductName}
+                            loading="eager"
+                            className="aspect-[4/3] w-full max-w-sm object-contain"
+                        />
                     </div>
                     <Badge tone="green">Đã mua hàng</Badge>
                     <h3>{displayProductName}</h3>

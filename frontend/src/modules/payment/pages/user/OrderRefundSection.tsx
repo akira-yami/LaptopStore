@@ -9,10 +9,12 @@ const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
 export const OrderRefundSection = ({
   orderId,
-  allowNewRequest = true,
+  allowNewRequest,
+  onSubmitted,
 }: {
   orderId: number;
-  allowNewRequest?: boolean;
+  allowNewRequest: boolean;
+  onSubmitted: () => void;
 }) => {
   const toast = useToast();
   const [request, setRequest] = useState<RefundRequest | null>(null);
@@ -54,10 +56,11 @@ export const OrderRefundSection = ({
   };
 
   const submit = async () => {
-    if (!reason.trim() || fileError || submitting) return;
+    if (!allowNewRequest || !reason.trim() || fileError || submitting) return;
     try {
       setSubmitting(true);
       setRequest(await refundApi.submit(orderId, reason.trim(), images));
+      onSubmitted();
       setOpen(false);
       setReason('');
       setImages([]);
@@ -69,7 +72,7 @@ export const OrderRefundSection = ({
     }
   };
 
-  if (!allowNewRequest && !loading && (loadError || !request)) {
+  if (!allowNewRequest && !loading && !loadError && !request) {
     return null;
   }
 
@@ -93,7 +96,7 @@ export const OrderRefundSection = ({
       {!loading && !loadError && request && <RefundRequestDetails request={request} scope="me" />}
 
       <Modal
-        open={open}
+        open={open && allowNewRequest}
         title="Yêu cầu hoàn tiền"
         onClose={() => { if (!submitting) setOpen(false); }}
         actions={(

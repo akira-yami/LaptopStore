@@ -46,7 +46,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/admin/products")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminProductController {
 
 
@@ -63,8 +63,9 @@ public class AdminProductController {
         return ResponseEntity.status(HttpStatus.CREATED).body(productMapper.toResponse(createdProduct));
     }
 
-    // 2. API Lấy danh sách tất cả sản phẩm
+    // 2. API Lấy danh sách tất cả sản phẩm (chỉ đọc cho STAFF, đầy đủ CRUD cho ADMIN)
     @GetMapping
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<ProductResponse>> getAllProducts() {
         List<ProductResponse> products = productService.findAllProducts();
         return ResponseEntity.ok(products);
@@ -72,6 +73,7 @@ public class AdminProductController {
 
     // 3. API Lấy chi tiết sản phẩm theo ID
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<ProductResponse> getProductById(@PathVariable Long id) {
         ProductResponse product = productService.findProductById(id);
         return ResponseEntity.ok(product);
@@ -141,6 +143,7 @@ public class AdminProductController {
     }
 
     @GetMapping("/{productId}/variants")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<VariantSnapshot>> getVariantsByProductId(@PathVariable Long productId) {
 
         List<VariantSnapshot> response = productVariantService.getVariantsByProductId(productId);
@@ -148,6 +151,7 @@ public class AdminProductController {
     }
 
     @GetMapping("/{productId}/variants/{variantId}")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<VariantSnapshot> getVariantById(
             @PathVariable Long productId,
             @PathVariable Long variantId) {

@@ -71,22 +71,7 @@ const ScrollToTop: React.FC = () => {
   return null;
 };
 
-/*
- * =========================================================================
- * [TẠI SAO THAY ĐỔI & BẢN CHẤT NGHIỆP VỤ - operationPages trong AppRouter]:
- * - Tại sao thay đổi: Đưa AdminProductPage và AdminBrandPage vào danh sách `operationPages`
- *   và đăng ký route `/admin/brands`.
- * - Giữ theo cách cũ: Staff không có đường dẫn `/staff/brands` hay `/staff/products` trong ca làm việc,
- *   chỉ Admin mới có route. Khi Staff bấm vào menu sản phẩm/thương hiệu sẽ bị điều hướng ra trang 404 hoặc STAFF_HOME.
- * - Xử lý theo cách mới được lợi gì:
- *   Cả Admin (tại `/admin/brands`, `/admin/products`) lẫn Staff (tại `/staff/brands`, `/staff/products`)
- *   đều có thể mở đúng màn hình quản trị phù hợp với phân quyền mới.
- * =========================================================================
- */
 const operationPages = [
-  { path: 'products', Page: AdminProductPage },
-  { path: 'brands', Page: AdminBrandPage },
-  { path: 'categories', Page: AdminCategoryPage },
   { path: 'inventory', Page: InventoryPage },
   { path: 'inventory/movements', Page: StockMovementHistoryPage },
   { path: 'procurement', Page: PurchaseOrderListPage },
@@ -165,6 +150,9 @@ export const AppRouter: React.FC = () => (
               <Route path="dashboard" element={<OpsDashboardPage workspace="admin" />} />
               <Route path="orders" element={<StaffOrderListPage canReviewReturns />} />
               <Route path="orders/:orderId" element={<StaffOrderListPage canReviewReturns />} />
+              <Route path="products" element={<AdminProductPage />} />
+              <Route path="brands" element={<AdminBrandPage />} />
+              <Route path="categories" element={<AdminCategoryPage />} />
               <Route path="promotions/*" element={<PromotionRoutes />} />
               <Route path="users" element={<AdminUserListPage />} />
               <Route path="refund-requests" element={<AdminRefundRequestsPage />} />

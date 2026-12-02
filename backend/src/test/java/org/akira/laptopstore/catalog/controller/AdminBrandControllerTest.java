@@ -7,6 +7,7 @@ import org.akira.laptopstore.catalog.dto.response.BrandResponse;
 import org.akira.laptopstore.catalog.dto.response.UploadedProductMediaResponse;
 import org.akira.laptopstore.catalog.service.BrandService;
 import org.akira.laptopstore.catalog.service.ProductMediaService;
+import org.akira.laptopstore.exception.GlobalExceptionHandler;
 import org.akira.laptopstore.security.CustomAccessDeniedHandler;
 import org.akira.laptopstore.security.JwtAuthenticationEntryPoint;
 import org.akira.laptopstore.security.SecurityConfig;
@@ -28,14 +29,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import org.akira.laptopstore.exception.GlobalExceptionHandler;
 
 @WebMvcTest(AdminBrandController.class)
 @Import({SecurityConfig.class, JwtAuthenticationFilter.class,
@@ -92,7 +92,7 @@ class AdminBrandControllerTest {
     }
 
     @Test
-    @DisplayName("GET /api/v1/admin/brands - STAFF lấy danh sách thương hiệu (kể cả tạm ẩn) trả 200 OK")
+    @DisplayName("GET /api/v1/admin/brands - STAFF được xem danh sách thương hiệu (read-only) trả 200 OK")
     void getAllBrands_asStaff_returns200() throws Exception {
         CustomUserDetails staffPrincipal = createPrincipal(20L, "ROLE_STAFF");
         BrandResponse b1 = BrandResponse.builder().id(1L).name("ASUS").active(true).build();
@@ -107,6 +107,20 @@ class AdminBrandControllerTest {
                 .andExpect(jsonPath("$[1].active").value(false));
 
         verify(brandService).findAllBrandsForAdmin();
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/brands - STAFF bị chặn 403 Forbidden")
+    void createBrand_asStaff_returns403() throws Exception {
+        CreateBrandRequest request = new CreateBrandRequest("Apple", "MacBook Pro");
+
+        mockMvc.perform(post("/api/v1/admin/brands")
+                        .with(user(createPrincipal(20L, "ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(brandService);
     }
 
     @Test
@@ -150,16 +164,30 @@ class AdminBrandControllerTest {
     }
 
     @Test
-    @DisplayName("PUT /api/v1/admin/brands/{id} - Cập nhật thương hiệu thành công trả 200 OK")
-    void updateBrand_validPayload_returns200() throws Exception {
-        CustomUserDetails staffPrincipal = createPrincipal(20L, "ROLE_STAFF");
+    @DisplayName("PUT /api/v1/admin/brands/{id} - STAFF bị chặn 403 Forbidden")
+    void updateBrand_asStaff_returns403() throws Exception {
+        UpdateBrandRequest request = new UpdateBrandRequest("Apple Silicon", "Cập nhật");
+
+        mockMvc.perform(put("/api/v1/admin/brands/3")
+                        .with(user(createPrincipal(20L, "ROLE_STAFF")))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(brandService);
+    }
+
+    @Test
+    @DisplayName("PUT /api/v1/admin/brands/{id} - ADMIN cập nhật thương hiệu thành công trả 200 OK")
+    void updateBrand_asAdmin_validPayload_returns200() throws Exception {
+        CustomUserDetails adminPrincipal = createPrincipal(1L, "ROLE_ADMIN");
         UpdateBrandRequest request = new UpdateBrandRequest("Apple Silicon", "Cập nhật");
         BrandResponse response = BrandResponse.builder().id(3L).name("Apple Silicon").active(true).build();
 
         when(brandService.updateBrand(eq(3L), any(UpdateBrandRequest.class))).thenReturn(response);
 
         mockMvc.perform(put("/api/v1/admin/brands/3")
-                        .with(user(staffPrincipal))
+                        .with(user(adminPrincipal))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -169,7 +197,17 @@ class AdminBrandControllerTest {
     }
 
     @Test
-    @DisplayName("DELETE /api/v1/admin/brands/{id} - Xóa mềm thương hiệu trả 200 OK")
+    @DisplayName("DELETE /api/v1/admin/brands/{id} - STAFF bị chặn 403 Forbidden")
+    void deleteBrand_asStaff_returns403() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/brands/3")
+                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(brandService);
+    }
+
+    @Test
+    @DisplayName("DELETE /api/v1/admin/brands/{id} - ADMIN xóa mềm thương hiệu trả 200 OK")
     void deleteBrand_asAdmin_returns200() throws Exception {
         CustomUserDetails adminPrincipal = createPrincipal(1L, "ROLE_ADMIN");
         doNothing().when(brandService).deleteBrand(3L);
@@ -181,12 +219,22 @@ class AdminBrandControllerTest {
     }
 
     @Test
-    @DisplayName("PATCH /api/v1/admin/brands/{id}/status - Đổi trạng thái hiển thị trả 200 OK")
-    void updateBrandStatus_returns200() throws Exception {
-        CustomUserDetails staffPrincipal = createPrincipal(20L, "ROLE_STAFF");
+    @DisplayName("PATCH /api/v1/admin/brands/{id}/status - STAFF bị chặn 403 Forbidden")
+    void updateBrandStatus_asStaff_returns403() throws Exception {
+        mockMvc.perform(patch("/api/v1/admin/brands/3/status?active=true")
+                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(brandService);
+    }
+
+    @Test
+    @DisplayName("PATCH /api/v1/admin/brands/{id}/status - ADMIN đổi trạng thái hiển thị trả 200 OK")
+    void updateBrandStatus_asAdmin_returns200() throws Exception {
+        CustomUserDetails adminPrincipal = createPrincipal(1L, "ROLE_ADMIN");
         doNothing().when(brandService).updateBrandStatus(3L, true);
 
-        mockMvc.perform(patch("/api/v1/admin/brands/3/status?active=true").with(user(staffPrincipal)))
+        mockMvc.perform(patch("/api/v1/admin/brands/3/status?active=true").with(user(adminPrincipal)))
                 .andExpect(status().isOk());
 
         verify(brandService).updateBrandStatus(3L, true);
@@ -204,8 +252,8 @@ class AdminBrandControllerTest {
     }
 
     @Test
-    @DisplayName("POST /api/v1/admin/brands/logo/upload - Tài khoản ROLE_USER bị chặn 403 Forbidden")
-    void uploadBrandLogo_asUser_returns403() throws Exception {
+    @DisplayName("POST /api/v1/admin/brands/logo/upload - Tài khoản ROLE_USER và ROLE_STAFF bị chặn 403 Forbidden")
+    void uploadBrandLogo_asUserOrStaff_returns403() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1, 2, 3});
 
         mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload")
@@ -213,12 +261,17 @@ class AdminBrandControllerTest {
                         .with(user(createPrincipal(10L, "ROLE_USER"))))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload")
+                        .file(file)
+                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                .andExpect(status().isForbidden());
+
         verifyNoInteractions(productMediaService);
     }
 
     @Test
-    @DisplayName("POST /api/v1/admin/brands/logo/upload - STAFF upload logo thành công trả 201 Created")
-    void uploadBrandLogo_asStaff_validFile_returns201() throws Exception {
+    @DisplayName("POST /api/v1/admin/brands/logo/upload - ADMIN upload logo thành công trả 201 Created")
+    void uploadBrandLogo_asAdmin_validFile_returns201() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "asus-logo.png", "image/png", new byte[]{1, 2, 3});
         when(productMediaService.uploadImages(anyList())).thenReturn(List.of(
                 new UploadedProductMediaResponse(12L, "/api/v1/products/media/12", "asus-logo.png", "image/png", 3L)
@@ -226,7 +279,7 @@ class AdminBrandControllerTest {
 
         mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload")
                         .file(file)
-                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                        .with(user(createPrincipal(1L, "ROLE_ADMIN"))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(12))
                 .andExpect(jsonPath("$.url").value("/api/v1/products/media/12"))

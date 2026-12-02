@@ -75,10 +75,8 @@ import lombok.extern.slf4j.Slf4j;
 public class OrderServiceImpl implements OrderService, OrderRefundService {
 
     private static final int EXPIRATION_BATCH_SIZE = 50;
-    private static final Set<OrderStatus> PRE_DELIVERY_REFUND_STATUSES = Set.of(
-            OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.DELIVERY_FAILED);
-    private static final Set<OrderStatus> REFUND_ELIGIBLE_STATUSES = Set.of(
-            OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.DELIVERY_FAILED, OrderStatus.DELIVERED);
+    private static final Set<OrderStatus> REFUND_REQUEST_STATUSES = Set.of(
+            OrderStatus.CONFIRMED, OrderStatus.PACKING);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -596,9 +594,9 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
                     "Đơn hàng đang chờ xác nhận, vui lòng sử dụng nút hủy đơn trực tiếp");
         }
-        if (!REFUND_ELIGIBLE_STATUSES.contains(status)) {
+        if (!REFUND_REQUEST_STATUSES.contains(status)) {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
-                    "Không thể gửi yêu cầu hoàn tiền cho đơn hàng ở trạng thái: " + status);
+                    "Chỉ có thể gửi yêu cầu hoàn tiền khi đơn đã xác nhận hoặc đang chuẩn bị giao");
         }
         if (order.isRefundHold()) {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REQUEST_EXISTS",
@@ -621,7 +619,7 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             recordStatusChange(order, OrderStatus.RETURNED, adminId,
                     "Đã chấp nhận yêu cầu trả hàng #" + refundRequestId);
             handleOrderReturnSideEffects(order, adminId);
-        } else if (PRE_DELIVERY_REFUND_STATUSES.contains(status)) {
+        } else if (REFUND_REQUEST_STATUSES.contains(status) || status == OrderStatus.DELIVERY_FAILED) {
             OrderStateMachine.validateTransition(status, OrderStatus.CANCELLED, true, 0);
             order.setRefundHold(false);
             recordStatusChange(order, OrderStatus.CANCELLED, adminId,
@@ -691,9 +689,13 @@ public class OrderServiceImpl implements OrderService, OrderRefundService {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_REVIEW_PENDING",
                     "Đơn hàng đang có yêu cầu hoàn tiền chờ quản trị viên duyệt");
         }
-        if (PRE_DELIVERY_REFUND_STATUSES.contains(currentStatus)) {
+        if (REFUND_REQUEST_STATUSES.contains(currentStatus)) {
             throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
                     "Đơn hàng đã được xác nhận. Vui lòng gửi yêu cầu hủy/hoàn tiền qua biểu mẫu hoàn tiền");
+        }
+        if (currentStatus == OrderStatus.DELIVERY_FAILED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "REFUND_NOT_ALLOWED_FOR_STATUS",
+                    "Đơn hàng đã bắt đầu giao nên không thể tự hủy hoặc gửi yêu cầu hoàn tiền");
         }
         OrderStateMachine.validateTransition(currentStatus, OrderStatus.CANCELLED, false, 0);
 

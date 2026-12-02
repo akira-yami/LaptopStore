@@ -59,11 +59,23 @@ flow have been tested. Never put secrets in Git.
 
 ## Cloudflare media
 
-Both services default to `https://laptopstore-media.ladux-media.workers.dev`. The R2 binding and Worker entry module are in [cloudflare](cloudflare/). The bucket's direct `r2.dev` endpoint is disabled. Only public image paths are served by the Worker, and Cloudflare caches them at the edge. Refund evidence continues to use the authenticated API.
+Both services default to `https://laptopstore-media.ladux-media.workers.dev`. The Worker in [cloudflare](cloudflare/) reads the private `laptopstore-products` bucket. Its `r2.dev` endpoint is disabled. Refund evidence uses the authenticated API.
 
-Upload product images in the Cloudflare R2 dashboard under `uploads/products/<product>/<file>`. Use the full CDN URL or the existing `/uploads/products/...` path in the admin product image editor. Use a new object key when replacing an image so the update takes effect immediately. Store banners and interface images under `images/`. Store public documentation images under `docs/`.
+Set these variables on the Railway `api` service. Create an R2 **Object Read & Write** token scoped only to `laptopstore-products` and keep its credentials in Railway variables.
 
-Before updating an existing Railway deployment, migrate any additional files referenced by catalog records in its old `/app/uploads` volume. After verifying their CDN URLs, redeploy `api` and `web`. The API container no longer needs the upload volume after the cutover.
+| Variable | Value |
+|---|---|
+| `MEDIA_R2_ENABLED` | `true` once the API build with Flyway V27 is available |
+| `MEDIA_R2_ENDPOINT` | The bucket's S3 API endpoint, such as `https://<account-id>.r2.cloudflarestorage.com` |
+| `MEDIA_R2_BUCKET` | `laptopstore-products` |
+| `MEDIA_R2_ACCESS_KEY_ID` | R2 Access Key ID |
+| `MEDIA_R2_SECRET_ACCESS_KEY` | R2 Secret Access Key |
+
+Uploads in the admin form use a database preview until the form is saved. Saving sends new files to `uploads/products/<product-id>/<uuid>.<extension>` or `images/brands/<brand-id>/<uuid>.<extension>`. PostgreSQL keeps the object key and catalog references. The old preview URL redirects to the CDN after a successful save. Existing database images and manually managed CDN URLs keep working.
+
+Replacing an image produces a fresh object key. Editing display order or deleting a catalog association only changes database references. Objects already published to R2 stay available for other references. The API clears unlinked R2 drafts from PostgreSQL after seven days. If R2 rejects an upload, the enclosing catalog save rolls back and the draft stays available to retry.
+
+Verify product uploads, brand uploads, and replacement in the target environment. A rollback can disable new R2 writes with `MEDIA_R2_ENABLED=false` while keeping the V27-capable API and Worker serving published files. For dev, use the default database mode or configure a separate test bucket.
 
 ## Operational notes
 
