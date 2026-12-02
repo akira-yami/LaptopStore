@@ -5,11 +5,15 @@ import lombok.RequiredArgsConstructor;
 import org.akira.laptopstore.catalog.dto.request.CreateBrandRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest;
 import org.akira.laptopstore.catalog.dto.response.BrandResponse;
+import org.akira.laptopstore.catalog.dto.response.UploadedProductMediaResponse;
 import org.akira.laptopstore.catalog.service.BrandService;
+import org.akira.laptopstore.catalog.service.ProductMediaService;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -38,11 +42,19 @@ import java.util.List;
 public class AdminBrandController {
 
     private final BrandService brandService;
+    private final ProductMediaService productMediaService;
 
     // Lấy toàn bộ thương hiệu cho giao diện quản trị của Staff/Admin (bao gồm cả tạm ẩn)
     @GetMapping
     public ResponseEntity<List<BrandResponse>> getAllBrands() {
         return ResponseEntity.ok(brandService.findAllBrandsForAdmin());
+    }
+
+    @PostMapping(value = "/logo/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<UploadedProductMediaResponse> uploadBrandLogo(
+            @RequestPart("file") MultipartFile file) {
+        List<UploadedProductMediaResponse> uploaded = productMediaService.uploadImages(List.of(file));
+        return ResponseEntity.status(HttpStatus.CREATED).body(uploaded.get(0));
     }
 
     @PatchMapping("/{id}/status")

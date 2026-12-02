@@ -8,6 +8,7 @@ import { Review, ReviewSummary } from '@/modules/review/types';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
+import ProductCompare from '../../components/ProductCompare';
 import { ProductResponse, VariantSnapshot } from '../../types/catalog';
 import { getDiscountPercent, getEffectivePrice, hasValidDiscount, isSellableVariant } from '../../utils/variants';
 
@@ -180,6 +181,10 @@ const ProductDetailPage: React.FC = () => {
                     {(display || spec?.battery) && (
                         <p className="detail-quick-spec">{[display, spec?.battery && `Pin ${spec.battery}`].filter(Boolean).join(' / ')}</p>
                     )}
+                    <div className="detail-compare-actions">
+                        <a href="#product-specs" className="text-btn"><Icon name="orders" /> Thông số</a>
+                        <ProductCompare key={product.id} product={product} variant={selectedVariant} />
+                    </div>
 
                     {variants.length > 0 ? (
                         <>
@@ -301,7 +306,7 @@ const ProductDetailPage: React.FC = () => {
             <section className="product-detail-footer">
                 <div className="grid2">
                     <div className="panel">
-                        <h2 className="panel-title">Bộ nhớ và hệ điều hành</h2>
+                        <h2 id="product-specs" className="panel-title">Bộ nhớ và hệ điều hành</h2>
                         <table className="spec-table">
                             <tbody>
                                 {specRows.map(([label, value]) => (

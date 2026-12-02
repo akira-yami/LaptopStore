@@ -2,6 +2,7 @@ import { EmptyState, Icon, PageHeading, Pager } from '@/components/ui';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
+import BrandMark from '../../components/BrandMark';
 import ProductCard, { ProductCardSkeleton } from '../../components/ProductCard';
 import { Brand, Category, ProductSearchCriteria, ProductSummaryResponse } from '../../types/catalog';
 
@@ -222,12 +223,14 @@ const ProductListPage: React.FC = () => {
                 {brands.map((b) => {
                   const checked = selectedBrands.includes(b.name);
                   return (
-                    <label key={b.id} className={`filter-check-card ${checked ? 'active' : ''}`}>
+                    <label key={b.id} className={`filter-check-card filter-brand-card ${checked ? 'active' : ''}`}>
                       <input
                         type="checkbox"
+                        aria-label={b.name}
                         checked={checked}
                         onChange={() => toggleMultiParam('brandName', b.name)}
                       />
+                      <BrandMark brand={b} />
                       <span>{b.name}</span>
                     </label>
                   );

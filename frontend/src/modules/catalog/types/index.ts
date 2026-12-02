@@ -112,3 +112,11 @@ export interface UpdateBrandRequest {
     description?: string;
     logoUrl?: string;
 }
+
+export interface UploadedBrandLogo {
+    id: number;
+    url: string;
+    fileName: string;
+    contentType: string;
+    fileSize: number;
+}

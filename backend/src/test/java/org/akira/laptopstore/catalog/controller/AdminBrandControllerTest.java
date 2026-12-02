@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.akira.laptopstore.catalog.dto.request.CreateBrandRequest;
 import org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest;
 import org.akira.laptopstore.catalog.dto.response.BrandResponse;
+import org.akira.laptopstore.catalog.dto.response.UploadedProductMediaResponse;
 import org.akira.laptopstore.catalog.service.BrandService;
+import org.akira.laptopstore.catalog.service.ProductMediaService;
 import org.akira.laptopstore.security.CustomAccessDeniedHandler;
 import org.akira.laptopstore.security.JwtAuthenticationEntryPoint;
 import org.akira.laptopstore.security.SecurityConfig;
@@ -18,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -46,6 +49,9 @@ class AdminBrandControllerTest {
 
     @MockitoBean
     private BrandService brandService;
+
+    @MockitoBean
+    private ProductMediaService productMediaService;
 
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
@@ -184,5 +190,48 @@ class AdminBrandControllerTest {
                 .andExpect(status().isOk());
 
         verify(brandService).updateBrandStatus(3L, true);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/brands/logo/upload - Chưa đăng nhập trả về 401 Unauthorized")
+    void uploadBrandLogo_unauthenticated_returns401() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1, 2, 3});
+
+        mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload").file(file))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(productMediaService);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/brands/logo/upload - Tài khoản ROLE_USER bị chặn 403 Forbidden")
+    void uploadBrandLogo_asUser_returns403() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1, 2, 3});
+
+        mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload")
+                        .file(file)
+                        .with(user(createPrincipal(10L, "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(productMediaService);
+    }
+
+    @Test
+    @DisplayName("POST /api/v1/admin/brands/logo/upload - STAFF upload logo thành công trả 201 Created")
+    void uploadBrandLogo_asStaff_validFile_returns201() throws Exception {
+        MockMultipartFile file = new MockMultipartFile("file", "asus-logo.png", "image/png", new byte[]{1, 2, 3});
+        when(productMediaService.uploadImages(anyList())).thenReturn(List.of(
+                new UploadedProductMediaResponse(12L, "/api/v1/products/media/12", "asus-logo.png", "image/png", 3L)
+        ));
+
+        mockMvc.perform(multipart("/api/v1/admin/brands/logo/upload")
+                        .file(file)
+                        .with(user(createPrincipal(20L, "ROLE_STAFF"))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(12))
+                .andExpect(jsonPath("$.url").value("/api/v1/products/media/12"))
+                .andExpect(jsonPath("$.fileName").value("asus-logo.png"));
+
+        verify(productMediaService).uploadImages(anyList());
     }
 }

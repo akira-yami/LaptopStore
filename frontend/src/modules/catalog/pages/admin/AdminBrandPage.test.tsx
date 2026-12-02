@@ -13,6 +13,7 @@ vi.mock('../../api/brandApi', () => ({
     updateBrand: vi.fn(),
     deleteBrand: vi.fn(),
     updateBrandStatus: vi.fn(),
+    uploadBrandLogo: vi.fn(),
   },
 }));
 
@@ -227,5 +228,87 @@ describe('AdminBrandPage', () => {
         logoUrl: 'https://cdn.simpleicons.org/dell',
       });
     });
+  });
+
+  it('cho phép upload ảnh logo thương hiệu từ thiết bị và lưu kèm URL trả về', async () => {
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue([]);
+    vi.mocked(brandApi.uploadBrandLogo).mockResolvedValue({
+      id: 55,
+      url: '/api/v1/products/media/55',
+      fileName: 'msi-logo.png',
+      contentType: 'image/png',
+      fileSize: 1024,
+    });
+    vi.mocked(brandApi.createBrand).mockResolvedValue({
+      id: 11,
+      name: 'MSI',
+      logoUrl: '/api/v1/products/media/55',
+      active: true,
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <AdminBrandPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Chưa có thương hiệu nào.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm thương hiệu/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Ví dụ: Apple, ASUS/i), { target: { value: 'MSI' } });
+
+    const fileInput = screen.getByLabelText(/Chọn ảnh logo thương hiệu/i);
+    const logoFile = new File(['fake-png'], 'msi-logo.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [logoFile] } });
+
+    await waitFor(() => {
+      expect(brandApi.uploadBrandLogo).toHaveBeenCalledWith(logoFile);
+    });
+
+    const logoInput = screen.getByLabelText(/URL Logo/i);
+    await waitFor(() => {
+      expect(logoInput).toHaveValue('/api/v1/products/media/55');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Lưu$/i }));
+
+    await waitFor(() => {
+      expect(brandApi.createBrand).toHaveBeenCalledWith({
+        name: 'MSI',
+        description: undefined,
+        logoUrl: '/api/v1/products/media/55',
+      });
+    });
+  });
+
+  it('từ chối tệp không phải định dạng ảnh hợp lệ khi upload logo thương hiệu', async () => {
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue([]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter>
+          <AdminBrandPage />
+        </MemoryRouter>
+      </ToastProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Chưa có thương hiệu nào.')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm thương hiệu/i }));
+
+    const fileInput = screen.getByLabelText(/Chọn ảnh logo thương hiệu/i);
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput, { target: { files: [badFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP/i)).toBeInTheDocument();
+    });
+    expect(brandApi.uploadBrandLogo).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/api/apiClient';
-import { Brand, CreateBrandRequest, UpdateBrandRequest } from '../types';
+import { Brand, CreateBrandRequest, UpdateBrandRequest, UploadedBrandLogo } from '../types';
 
 /*
  * =========================================================================
@@ -51,6 +51,15 @@ export const brandApi = {
     updateBrandStatus: async (id: number, active: boolean): Promise<string> => {
         const response = await apiClient.patch<string>(`/api/v1/admin/brands/${id}/status`, null, {
             params: { active },
+        });
+        return response.data;
+    },
+
+    uploadBrandLogo: async (file: File): Promise<UploadedBrandLogo> => {
+        const formData = new FormData();
+        formData.append('file', file);
+        const response = await apiClient.post<UploadedBrandLogo>('/api/v1/admin/brands/logo/upload', formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
         });
         return response.data;
     },

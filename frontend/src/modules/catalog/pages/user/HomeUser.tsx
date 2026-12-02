@@ -1,8 +1,10 @@
 import { EmptyState, Icon, IconName } from '@/components/ui';
+import FeaturedCoupons from '@/modules/promotion/components/FeaturedCoupons';
 import { assistantAvatarUrl, resolveImageUrl } from '@/utils/image';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { catalogApi } from '../../api/catalogApi';
+import HomeBrands from '../../components/HomeBrands';
 import ProductCard, { ProductCardSkeleton } from '../../components/ProductCard';
 import { Category, ProductSummaryResponse } from '../../types/catalog';
 
@@ -68,6 +70,9 @@ export const HomeUser: React.FC = () => {
                     </li>
                 ))}
             </ul>
+
+            <FeaturedCoupons />
+            <HomeBrands />
 
             <section className="section home-catalog" aria-labelledby="home-catalog-title">
                 <div className="section-head">

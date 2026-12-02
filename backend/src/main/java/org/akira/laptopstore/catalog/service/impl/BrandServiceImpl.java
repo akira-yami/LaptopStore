@@ -119,11 +119,12 @@ public class BrandServiceImpl implements BrandService {
         if (!trimmed.startsWith("https://")
                 && !trimmed.startsWith("http://")
                 && !trimmed.startsWith("/uploads/")
-                && !trimmed.startsWith("/images/")) {
+                && !trimmed.startsWith("/images/")
+                && !trimmed.startsWith("/api/v1/products/media/")) {
             throw new BusinessException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_BRAND_LOGO_URL",
-                    "Đường dẫn logo thương hiệu phải bắt đầu bằng https://, http://, /uploads/ hoặc /images/"
+                    "Đường dẫn logo thương hiệu phải bắt đầu bằng https://, http://, /uploads/, /images/ hoặc /api/v1/products/media/"
             );
         }
         return trimmed;

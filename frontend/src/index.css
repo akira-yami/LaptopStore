@@ -266,6 +266,134 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .trust-item { display: flex; align-items: center; justify-content: center; gap: 11px; padding-inline: 12px; font-size: clamp(12px, 1.1vw, 15px); font-weight: 600; }
 .trust-item + .trust-item { border-left: 1px solid var(--line); }
 .trust-item > .icon { color: var(--orange); width: 25px; height: 25px; }
+.home-vouchers, .home-brands { margin: 20px 0 0; }
+.home-vouchers h2, .home-brands h2 {
+  font-size: clamp(18px, 1.7vw, 24px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.home-voucher-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+.home-voucher-heading .text-btn { min-height: 44px; font-size: 14px; white-space: nowrap; }
+.home-voucher-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+  gap: 12px;
+  max-width: 1092px;
+}
+.home-voucher-ticket {
+  position: relative;
+  display: grid;
+  grid-template-columns: clamp(78px, 22%, 92px) minmax(0, 1fr);
+  border: 1px solid var(--selected-line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--soft) 60%, var(--surface));
+}
+.home-voucher-discount {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 8px;
+  border-inline-end: 1px dashed #ffffffa0;
+  background: var(--action);
+  color: #fff;
+  font-size: 13px;
+  text-align: center;
+}
+.home-voucher-discount::before, .home-voucher-discount::after {
+  content: '';
+  position: absolute;
+  right: -7px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--selected-line);
+  border-radius: 50%;
+  background: var(--page);
+}
+.home-voucher-discount::before { top: -7px; }
+.home-voucher-discount::after { bottom: -7px; }
+.home-voucher-discount strong { font-size: clamp(17px, 1.55vw, 22px); line-height: 1.12; font-variant-numeric: tabular-nums; }
+.home-voucher-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: 8px;
+  padding: 12px 12px 7px 14px;
+}
+.home-voucher-details h3, .home-voucher-details p:not(.home-voucher-expiry) { grid-column: 1 / -1; }
+.home-voucher-details h3 { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.home-voucher-details p { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.home-voucher-details .home-voucher-expiry { grid-column: 1; align-self: center; font-size: 12px; }
+.home-voucher-copy.btn { grid-column: 2; min-height: 44px; padding-inline: 9px; font-size: 12px; }
+.home-brands h2 { margin-bottom: 12px; }
+.home-brand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
+  gap: clamp(8px, 1vw, 12px);
+}
+.home-brand-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 80%, var(--muted));
+  border-radius: 10px;
+  background: color-mix(in srgb, #fff 90%, var(--photo));
+  color: #42281e;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.catalog-brand-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.catalog-brand-logo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-brand-tile .catalog-brand-logo { width: min(100%, 100px); min-height: 36px; }
+.home-brand-tile .catalog-brand-logo img { height: 36px; }
+.home-brand-tile .catalog-brand-logo:has(img:is(
+  [src="https://cdn.simpleicons.org/acer"],
+  [src="https://cdn.simpleicons.org/asus"],
+  [src="https://cdn.simpleicons.org/lenovo"]
+)) { height: 36px; overflow: hidden; }
+.home-brand-tile .catalog-brand-logo img:is(
+  [src="https://cdn.simpleicons.org/acer"],
+  [src="https://cdn.simpleicons.org/asus"],
+  [src="https://cdn.simpleicons.org/lenovo"]
+) { height: 63px; }
+.app-theme[data-theme="dark"] .home-brand-tile {
+  background: color-mix(in srgb, #fff 78%, var(--photo));
+}
+.home-brand-tile:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  box-shadow: 0 4px 12px #7c321620;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-brand-tile:hover { transform: translateY(-2px); }
+}
+.home-brand-skeleton { opacity: .55; }
+@media (max-width: 600px) {
+  .home-vouchers, .home-brands { margin-top: 16px; }
+  .home-brand-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 79px), 1fr)); }
+  .home-brand-tile { min-height: 48px; }
+}
 .home-catalog { padding-top: 24px; }
 .home-catalog .section-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .home-catalog h2 { font-size: clamp(23px, 2.35vw, 34px); font-weight: 700; letter-spacing: -.035em; }
@@ -712,6 +840,16 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.filter-brand-card > .catalog-brand-logo {
+  flex: 0 0 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: 5px;
+  background: #fff;
+  color: #613b2d;
+  font-size: 11px;
+  font-weight: 700;
 }
 .filter-toggle-card:hover,
 .filter-check-card:hover {

@@ -262,4 +262,47 @@ class BrandAndCategoryServiceImplTest {
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         assertEquals("INVALID_BRAND_LOGO_URL", ex.getCode());
     }
+
+    @Test
+    @DisplayName("createBrand và updateBrand chấp nhận logoUrl đã upload qua /api/v1/products/media/")
+    void brandCreateAndUpdate_allowsUploadedMediaLogoUrl() {
+        when(brandRepository.existsByNameNative("MSI")).thenReturn(false);
+        when(brandRepository.save(any(Brand.class))).thenAnswer(inv -> {
+            Brand b = inv.getArgument(0);
+            if (b.getId() == null) b.setId(11L);
+            return b;
+        });
+        when(brandMapper.toResponse(any(Brand.class))).thenAnswer(inv -> {
+            Brand b = inv.getArgument(0);
+            return BrandResponse.builder()
+                    .id(b.getId())
+                    .name(b.getName())
+                    .description(b.getDescription())
+                    .logoUrl(b.getLogoUrl())
+                    .active(Boolean.TRUE.equals(b.getActive()))
+                    .build();
+        });
+
+        org.akira.laptopstore.catalog.dto.request.CreateBrandRequest createReq =
+                org.akira.laptopstore.catalog.dto.request.CreateBrandRequest.builder()
+                        .name("MSI")
+                        .description("Gaming")
+                        .logoUrl("/api/v1/products/media/42")
+                        .build();
+
+        BrandResponse created = brandService.createBrand(createReq);
+        assertEquals("/api/v1/products/media/42", created.getLogoUrl());
+
+        Brand existing = Brand.builder().id(11L).name("MSI").active(true).build();
+        when(brandRepository.findByIdNative(11L)).thenReturn(Optional.of(existing));
+
+        org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest updateReq =
+                org.akira.laptopstore.catalog.dto.request.UpdateBrandRequest.builder()
+                        .name("MSI")
+                        .logoUrl("/api/v1/products/media/99")
+                        .build();
+
+        BrandResponse updated = brandService.updateBrand(11L, updateReq);
+        assertEquals("/api/v1/products/media/99", updated.getLogoUrl());
+    }
 }
