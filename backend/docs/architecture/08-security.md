@@ -32,6 +32,18 @@ Controller kiểm tra xác thực/role; service luôn kiểm tra quyền sở h�
 
 Bearer API và refresh cookie có đặc tính khác nhau. Browser tự gửi cookie nên refresh/logout cần CSRF protection hoặc kiểm tra Origin kèm biện pháp token phù hợp với topology. Không tắt CSRF toàn hệ thống chỉ vì dùng JWT. CORS giới hạn origin cụ thể, credentials chỉ khi cần; CORS không thay xác thực hoặc bảo vệ CSRF. Chốt cùng người làm frontend trước triển khai.
 
+## Bảo mật và chi phí cho trợ lý AI
+
+Các endpoint AI công khai (`/api/v1/ai/**`, `/api/v1/chatbot/chat`, `/api/v1/chatbot/contextual-chat`, `/api/v1/smartfit/recommend`) được bảo vệ nhiều lớp tự viết (không dùng Bucket4j/Resilience4j):
+
+- **Rate limit theo request** (`AiRateLimitInterceptor`, fixed-window 60s, in-memory): khóa guest theo **IP thật**, khóa user đã đăng nhập theo **cả user id lẫn IP** (vượt bất kỳ chiều nào trả `429 RATE_LIMITED`). IP thật đọc ưu tiên `CF-Connecting-IP` rồi `X-Forwarded-For` (IP đầu) **chỉ khi** peer nằm trong dải proxy tin cậy `app.ai.rate-limit.trusted-proxies` (rỗng = chỉ tin `getRemoteAddr()`, không tin header giả). Map window tự dọn entry hết hạn để không rò rỉ bộ nhớ. Vượt hạn được log cảnh báo với khóa đã ẩn danh.
+- **Quota token/ngày** (`AiTokenQuotaService`, in-memory, reset 00:00 UTC): trần theo từng user (`app.ai.token-quota.daily-per-user`, mặc định 50 000) và trần tổng toàn hệ thống (`app.ai.token-quota.daily-global`, mặc định 1 000 000). Token ước lượng ký tự/4 trên input+output. Vượt quota trả `429` với mã riêng `AI_QUOTA_EXCEEDED` (khác `RATE_LIMITED`), render qua `GlobalExceptionHandler`.
+- **Giới hạn output model**: `spring.ai.deepseek.chat.max-tokens` (mặc định 700) chặn độ dài/chi phí mỗi lượt; input prompt vẫn giới hạn 2000 ký tự.
+- **Deadline cứng cho model**: `app.ai.timeout-ms` (mặc định 10s) được áp dụng thật qua `AiHttpClientConfig` (đặt connect/read timeout cho `RestClient` mà Spring AI dùng cho DeepSeek).
+- Các guardrail hiện có giữ nguyên: `LaduxGuardrails`, system prompt 11 quy tắc, phân quyền tool theo trạng thái đăng nhập (userId lấy từ server), bounded chat memory. Endpoint admin indexing (`index-product`, `index-all`, `embedding-status`) chỉ ADMIN và không bị rate limit.
+
+Mọi hạn mức đều cấu hình qua biến môi trường (`AI_RATE_LIMIT_*`, `AI_TOKEN_DAILY_*`, `AI_MAX_OUTPUT_TOKENS`, `AI_TIMEOUT_MS`) với default an toàn. Bộ đếm in-memory là per-instance; khi scale ngang, lớp biên (Cloudflare) và quota tổng vẫn là vòng bảo vệ ngoài.
+
 ## Payment và dữ liệu nhạy cảm
 
 Chỉ server xác nhận kết quả payment sau xác minh provider. Endpoint mô phỏng profile dev/test không được tồn tại ở prod. Lưu reference/amount/result cần thiết, không log payload chứa bí mật. Không đưa JWT signing key, DB password, provider secret, raw token hoặc thông tin thẻ vào repository, DTO hay README.

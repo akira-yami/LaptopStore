@@ -170,6 +170,7 @@ Phản hồi yêu cầu có `orderStatus` để hiển thị trạng thái giao 
 | 409 | INSUFFICIENT_STOCK, PRODUCT_CHANGED, INVALID_ORDER_STATE, DUPLICATE_RESOURCE, IDEMPOTENCY_CONFLICT | Xung đột dữ liệu/trạng thái |
 | 422 | COUPON_NOT_APPLICABLE | Không đáp ứng điều kiện coupon |
 | 429 | RATE_LIMITED | Quá tần suất |
+| 429 | AI_QUOTA_EXCEEDED | Vượt quota token AI theo ngày (per-user hoặc toàn hệ thống) |
 | 500 | INTERNAL_ERROR | Lỗi ngoài dự kiến, không trả chi tiết nội bộ |
 
 GlobalExceptionHandler map lỗi MVC; security EntryPoint/AccessDeniedHandler dùng cùng cấu trúc cho filter. Không trả raw exception, SQL, token hoặc stack trace. Mã lỗi ổn định để frontend xử lý, message cho người dùng.

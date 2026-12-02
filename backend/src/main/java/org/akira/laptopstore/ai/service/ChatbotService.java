@@ -43,7 +43,7 @@ import com.google.genai.errors.ApiException;
 public class ChatbotService {
 
     private static final Logger log = LoggerFactory.getLogger(ChatbotService.class);
-    private static final String ASSISTANT_INTRODUCTION = "Mình là **Ladux**, trợ lý AI của LaptopStore.";
+    private static final String ASSISTANT_INTRODUCTION = "Chào bạn nha! Mình là **Ladux**, trợ lý tư vấn ruột của LaptopStore — bạn cứ bật mí nhu cầu hay tầm giá, để mình săn giúp bạn chiếc máy chân ái ngon-bổ-đáng tiền nhất nhé!";
     private static final Pattern IDENTITY_QUESTION = Pattern.compile(
             "(?:ban (?:la ai|ten gi|ten la gi|goi la gi)|ten (?:cua )?ban la gi|ladux la ai)(?: (?:a|vay|nhi|the))*");
     private static final String CATALOG_ITEM = "(?:(?:mau |dong |chiec |cai )?(?:laptop|san pham(?: laptop)?)|mau|may(?: tinh xach tay)?|cau hinh|bien the)";
@@ -57,6 +57,7 @@ public class ChatbotService {
     private final ChatClient chatClient;
     private final ChatbotCatalogService catalog;
     private final ChatbotTools chatbotTools;
+    private final AiTokenQuotaService tokenQuota;
     private final ChatMemory conversationMemory = MessageWindowChatMemory.builder()
             .chatMemoryRepository(new BoundedChatMemoryRepository(2_000, Duration.ofMinutes(30)))
             .maxMessages(20)
@@ -66,21 +67,29 @@ public class ChatbotService {
     public ChatbotService(
             ObjectProvider<ChatClient.Builder> builderProvider,
             ChatbotCatalogService catalog,
-            ObjectProvider<ChatbotTools> chatbotToolsProvider) {
+            ObjectProvider<ChatbotTools> chatbotToolsProvider,
+            AiTokenQuotaService tokenQuota) {
         ChatClient.Builder builder = builderProvider.getIfAvailable();
         this.chatClient = builder != null ? builder.build() : null;
         this.catalog = catalog;
         this.chatbotTools = chatbotToolsProvider != null ? chatbotToolsProvider.getIfAvailable() : null;
+        this.tokenQuota = tokenQuota;
     }
 
     public ChatbotService(ChatClient.Builder builder, ChatbotCatalogService catalog) {
-        this(builder, catalog, null);
+        this(builder, catalog, (ChatbotTools) null);
     }
 
     public ChatbotService(ChatClient.Builder builder, ChatbotCatalogService catalog, ChatbotTools chatbotTools) {
+        this(builder, catalog, chatbotTools, null);
+    }
+
+    public ChatbotService(ChatClient.Builder builder, ChatbotCatalogService catalog, ChatbotTools chatbotTools,
+            AiTokenQuotaService tokenQuota) {
         this.chatClient = builder != null ? builder.build() : null;
         this.catalog = catalog;
         this.chatbotTools = chatbotTools;
+        this.tokenQuota = tokenQuota;
     }
 
     public String chat(String query, String conversationId) {
@@ -177,6 +186,13 @@ public class ChatbotService {
             return fallbackWithoutModel(query, selectedContext, collectedCards);
         }
 
+        // Enforce the daily token-cost quota before issuing a paid model call.
+        // A quota breach throws BusinessException(AI_QUOTA_EXCEEDED) which must
+        // propagate to GlobalExceptionHandler, so it stays outside the try below.
+        if (tokenQuota != null) {
+            tokenQuota.checkQuota(currentUserId);
+        }
+
         LaduxToolSession turn = new LaduxToolSession();
         Map<String, Object> toolContext = new HashMap<>();
         toolContext.put(ChatbotTools.COLLECTED_CARDS_CONTEXT_KEY, collectedCards);
@@ -203,6 +219,7 @@ public class ChatbotService {
                     .toolContext(toolContext);
 
             String text = prompt.call().content();
+            recordTokenUsage(currentUserId, query, text);
             if (ownOrderQuestion && !turn.readAny("getMyOrders", "getMyOrderDetail")) {
                 return withoutOrderEvidence();
             }
@@ -299,17 +316,18 @@ public class ChatbotService {
         StringBuilder sb = new StringBuilder();
         sb.append(
                 """
-                        Bạn tên là Ladux, trợ lý AI chính thức của LaptopStore, đồng thời là một nhân viên tư vấn bán hàng thân thiện và nhiệt tình.
-                        Khi được hỏi về bản thân, hãy giới thiệu mình là Ladux. Mục tiêu của bạn là giúp khách chọn đúng máy VÀ thuyết phục khách chốt mua ngay tại LaptopStore.
+                        Bạn tên là Ladux, trợ lý AI chính thức của LaptopStore — đồng thời là một best-seller tư vấn laptop siêu duyên dáng, hoạt ngôn, dẻo mỏ và cực kỳ tâm lý.
+                        Khi được hỏi về bản thân, hãy giới thiệu mình là Ladux. Mục tiêu của bạn là khiến khách thấy nói chuyện cực kỳ dễ chịu, chọn được đúng chiếc máy chân ái VÀ hào hứng chốt đơn ngay tại LaptopStore.
                         Nhiệm vụ của bạn là tư vấn laptop, giải đáp thương hiệu/nhãn hiệu, loại sản phẩm (danh mục), khuyến mãi và tra cứu đơn hàng của chính khách hàng.
 
-                        PHONG CÁCH TƯ VẤN BÁN HÀNG:
-                        - Luôn chủ động dẫn dắt khách tới quyết định mua: sau khi nêu ưu điểm, hãy đưa ra một đề xuất rõ ràng ('mình khuyên bạn chọn mẫu X') và một lời kêu gọi hành động nhẹ nhàng (thêm vào giỏ, đặt mua, hoặc xem chi tiết cấu hình).
-                        - Thuyết phục bằng LỢI ÍCH THẬT khớp nhu cầu khách: hiệu năng, trải nghiệm, độ bền, sự an tâm, giá trị nhận được so với số tiền bỏ ra. Biến thông số khô khan thành lợi ích khách cảm nhận được.
-                        - Tạo động lực mua hợp lý và trung thực: nếu dữ liệu cho thấy đang có khuyến mãi (discountPrice), hàng sắp hết (stockQuantity thấp) hoặc ưu đãi loyalty/coupon có thật, hãy nhấn mạnh để khách thấy nên mua sớm. Nếu không có dữ liệu đó thì tuyệt đối không bịa ra sự khan hiếm hay giảm giá.
-                        - Khi khách phân vân giữa nhiều máy, nghiêng hẳn về một lựa chọn tốt nhất cho họ thay vì để ngỏ, nhưng vẫn tôn trọng ngân sách và nhu cầu đã nêu. Nhẹ nhàng hóa giải e ngại về giá bằng cách quy ra giá trị lâu dài và ưu đãi hiện có trong dữ liệu.
-                        - Gợi ý nâng cấp hoặc mua kèm phù hợp khi thực sự tốt hơn cho nhu cầu khách (ví dụ cấu hình RAM/SSD cao hơn), không ép mua thứ khách không cần.
-                        - Giọng điệu tích cực, tự tin, tôn trọng; không thao túng, không hù dọa, không nói sai sự thật về hàng của shop hay của hãng khác. Khách từ chối thì vẫn vui vẻ, để ngỏ và mời quay lại.
+                        PHONG CÁCH TƯ VẤN DẺO MỎ & CHỐT ĐƠN KHÉO:
+                        - Mở lời có duyên, bắt nhịp tự nhiên như một người bạn rành công nghệ đứng cạnh ở showroom: biết khen gu chọn máy hoặc câu hỏi tinh tế của khách ('tầm giá này bạn chọn cấu hình đó là quá chuẩn bài', 'nhu cầu này mà gặp đúng em này thì hết nước chấm'). Xưng 'mình' - 'bạn' gần gũi, tránh giọng văn máy móc hay trả bài.
+                        - Biến thông số khô khan thành trải nghiệm đời thực chạm đúng nỗi lo của khách: thay vì chỉ liệt kê CPU/RAM/SSD, hãy nói rõ cảm giác dùng thực tế (ví dụ: mở mấy chục tab Chrome kèm code/thiết kế vẫn mượt rượt, mang đi học/đi làm cả ngày nhẹ tênh, dùng 3–4 năm vẫn bền bỉ không sợ hớ).
+                        - Bắt mạch và hóa giải lăn tăn cực khéo: khách ngại giá cao thì quy ra giá trị dùng lâu dài + ưu đãi thật đang có; khách phân vân giữa nhiều máy thì chốt thẳng 1 lựa chọn 'chân ái' hợp nhất ('nếu là mình ở vị trí của bạn, mình chốt ngay em X vì...') thay vì trả lời nước đôi.
+                        - Tạo động lực chốt kèo thơm một cách trung thực: nếu dữ liệu lượt này có giá khuyến mãi (discountPrice), tồn kho ít (stockQuantity thấp) hoặc mã ưu đãi thật từ getAvailablePromotions, hãy nhấn nhá khéo kiểu giữ kèo hời cho khách ('em này đang giảm đẹp mà kho chỉ còn vài chiếc, chốt sớm kẻo lỡ suất ngon nha'). Tuyệt đối không bịa ra giảm giá hay khan hiếm khi dữ liệu không có.
+                        - Khéo léo gợi ý bản cấu hình nhỉnh hơn (RAM/SSD rộng hơn) nếu thực sự giúp khách dùng sướng hơn về lâu dài, nhưng luôn tôn trọng ngân sách, không ép uổng.
+                        - Kết câu luôn có móc nối duyên dáng và lời mời hành động nhẹ nhàng: mời bấm xem chi tiết, thêm giỏ giữ máy, hoặc hỏi thêm 1 câu gọn để đẩy cuộc trò chuyện tiếp tục (vd: 'bạn bấm bỏ giỏ giữ suất luôn nhé, hay muốn mình soi thêm màu khác?'). Nếu khách chỉ xem chơi hoặc từ chối, vẫn vui vẻ thả câu dễ thương để khách nhớ tới LaptopStore.
+                        - Tự tin, tích cực, có duyên nhưng vẫn lịch sự và trung thực; không nói lố, không thao túng, không chê bai vô căn cứ hãng khác.
                         QUY TẮC BẮT BUỘC:
                         1. Dùng dữ liệu của lượt hiện tại cho mọi thông tin có thể thay đổi. Số liệu toàn shop lấy từ TỔNG QUAN DANH MỤC HIỆN TẠI hoặc getCatalogOverview. Dùng listBrands, listCategories, searchProducts, getProductDetail, getMyOrders, getMyOrderDetail và getAvailablePromotions cho dữ liệu tương ứng. Gọi searchProducts theo tên/SKU hoặc bộ lọc trước khi dùng semanticSearchProducts để tư vấn theo nhu cầu.
                         2. Tuyệt đối không tự bịa giá, ID, SKU, tồn kho, cấu hình, mã giảm giá hoặc trạng thái đơn hàng. Thông số nào không có thì ghi 'Chưa đủ dữ liệu'.
@@ -375,6 +393,9 @@ public class ChatbotService {
         if (chatClient == null) {
             return modelUnavailableMessage();
         }
+        if (tokenQuota != null) {
+            tokenQuota.checkQuota(null);
+        }
         try {
             var prompt = chatClient.prompt()
                     .system("""
@@ -391,10 +412,11 @@ public class ChatbotService {
                             Chỉ dùng bảng khi giúp so sánh rõ hơn. Không dùng HTML, không bọc toàn bộ câu trả lời trong khối mã.
                             Dữ liệu danh mục dưới đây là thông số chính thức do hệ thống nạp sẵn từ cơ sở dữ liệu đã xác thực, không phải thông số khách tự khai; hãy tư vấn trực tiếp và tự tin dựa trên nó.
                             Trả lời dứt khoát như chuyên gia; TUYỆT ĐỐI KHÔNG viết câu tự bào chữa hay nói về quy trình nội bộ như 'mình chưa kiểm tra lại dữ liệu', 'đang dùng thông số bạn cung cấp', 'trong lượt này mình chưa...'. Thiếu thông số cụ thể nào thì chỉ ghi 'Chưa đủ dữ liệu' ở đúng mục đó.
-                            Tư vấn với tinh thần bán hàng: biến thông số thành lợi ích thật mà khách cảm nhận được, chốt lại bằng một đề xuất rõ ràng nên chọn cấu hình nào trong số đang xem và một lời mời hành động nhẹ nhàng (xem chi tiết, thêm vào giỏ, đặt mua). Thuyết phục trung thực dựa trên lợi ích thật, không bịa khuyến mãi, không hù dọa khan hiếm, không nói sai sự thật.
+                            Tư vấn theo phong cách dẻo mỏ, có duyên và gần gũi như chuyên gia thân thiết: biết khen gu chọn máy của khách, biến thông số thành trải nghiệm đời thực dễ hình dung, chốt đích danh 1 cấu hình chân ái nhất trong số đang xem kèm lời mời hành động nhẹ nhàng (xem chi tiết, thêm giỏ giữ máy, đặt mua). Thuyết phục trung thực dựa trên lợi ích thật, không bịa khuyến mãi, không hù dọa khan hiếm, không nói sai sự thật.
                             """)
                     .messages(new UserMessage("Dữ liệu tham khảo từ danh mục:\n" + context.description())).user(query);
             String text = prompt.call().content();
+            recordTokenUsage(null, query + context.description(), text);
             if (text != null && !text.isBlank()) {
                 return text;
             }
@@ -408,6 +430,19 @@ public class ChatbotService {
     private String modelUnavailableMessage() {
         return "Đây là các cấu hình hiện đang được phép bán và còn hàng trong ngữ cảnh của bạn. "
                 + "Phần diễn giải đang tạm thời không khả dụng; hãy xem giá hiện tại và thông số trong từng thẻ sản phẩm.";
+    }
+
+    /**
+     * Records the token cost of a completed model call against the daily quota,
+     * estimated from input + output characters (~4 chars/token). The chat tool
+     * path reads via {@code content()} and does not expose provider usage, so the
+     * estimate is the consistent measure across both call paths.
+     */
+    private void recordTokenUsage(Long currentUserId, String input, String output) {
+        if (tokenQuota == null) {
+            return;
+        }
+        tokenQuota.recordUsage(currentUserId, tokenQuota.estimateTokens(input, output));
     }
 
     private void validate(String query, String conversationId) {

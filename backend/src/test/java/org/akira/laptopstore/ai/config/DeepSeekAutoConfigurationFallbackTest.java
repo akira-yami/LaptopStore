@@ -1,11 +1,19 @@
 package org.akira.laptopstore.ai.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.math.BigDecimal;
+import java.util.List;
+
 import org.akira.laptopstore.ai.dto.ContextualChatRequest;
 import org.akira.laptopstore.ai.dto.ContextualChatResponse.ProductCard;
+import org.akira.laptopstore.ai.service.AiTokenQuotaService;
 import org.akira.laptopstore.ai.service.ChatbotCatalogService;
 import org.akira.laptopstore.ai.service.ChatbotService;
-import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.CatalogProductAiSnapshot;
+import org.akira.laptopstore.catalog.dto.response.CatalogVariantAiSnapshot;
 import org.akira.laptopstore.catalog.dto.response.DiscoverySuggestionResponse;
 import org.akira.laptopstore.catalog.dto.response.SuggestionProductResponse;
 import org.akira.laptopstore.catalog.service.CatalogAiQueryService;
@@ -30,17 +38,10 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
-import java.math.BigDecimal;
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
-
 class DeepSeekAutoConfigurationFallbackTest {
 
-    private static final ProductCard PRODUCT =
-            new ProductCard(1L, 101L, "ThinkPad T14", BigDecimal.valueOf(22_000_000), null);
+    private static final ProductCard PRODUCT = new ProductCard(1L, 101L, "ThinkPad T14", BigDecimal.valueOf(22_000_000),
+            null);
 
     @Test
     void chatbotKeepsVerifiedProductsWhenNoApiKeysAreConfigured() {
@@ -61,7 +62,8 @@ class DeepSeekAutoConfigurationFallbackTest {
         try (var context = start("--DEEPSEEK_API_KEY=deepseek-test-key")) {
             assertThat(context.getBeansOfType(ChatClient.Builder.class)).hasSize(1);
             assertThat(context.getBeansOfType(DeepSeekChatModel.class)).hasSize(1);
-            assertThat(context.getBean(DeepSeekChatProperties.class).toOptions().getModel()).isEqualTo("deepseek-flash");
+            assertThat(context.getBean(DeepSeekChatProperties.class).toOptions().getModel())
+                    .isEqualTo("deepseek-flash");
             assertThat(context.getBean(AIProperties.class).getModel()).isEqualTo("deepseek-flash");
             assertThat(context.getBeansOfType(EmbeddingModel.class)).isEmpty();
         }
@@ -84,10 +86,11 @@ class DeepSeekAutoConfigurationFallbackTest {
     }
 
     @TestConfiguration(proxyBeanMethods = false)
-    @Import({AIProperties.class, ChatbotCatalogService.class, ChatbotService.class})
-    @ImportAutoConfiguration({DeepSeekChatAutoConfiguration.class, ChatClientAutoConfiguration.class,
+    @Import({ AIProperties.class, AiTokenQuotaProperties.class, AiTokenQuotaService.class,
+            ChatbotCatalogService.class, ChatbotService.class })
+    @ImportAutoConfiguration({ DeepSeekChatAutoConfiguration.class, ChatClientAutoConfiguration.class,
             ToolCallingAutoConfiguration.class, GoogleGenAiEmbeddingConnectionAutoConfiguration.class,
-            GoogleGenAiTextEmbeddingAutoConfiguration.class, PgVectorStoreAutoConfiguration.class})
+            GoogleGenAiTextEmbeddingAutoConfiguration.class, PgVectorStoreAutoConfiguration.class })
     static class AiTestConfig {
 
         @Bean

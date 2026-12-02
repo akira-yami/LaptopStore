@@ -6,7 +6,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
-@EnableConfigurationProperties(AiRateLimitProperties.class)
+@EnableConfigurationProperties({ AiRateLimitProperties.class, AiTokenQuotaProperties.class })
 public class AiRateLimitConfig implements WebMvcConfigurer {
 
     private final AiRateLimitProperties properties;
@@ -18,7 +18,8 @@ public class AiRateLimitConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new AiRateLimitInterceptor(properties))
-                .addPathPatterns("/api/v1/ai/**", "/api/v1/chatbot/chat", "/api/v1/chatbot/contextual-chat")
+                .addPathPatterns("/api/v1/ai/**", "/api/v1/chatbot/chat", "/api/v1/chatbot/contextual-chat",
+                        "/api/v1/smartfit/recommend")
                 .excludePathPatterns(
                         "/api/v1/chatbot/index-product/**",
                         "/api/v1/chatbot/index-all",

@@ -284,4 +284,34 @@ class ChatbotServiceTest {
         verify(prompt).tools(anyList());
         verify(prompt).system(contains("searchProducts.totalMatchedProducts"));
     }
+
+    @Test
+    @DisplayName("System prompt của Ladux có phong cách tư vấn dẻo mỏ, tự nhiên, chốt kèo khéo nhưng vẫn giữ quy tắc trung thực")
+    void systemPromptIncludesCharmingPersuasivePersonaWithoutBreakingGuardrails() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient client = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
+        ChatClient.CallResponseSpec call = mock(ChatClient.CallResponseSpec.class);
+        ChatbotCatalogService catalog = mock(ChatbotCatalogService.class);
+        ChatbotTools chatbotTools = mock(ChatbotTools.class);
+
+        when(builder.build()).thenReturn(client);
+        when(client.prompt()).thenReturn(prompt);
+        when(prompt.call()).thenReturn(call);
+        when(chatbotTools.getCatalogOverview()).thenReturn(new CatalogOverview(20, 18, 50, 200));
+        when(call.content()).thenReturn("Mình gợi ý mẫu phù hợp cho bạn nhé.");
+
+        ChatbotService service = new ChatbotService(builder, catalog, chatbotTools);
+        service.chat("Tư vấn laptop học tập", "conv-charm");
+
+        ArgumentCaptor<String> systemCaptor = ArgumentCaptor.forClass(String.class);
+        verify(prompt).system(systemCaptor.capture());
+        String systemPrompt = systemCaptor.getValue();
+
+        assertThat(systemPrompt)
+                .contains("dẻo mỏ")
+                .contains("trải nghiệm đời thực")
+                .contains("chân ái")
+                .contains("Tuyệt đối không tự bịa");
+    }
 }
