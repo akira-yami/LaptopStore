@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,8 @@ import { apiClient } from '@/services/api/apiClient';
 import { catalogApi } from '../../api/catalogApi';
 import AdminProductPage from './AdminProductPage';
 import { ToastProvider } from '@/components/ui';
+
+const pageOf = <T,>(content: T[]) => ({ content, number: 0, size: 20, totalElements: content.length, totalPages: Number(content.length > 0) });
 
 vi.mock('@/services/api/apiClient', () => ({
   apiClient: {
@@ -43,6 +45,26 @@ describe('AdminProductPage', () => {
     ],
   };
 
+  it('mở chi tiết sản phẩm ngay trong quản trị khi bấm tên sản phẩm', async () => {
+    vi.mocked(catalogApi.getBrands).mockResolvedValue([]);
+    vi.mocked(catalogApi.getCategories).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue({ data: pageOf([mockProduct]) });
+    render(<ToastProvider><MemoryRouter><AdminProductPage /></MemoryRouter></ToastProvider>);
+
+    fireEvent.click(await screen.findByRole('button', { name: mockProduct.name }));
+    const details = screen.getByRole('dialog', { name: `Chi tiết sản phẩm · ${mockProduct.name}` });
+    expect(within(details).getByText(mockProduct.variants[0].sku)).toBeInTheDocument();
+    expect(within(details).getAllByRole('img')).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: mockProduct.name })).not.toBeInTheDocument();
+
+    fireEvent.click(within(details).getByRole('button', { name: 'Đóng' }));
+    expect(details).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: mockProduct.name }));
+    const reopenedDetails = screen.getByRole('dialog', { name: `Chi tiết sản phẩm · ${mockProduct.name}` });
+    fireEvent.click(within(reopenedDetails).getByRole('button', { name: 'Sửa sản phẩm' }));
+    expect(screen.getByRole('dialog', { name: 'Sửa sản phẩm' })).toBeInTheDocument();
+  });
+
   it('hiển thị danh sách sản phẩm với các nút quản lý biến thể và bộ ảnh sản phẩm', async () => {
     vi.mocked(catalogApi.getBrands).mockResolvedValue([
       { id: 1, name: 'Apple', active: true },
@@ -53,7 +75,7 @@ describe('AdminProductPage', () => {
 
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
-        return Promise.resolve({ data: [mockProduct] });
+        return Promise.resolve({ data: pageOf([mockProduct]) });
       }
       return Promise.reject(new Error('not found'));
     });
@@ -86,7 +108,7 @@ describe('AdminProductPage', () => {
 
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
-        return Promise.resolve({ data: [mockProduct] });
+        return Promise.resolve({ data: pageOf([mockProduct]) });
       }
       if (url === '/admin/products/101/variants') {
         return Promise.resolve({ data: mockProduct.variants });
@@ -129,7 +151,7 @@ describe('AdminProductPage', () => {
 
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
-        return Promise.resolve({ data: [mockProduct] });
+        return Promise.resolve({ data: pageOf([mockProduct]) });
       }
       return Promise.reject(new Error('not found'));
     });
@@ -181,7 +203,7 @@ describe('AdminProductPage', () => {
     ]);
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
-        return Promise.resolve({ data: [{ ...mockProduct, description: 'Mô tả cũ' }] });
+        return Promise.resolve({ data: pageOf([{ ...mockProduct, description: 'Mô tả cũ' }]) });
       }
       return Promise.reject(new Error('not found'));
     });
@@ -228,7 +250,7 @@ describe('AdminProductPage', () => {
 
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
-        return Promise.resolve({ data: [mockProduct] });
+        return Promise.resolve({ data: pageOf([mockProduct]) });
       }
       if (url === '/admin/products/101/variants') {
         return Promise.resolve({ data: mockProduct.variants });
@@ -283,15 +305,13 @@ describe('AdminProductPage', () => {
       { id: 1, name: 'Ultrabook', active: true },
     ]);
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/admin/products') return Promise.resolve({ data: [mockProduct] });
+      if (url === '/admin/products') return Promise.resolve({ data: pageOf([mockProduct]) });
       return Promise.reject(new Error('not found'));
     });
     vi.mocked(apiClient.post).mockImplementation((url: string) => {
-      if (url === '/admin/products') return Promise.resolve({ data: { id: 202 } });
-      if (url === '/admin/products/202/variants') return Promise.resolve({ data: { id: 99 } });
+      if (url === '/admin/products/with-variant') return Promise.resolve({ data: { id: 202 } });
       return Promise.reject(new Error('unexpected post'));
     });
-    vi.mocked(apiClient.put).mockResolvedValue({ data: {} });
 
     render(
       <ToastProvider>
@@ -317,7 +337,10 @@ describe('AdminProductPage', () => {
     fireEvent.change(discountInput, { target: { value: '42000000' } });
     expect(discountInput).toHaveValue('42.000.000');
 
-    fireEvent.change(screen.getByLabelText(/^CPU/i), { target: { value: 'Apple M4 10 nhân' } });
+    const cpu = screen.getByLabelText(/^CPU/i);
+    expect(cpu).toHaveAttribute('maxlength', '255');
+    fireEvent.change(cpu, { target: { value: 'Apple M4 10 nhân' } });
+    expect(screen.getByText('16/255 ký tự')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^GPU/i), { target: { value: 'Apple GPU 10 nhân' } });
 
     const createImageInput = screen.getByPlaceholderText(/Nhập URL ảnh để thêm lúc tạo/i);
@@ -330,30 +353,19 @@ describe('AdminProductPage', () => {
 
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith(
-        '/admin/products',
-        expect.not.objectContaining({ sku: expect.anything() })
+        '/admin/products/with-variant',
+        {
+          product: { name: 'MacBook Air M4', description: 'MacBook Air M4', price: 45000000, brandId: 1, categoryId: 1 },
+          initialVariant: { ram: '16GB', storage: '512GB SSD', color: 'Bạc', discountPrice: 42000000 },
+          specification: expect.objectContaining({ cpu: 'Apple M4 10 nhân', gpu: 'Apple GPU 10 nhân' }),
+          images: [
+            { imageUrl: 'https://cdn.example.com/mba-m4-1.webp', isPrimary: true },
+            { imageUrl: 'https://cdn.example.com/mba-m4-2.webp', isPrimary: false },
+          ],
+        }
       );
-      expect(apiClient.post).toHaveBeenCalledWith(
-        '/admin/products/202/variants',
-        expect.objectContaining({
-          price: 45000000,
-          discountPrice: 42000000,
-        })
-      );
-      expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/products/202/specification',
-        expect.objectContaining({
-          cpu: 'Apple M4 10 nhân',
-          gpu: 'Apple GPU 10 nhân',
-        })
-      );
-      expect(apiClient.put).toHaveBeenCalledWith(
-        '/admin/products/202/images',
-        [
-          { imageUrl: 'https://cdn.example.com/mba-m4-1.webp', isPrimary: true },
-          { imageUrl: 'https://cdn.example.com/mba-m4-2.webp', isPrimary: false },
-        ]
-      );
+      expect(apiClient.post).toHaveBeenCalledTimes(1);
+      expect(apiClient.put).not.toHaveBeenCalled();
     });
   });
 
@@ -365,7 +377,7 @@ describe('AdminProductPage', () => {
       { id: 1, name: 'Ultrabook', active: true },
     ]);
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/admin/products') return Promise.resolve({ data: [mockProduct] });
+      if (url === '/admin/products') return Promise.resolve({ data: pageOf([mockProduct]) });
       return Promise.reject(new Error('not found'));
     });
     vi.mocked(apiClient.post).mockImplementation((url: string) => {
@@ -433,7 +445,7 @@ describe('AdminProductPage', () => {
     vi.mocked(catalogApi.getBrands).mockResolvedValue([]);
     vi.mocked(catalogApi.getCategories).mockResolvedValue([]);
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
-      if (url === '/admin/products') return Promise.resolve({ data: [mockProduct] });
+      if (url === '/admin/products') return Promise.resolve({ data: pageOf([mockProduct]) });
       if (url === '/admin/products/101/variants') return Promise.resolve({ data: mockProduct.variants });
       return Promise.reject(new Error('not found'));
     });
@@ -491,7 +503,7 @@ describe('AdminProductPage', () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
         return Promise.resolve({
-          data: [{
+          data: pageOf([{
             ...mockProduct,
             specification: {
               cpu: 'Apple M2',
@@ -503,7 +515,7 @@ describe('AdminProductPage', () => {
               weight: '1.24 kg',
               os: 'macOS',
             },
-          }],
+          }]),
         });
       }
       return Promise.reject(new Error('not found'));
@@ -575,14 +587,14 @@ describe('AdminProductPage', () => {
     vi.mocked(apiClient.get).mockImplementation((url: string) => {
       if (url === '/admin/products') {
         return Promise.resolve({
-          data: [{
+          data: pageOf([{
             ...mockProduct,
             specification: {
               cpu: 'Apple M3 Pro',
               refreshRate: '120Hzf',
               os: 'macOS',
             },
-          }],
+          }]),
         });
       }
       return Promise.reject(new Error('not found'));

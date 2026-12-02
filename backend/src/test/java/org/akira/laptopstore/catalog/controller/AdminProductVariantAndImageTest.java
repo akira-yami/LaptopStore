@@ -8,6 +8,7 @@ import org.akira.laptopstore.catalog.dto.response.ProductResponse;
 import org.akira.laptopstore.catalog.dto.response.VariantSnapshot;
 import org.akira.laptopstore.catalog.entity.Product;
 import org.akira.laptopstore.catalog.mapper.ProductMapper;
+import org.akira.laptopstore.catalog.service.ProductCreationService;
 import org.akira.laptopstore.catalog.service.ProductService;
 import org.akira.laptopstore.catalog.service.ProductVariantService;
 import org.akira.laptopstore.exception.BusinessException;
@@ -55,6 +56,9 @@ class AdminProductVariantAndImageTest {
 
     @MockitoBean
     private ProductVariantService productVariantService;
+
+    @MockitoBean
+    private ProductCreationService productCreationService;
 
     @MockitoBean
     private ProductMapper productMapper;
@@ -115,6 +119,12 @@ class AdminProductVariantAndImageTest {
                         .with(user(staffPrincipal))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Laptop\",\"brandId\":1,\"categoryId\":1}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/admin/products/with-variant")
+                        .with(user(staffPrincipal))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(put("/api/v1/admin/products/1")

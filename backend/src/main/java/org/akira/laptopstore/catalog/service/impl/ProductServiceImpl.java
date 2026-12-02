@@ -213,6 +213,18 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     @Transactional(readOnly = true)
+    public Page<ProductResponse> findProductsForAdmin(String keyword, Pageable pageable) {
+        Page<Product> products = productRepository.searchForAdmin(keyword.trim(), pageable);
+        if (products.hasContent()) {
+            List<Long> ids = products.getContent().stream().map(Product::getId).toList();
+            productRepository.findSummariesByIdIn(ids);
+            productRepository.findImagesByIdIn(ids);
+        }
+        return products.map(productMapper::toResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public ProductResponse findProductById(Long id) {
 
         // 1. Lấy Product kèm Variants (bỏ qua Images tạm thời để không bị lỗi

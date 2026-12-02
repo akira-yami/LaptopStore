@@ -16,6 +16,8 @@ import org.akira.laptopstore.exception.BusinessException;
 import org.akira.laptopstore.exception.ResourceNotFoundException;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +49,12 @@ public class BrandServiceImpl implements BrandService {
                 .stream()
                 .map(brandMapper::toResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<BrandResponse> findBrandsForAdmin(Pageable pageable) {
+        return brandRepository.findAllIncludeInactive(pageable).map(brandMapper::toResponse);
     }
 
     @Override

@@ -76,6 +76,8 @@ export interface PageResponse<T> {
     last: boolean;
 }
 
+export type AdminCatalogPage<T> = Pick<PageResponse<T>, 'content' | 'number' | 'size' | 'totalElements' | 'totalPages'>;
+
 export interface Category {
     id: number;
     name: string;

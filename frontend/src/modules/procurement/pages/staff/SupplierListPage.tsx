@@ -7,6 +7,7 @@ import { Supplier } from '../../types';
 
 type SupplierForm = { name: string; phone: string; email: string; address: string };
 const EMPTY: SupplierForm = { name: '', phone: '', email: '', address: '' };
+const SUPPLIER_PHONE_ERROR = 'Số điện thoại cần có 8–15 chữ số, tối đa 20 ký tự kể cả dấu phân cách.';
 
 const SupplierListPage: React.FC = () => {
     const { user } = useAuth();
@@ -19,6 +20,7 @@ const SupplierListPage: React.FC = () => {
     const [editing, setEditing] = useState<Supplier | 'new' | null>(null);
     const [form, setForm] = useState<SupplierForm>(EMPTY);
     const [saving, setSaving] = useState(false);
+    const [phoneError, setPhoneError] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -40,6 +42,7 @@ const SupplierListPage: React.FC = () => {
     }, [suppliers, keyword]);
 
     const openForm = (s: Supplier | 'new') => {
+        setPhoneError(false);
         setForm(s === 'new' ? EMPTY : { name: s.name ?? '', phone: s.phone ?? '', email: s.email ?? '', address: s.address ?? '' });
         setEditing(s);
     };
@@ -50,7 +53,12 @@ const SupplierListPage: React.FC = () => {
             toast('Tên nhà cung cấp không được để trống.', { tone: 'error' });
             return;
         }
-        const payload = { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim(), address: form.address.trim() };
+        const phone = form.phone.trim();
+        if (phone && (phone.length > 20 || !/^\+?\d(?:[ .-]*\d){7,14}$/.test(phone))) {
+            setPhoneError(true);
+            return;
+        }
+        const payload = { name: form.name.trim(), phone, email: form.email.trim(), address: form.address.trim() };
         try {
             setSaving(true);
             if (editing === 'new') {
@@ -142,7 +150,12 @@ const SupplierListPage: React.FC = () => {
                     <label className="field"><span>Tên nhà cung cấp *</span><input required value={form.name} onChange={set('name')} /></label>
                     <div className="field-row">
                         <label className="field"><span>Email</span><input type="email" value={form.email} onChange={set('email')} /></label>
-                        <label className="field"><span>Số điện thoại</span><input type="tel" value={form.phone} onChange={set('phone')} /></label>
+                        <label className="field"><span>Số điện thoại</span>
+                            <input type="tel" value={form.phone} maxLength={20}
+                                aria-invalid={phoneError} aria-describedby={phoneError ? 'supplier-phone-error' : undefined}
+                                onChange={(e) => { setPhoneError(false); set('phone')(e); }} />
+                            {phoneError && <small id="supplier-phone-error" className="form-error" role="alert">{SUPPLIER_PHONE_ERROR}</small>}
+                        </label>
                     </div>
                     <label className="field"><span>Địa chỉ</span><textarea value={form.address} onChange={set('address')} style={{ minHeight: 70 }} /></label>
                 </form>

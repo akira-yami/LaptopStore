@@ -1,11 +1,17 @@
 package org.akira.laptopstore.catalog.controller;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import org.akira.laptopstore.common.dto.PageResponse;
+import org.springframework.data.domain.PageRequest;
 
 import org.akira.laptopstore.catalog.dto.request.CreateProductRequest;
+import org.akira.laptopstore.catalog.dto.request.CreateProductWithVariantRequest;
 import org.akira.laptopstore.catalog.dto.request.CreateVariantRequest;
 import org.akira.laptopstore.catalog.entity.Product;
+import org.akira.laptopstore.catalog.service.ProductCreationService;
 import org.akira.laptopstore.catalog.service.ProductService;
 import org.akira.laptopstore.catalog.service.ProductVariantService;
 
@@ -27,21 +33,7 @@ import org.springframework.validation.annotation.Validated;
 
 import java.util.List;
 
-/*
- * =========================================================================
- * [TẠI SAO THAY ĐỔI & BẢN CHẤT NGHIỆP VỤ - AdminProductController]:
- * 1. Tại sao thay đổi:
- *    - Phân quyền @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')") để nhân viên bán hàng / thủ kho
- *      có thể cùng tham gia quản trị thông tin cấu hình sản phẩm và tình trạng tồn/bán.
- *    - Bổ sung endpoint PUT `/{productId}/images` hỗ trợ lưu bộ sưu tập nhiều ảnh cho 1 sản phẩm.
- * 2. Giữ theo cách cũ thì ảnh hưởng xấu gì:
- *    - Cách cũ khóa cứng hasRole('ADMIN'), nhân viên Staff không thể hỗ trợ cập nhật cấu hình hoặc hình ảnh.
- *    - Trước đây không có API cập nhật danh sách ảnh cho sản phẩm đã tồn tại, dẫn đến việc sản phẩm
- *      chỉ có 1 ảnh thumbnail hoặc không thể bổ sung ảnh góc cạnh/chi tiết laptop từ trang quản trị.
- * 3. Xử lý theo cách mới được lợi gì:
- *    - Quản lý tập trung sản phẩm, biến thể (variant) và bộ ảnh đa góc nhìn (gallery) qua RESTful API chuẩn.
- * =========================================================================
- */
+/** STAFF và ADMIN được đọc sản phẩm và biến thể. Các thao tác ghi thuộc ADMIN. */
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/products")
@@ -55,6 +47,7 @@ public class AdminProductController {
     private final ProductMapper productMapper;
 
     private final ProductVariantService productVariantService;
+    private final ProductCreationService productCreationService;
 
     // 1. API Tạo mới sản phẩm (Có kiểm tra Validation)
     @PostMapping
@@ -63,12 +56,27 @@ public class AdminProductController {
         return ResponseEntity.status(HttpStatus.CREATED).body(productMapper.toResponse(createdProduct));
     }
 
+    @PostMapping("/with-variant")
+    public ResponseEntity<ProductResponse> createProductWithVariant(
+            @Valid @RequestBody CreateProductWithVariantRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productCreationService.createWithVariant(request));
+    }
+
     // 2. API Lấy danh sách tất cả sản phẩm (chỉ đọc cho STAFF, đầy đủ CRUD cho ADMIN)
-    @GetMapping
+    @GetMapping(params = "!page")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
     public ResponseEntity<List<ProductResponse>> getAllProducts() {
         List<ProductResponse> products = productService.findAllProducts();
         return ResponseEntity.ok(products);
+    }
+
+    @GetMapping(params = "page")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    public PageResponse<ProductResponse> getProductsPage(
+            @RequestParam @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(defaultValue = "") String keyword) {
+        return PageResponse.from(productService.findProductsForAdmin(keyword, PageRequest.of(page, size)));
     }
 
     // 3. API Lấy chi tiết sản phẩm theo ID

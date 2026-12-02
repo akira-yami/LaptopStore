@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { brandApi } from '../../api/brandApi';
 import AdminBrandPage from './AdminBrandPage';
 
+const pageOf = <T,>(content: T[]) => ({ content, number: 0, size: 20, totalElements: content.length, totalPages: Number(content.length > 0) });
+
 vi.mock('../../api/brandApi', () => ({
   brandApi: {
     getAllBrands: vi.fn(),
@@ -23,10 +25,10 @@ describe('AdminBrandPage', () => {
   });
 
   it('hiển thị danh sách thương hiệu và các nút thao tác Thêm/Sửa/Xóa', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([
       { id: 1, name: 'Apple', description: 'MacBook', active: true },
       { id: 2, name: 'ASUS', description: 'ROG & ZenBook', active: false },
-    ]);
+    ]));
 
     render(
       <ToastProvider>
@@ -52,9 +54,9 @@ describe('AdminBrandPage', () => {
   });
 
   it('kích hoạt lại thương hiệu đang tạm ẩn qua updateBrandStatus', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([
       { id: 2, name: 'ASUS', description: 'ROG & ZenBook', active: false },
-    ]);
+    ]));
     vi.mocked(brandApi.updateBrandStatus).mockResolvedValue('Kích hoạt thương hiệu thành công!');
 
     render(
@@ -77,7 +79,7 @@ describe('AdminBrandPage', () => {
   });
 
   it('mở modal thêm mới, nhập dữ liệu và submit tạo thương hiệu thành công', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([]);
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([]));
     vi.mocked(brandApi.createBrand).mockResolvedValue({ id: 10, name: 'Lenovo', active: true });
 
     render(
@@ -111,9 +113,9 @@ describe('AdminBrandPage', () => {
   });
 
   it('mở modal sửa thương hiệu và submit cập nhật thành công', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([
       { id: 1, name: 'Apple', description: 'MacBook', active: true },
-    ]);
+    ]));
     vi.mocked(brandApi.updateBrand).mockResolvedValue({ id: 1, name: 'Apple Inc', active: true });
 
     render(
@@ -147,9 +149,9 @@ describe('AdminBrandPage', () => {
   });
 
   it('mở modal xác nhận xóa và xác nhận xóa thương hiệu thành công', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([
       { id: 2, name: 'Dell', description: 'XPS', active: true },
-    ]);
+    ]));
     vi.mocked(brandApi.deleteBrand).mockResolvedValue('Xóa thành công');
 
     render(
@@ -193,9 +195,9 @@ describe('AdminBrandPage', () => {
   });
 
   it('hiển thị logo thương hiệu trong bảng và gửi kèm logoUrl khi tạo/sửa', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([
       { id: 1, name: 'Apple', description: 'MacBook', logoUrl: 'https://cdn.simpleicons.org/apple', active: true },
-    ]);
+    ]));
     vi.mocked(brandApi.updateBrand).mockResolvedValue({
       id: 1,
       name: 'Apple',
@@ -231,7 +233,7 @@ describe('AdminBrandPage', () => {
   });
 
   it('cho phép upload ảnh logo thương hiệu từ thiết bị và lưu kèm URL trả về', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([]);
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([]));
     vi.mocked(brandApi.uploadBrandLogo).mockResolvedValue({
       id: 55,
       url: '/api/v1/products/media/55',
@@ -286,7 +288,7 @@ describe('AdminBrandPage', () => {
   });
 
   it('từ chối tệp không phải định dạng ảnh hợp lệ khi upload logo thương hiệu', async () => {
-    vi.mocked(brandApi.getAllBrands).mockResolvedValue([]);
+    vi.mocked(brandApi.getAllBrands).mockResolvedValue(pageOf([]));
 
     render(
       <ToastProvider>

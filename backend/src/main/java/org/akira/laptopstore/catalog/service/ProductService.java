@@ -19,6 +19,8 @@ import org.springframework.data.domain.Pageable;
 public interface ProductService {
     List<ProductResponse> findAllProducts();
 
+    Page<ProductResponse> findProductsForAdmin(String keyword, Pageable pageable);
+
     ProductResponse findProductById(Long id);
 
     // Storefront công khai: chỉ sản phẩm business-status ACTIVE, biến thể ACTIVE,

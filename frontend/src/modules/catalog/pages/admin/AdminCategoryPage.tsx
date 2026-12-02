@@ -1,13 +1,14 @@
 import { apiErrorMessage, Badge, Icon, Modal, PageHeading, Spinner, useToast } from '@/components/ui';
-import React, { useEffect, useState } from 'react';
+import { Pagination } from '@/components/common/AdminUI';
+import React, { useState } from 'react';
 import { categoryApi } from '../../api/categoryApi';
+import { ADMIN_CATALOG_PAGE_SIZE, useAdminCatalogPage } from '../../hooks/useAdminCatalogPage';
 import { Category, CreateCategoryRequest } from '../../types';
 
 export const AdminCategoryPage: React.FC = () => {
   const toast = useToast();
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const { rows: categories, loading, error, page, setPage, total, reload } =
+    useAdminCatalogPage(categoryApi.getAdminCategories, 'Không thể tải danh sách danh mục.');
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -15,22 +16,6 @@ export const AdminCategoryPage: React.FC = () => {
   const [description, setDescription] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<Category | null>(null);
-
-  const fetchCategories = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setCategories(await categoryApi.getAdminCategories());
-    } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Không thể tải danh sách danh mục.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchCategories();
-  }, []);
 
   const openModal = (cat: Category | null) => {
     setEditingCategory(cat);
@@ -56,7 +41,7 @@ export const AdminCategoryPage: React.FC = () => {
         toast('Đã thêm danh mục mới.');
       }
       setIsModalOpen(false);
-      await fetchCategories();
+      reload();
     } catch (err: unknown) {
       toast(apiErrorMessage(err, 'Lưu danh mục thất bại.'), { tone: 'error' });
     } finally {
@@ -70,9 +55,9 @@ export const AdminCategoryPage: React.FC = () => {
       await categoryApi.deleteCategory(deleting.id);
       toast(`Đã tạm ẩn danh mục “${deleting.name}”.`);
       setDeleting(null);
-      await fetchCategories();
+      reload();
     } catch (err: unknown) {
-      toast(apiErrorMessage(err, 'Xóa danh mục thất bại. Danh mục có thể đang có sản phẩm.'), { tone: 'error' });
+      toast(apiErrorMessage(err, 'Tạm ẩn danh mục thất bại. Danh mục có thể đang có sản phẩm.'), { tone: 'error' });
     }
   };
 
@@ -80,7 +65,7 @@ export const AdminCategoryPage: React.FC = () => {
     try {
       await categoryApi.updateCategoryStatus(cat.id, true);
       toast(`Đã kích hoạt lại danh mục “${cat.name}”.`);
-      await fetchCategories();
+      reload();
     } catch (err: unknown) {
       toast(apiErrorMessage(err, 'Kích hoạt lại danh mục thất bại.'), { tone: 'error' });
     }
@@ -112,7 +97,7 @@ export const AdminCategoryPage: React.FC = () => {
                       <div className="row" style={{ justifyContent: 'flex-end', gap: 8 }}>
                         <button type="button" className="btn sm" onClick={() => openModal(cat)}><Icon name="edit" /> Sửa</button>
                         {cat.active ? (
-                          <button type="button" className="btn sm danger" onClick={() => setDeleting(cat)}><Icon name="trash" /> Xóa</button>
+                          <button type="button" className="btn sm danger" onClick={() => setDeleting(cat)} aria-label={`Tạm ẩn danh mục ${cat.name}`}>Tạm ẩn</button>
                         ) : (
                           <button type="button" className="btn sm soft" onClick={() => void handleReactivate(cat)}><Icon name="refresh" /> Kích hoạt lại</button>
                         )}
@@ -123,6 +108,10 @@ export const AdminCategoryPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && !error && total > ADMIN_CATALOG_PAGE_SIZE && (
+        <Pagination total={total} page={page} pageSize={ADMIN_CATALOG_PAGE_SIZE} onPageChange={setPage} />
       )}
 
       <Modal
@@ -146,14 +135,14 @@ export const AdminCategoryPage: React.FC = () => {
 
       <Modal
         open={!!deleting}
-        title={`Xóa danh mục “${deleting?.name ?? ''}”?`}
+        title={`Tạm ẩn danh mục “${deleting?.name ?? ''}”?`}
         onClose={() => setDeleting(null)}
         actions={<>
           <button type="button" className="btn" onClick={() => setDeleting(null)}>Hủy</button>
-          <button type="button" className="btn primary" onClick={() => void confirmDelete()}>Xóa</button>
+          <button type="button" className="btn primary" onClick={() => void confirmDelete()}>Tạm ẩn</button>
         </>}
       >
-        <p className="muted">Thao tác không thể hoàn tác.</p>
+        <p className="muted">Danh mục sẽ ẩn khỏi cửa hàng. Bạn có thể kích hoạt lại từ danh sách quản trị.</p>
       </Modal>
     </>
   );

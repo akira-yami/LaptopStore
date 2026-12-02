@@ -1,18 +1,16 @@
 # LaptopStore — Phân quyền chức năng USER / STAFF / ADMIN
 
-**Rà soát:** 2026-10-01. Nguồn mô hình dữ liệu là [ERD gốc](../../../database/LaptopStore_ERD.png), [11 Entity model](11-entity-model.md) và [12 ERD LaptopStore](12-ERD-LaptopStore.md). ERD có 25 bảng; không có bảng quyền chức năng riêng hoặc `audit_logs`.
+**Rà soát:** 2026-12-02. Nguồn mô hình dữ liệu là [ERD gốc](../../../database/LaptopStore_ERD.png), [11 Entity model](11-entity-model.md) và [12 ERD LaptopStore](12-ERD-LaptopStore.md). ERD có 25 bảng; không có bảng quyền chức năng riêng hoặc `audit_logs`.
 
-## 0. Phạm vi thiết kế và hiện trạng
+## 0. Phạm vi và nguồn đối chiếu
 
-Các danh sách chức năng, ma trận quyền và state machine dưới đây là **thiết kế use case**; không phải xác nhận mọi endpoint/service đã triển khai. ERD xác định nơi lưu dữ liệu và quan hệ, nhưng không quy định tập giá trị trạng thái hoặc quyền gọi API. Chức năng có đủ bảng để lưu dữ liệu vẫn cần service, transaction, ownership và kiểm quyền.
-
-[V1 init](../../src/main/resources/db/migration/V1__init_schema.sql) đã khởi tạo đầy đủ 25 bảng trên database kiểm thử mới; ánh xạ actor lịch sử đơn đã sửa thành changedByUserId. Việc có schema không chuyển các chức năng/state machine đề xuất bên dưới thành use case đã triển khai.
+Tài liệu mô tả quyền API theo SecurityConfig, controller và kiểm tra nghiệp vụ trong service. Frontend dành các màn quản trị catalog cho ADMIN. STAFF sử dụng các API đọc catalog nội bộ để phục vụ vận hành.
 
 ### Chức năng gắn với dữ liệu nào
 
 | Nhóm chức năng | Bảng / trường trọng tâm | Giới hạn theo ERD |
 |---|---|---|
-| Account/Role/Address | users, roles, user_roles, addresses | Role N:N; địa chỉ thuộc user. Tối đa một địa chỉ mặc định chưa được ERD enforce bằng UQ. |
+| Account/Role/Address | users, roles, user_roles, addresses | Role N:N; địa chỉ thuộc user. V28 giới hạn mỗi user có tối đa một địa chỉ mặc định. |
 | Auth | users.password_hash/token_version/status, refresh_tokens | Token lưu hash, có family/expiry/used/revoked; không xuất hash/token ra profile DTO. |
 | Catalog | brands, categories, products, product_variants, product_images, product_specifications | Variant chứa SKU/giá/tồn; specification là 1:N theo ERD, ảnh chính chưa có UQ theo product. |
 | Cart | carts, cart_items | Tối đa một cart/user; cart item giữ variant và quantity, không chốt giá hoặc giữ tồn. |
@@ -28,17 +26,16 @@ Các danh sách chức năng, ma trận quyền và state machine dưới đây 
 
 Đối chiếu [SecurityConfig](../../src/main/java/org/akira/laptopstore/security/SecurityConfig.java) và controller hiện có:
 
-| Phạm vi | Hiện trạng đọc được từ source | So với ma trận thiết kế |
-|---|---|---|
-| Auth và đọc catalog | `/api/v1/auth/**` public; GET products/brands/categories public | Khách chưa đăng nhập cũng được đọc catalog. Matcher GET reviews public đã có, nhưng chưa có review endpoint được triển khai. |
-| Profile/address/cart | `/api/v1/me/cart/**` và `/api/v1/me/orders/**` yêu cầu `hasRole('USER')` (matcher cụ thể đặt trước `/api/v1/me/**` authenticated); phần `/me/**` còn lại (profile/address/email/password/coupon/loyalty/store-credit) chỉ cần authenticated; UserController/CartController/OrderController lấy ID từ CustomUserDetails | Ownership vẫn kiểm ở service. Giỏ hàng và checkout/tạo đơn nay bắt buộc `ROLE_USER`, đồng bộ với tầng payment USER-only; mua hàng = hợp của các role nên STAFF/ADMIN chỉ mua được khi account cũng có `USER`. Các endpoint tài khoản chung vẫn mở cho mọi tài khoản đã xác thực. |
-| Admin account | `/api/v1/admin/**` yêu cầu ADMIN; AdminUserController có `@PreAuthorize("hasRole('ADMIN')")` | Đã có API danh sách user, đổi status và role; các chức năng khác trong danh sách vẫn cần triển khai. |
-| Staff routes | `/api/v1/staff/**` cho STAFF hoặc ADMIN | Có rule ở SecurityConfig; rule không đồng nghĩa toàn bộ use case vận hành đã có endpoint. |
-| Ghi catalog | POST `/api/v1/products`, `/api/v1/brands`, `/api/v1/categories` | Hiện thuộc fallback authenticated và chưa có annotation ADMIN tại controller; chưa enforce giới hạn ADMIN theo thiết kế. |
-| Đọc lịch sử kho | GET `/api/v1/inventory/variants/{variantId}/history` | Hiện chỉ authenticated; chưa giới hạn STAFF/ADMIN theo thiết kế. |
-| Order/payment/promotion/procurement/review | Đã có entity; OrderController chưa có handler, các nhóm còn lại chưa có API chức năng | Không coi entity hoặc sơ đồ luồng dưới đây là bằng chứng use case đã hoạt động. |
-
-Các khoảng trống trên là kết quả phân tích source, chưa được sửa trong lần cập nhật tài liệu này.
+| Phạm vi | Quyền API hiện tại |
+|---|---|
+| Xác thực và dữ liệu công khai | Khách có thể đọc catalog, review công khai, coupon nổi bật và gọi các API xác thực công khai. Catalog công khai chỉ trả dữ liệu đang bán (status ACTIVE), không lộ tồn kho. |
+| Hồ sơ, địa chỉ, giỏ hàng, checkout và đơn của mình | `/api/v1/me/**` yêu cầu xác thực. `/api/v1/me/cart/**` và `/api/v1/me/orders/**` nay bắt buộc `hasRole('USER')` (matcher đặt trước `/api/v1/me/**` authenticated), đồng bộ với tầng payment USER-only; mua hàng = hợp của các role nên STAFF/ADMIN chỉ mua được khi account cũng có `USER`. Các endpoint `/me/**` còn lại (profile/address/email/password/coupon/loyalty/store-credit) vẫn mở cho mọi tài khoản đã xác thực. Từng controller/service kiểm tra ownership theo nghiệp vụ. |
+| Thanh toán của khách | Các handler thanh toán của khách có `hasRole('USER')`. Callback VNPay công khai xác minh dữ liệu từ cổng thanh toán. |
+| Trợ lý AI/chatbot | `/api/v1/ai/**` và `/api/v1/chatbot/chat`, `/contextual-chat` công khai nhưng có rate limit theo người gọi (user id khi đã đăng nhập, nếu không thì session/IP); vượt hạn trả `429 RATE_LIMITED`. Các endpoint admin indexing (`index-product`, `index-all`, `embedding-status`) chỉ ADMIN và không bị rate limit. |
+| Catalog nội bộ | STAFF và ADMIN đọc sản phẩm, biến thể, thương hiệu và danh mục qua `GET /api/v1/admin/{products,brands,categories}/**` (kèm tồn kho đầy đủ). ADMIN thực hiện các thao tác ghi và tải media. |
+| Nhà cung cấp và phiếu nhập | STAFF và ADMIN đọc supplier qua `/api/v1/staff/suppliers`, tạo và nhận phiếu nhập. ADMIN quản lý supplier và hậu kiểm hủy/đóng phiếu. |
+| Vận hành cửa hàng | STAFF và ADMIN xử lý đơn, ghi nhận thu COD, đọc tồn kho/biến động kho và ẩn/hiện review. |
+| Quản trị hệ thống | ADMIN quản lý tài khoản/role, coupon và lịch sử sử dụng, điều chỉnh tồn thủ công, duyệt hoàn tiền và gửi email kiểm thử. |
 
 ## 1. USER — Khách hàng
 
@@ -126,7 +123,7 @@ STAFF tập trung vào **xử lý hoạt động hàng ngày của cửa hàng**
 - Quản lý role, đổi role hoặc phân quyền tài khoản người dùng.
 - Khóa/mở khóa tài khoản người dùng (`/api/v1/admin/users/**`).
 - Gửi email kiểm thử hệ thống qua SMTP (`/api/v1/admin/emails/**` - chỉ dành riêng cho `ADMIN`).
-- CRUD coupon hoặc supplier (chỉ `ADMIN`).
+- Quản lý coupon hoặc ghi dữ liệu supplier (chỉ `ADMIN`).
 - Chỉnh tồn kho thủ công (ngoài quy trình Procurement nhập hàng).
 - Sửa nội dung review của USER.
 - Tự đánh dấu online payment thành công.
@@ -148,9 +145,8 @@ ADMIN quản lý **cấu hình, dữ liệu lõi và các chức năng quản tr
 |  | Xem thông tin tài khoản |
 |  | Khóa/mở khóa tài khoản |
 |  | Gán/gỡ role tuân thủ `rank < actorMaxRank` (`403 FORBIDDEN_ROLE_OPERATION`; không gán/hạ cấp `ROLE_ADMIN` qua API; `ROLE_ADMIN` chỉ bootstrap qua `DatabaseSeeder`) |
-|  | Tạo tài khoản STAFF |
-| **Brand** | Tạo, sửa, activate/deactivate/xóa brand (chặn tắt/xóa nếu còn sản phẩm active; STAFF cũng có quyền theo ADR-005) |
-| **Category** | Tạo, sửa, activate/deactivate/xóa category (chặn tắt/xóa nếu còn sản phẩm active; STAFF cũng có quyền theo ADR-005) |
+| **Brand** | Tạo, sửa, activate/deactivate/xóa brand (chặn tắt/xóa nếu còn sản phẩm active) |
+| **Category** | Tạo, sửa, activate/deactivate/xóa category (chặn tắt/xóa nếu còn sản phẩm active) |
 | **Product** | Tạo laptop |
 |  | Sửa tên/mô tả (`UpdateProductRequest` bỏ `price`/`isActive`) |
 |  | Thay đổi brand/category |
@@ -194,9 +190,10 @@ Audit tổng quát cho đổi role, sửa catalog và các dữ liệu khác thu
 | Chức năng | USER | STAFF | ADMIN |
 |---|:---:|:---:|:---:|
 | Xem catalog | ✅ | ✅ | ✅ |
-| Mua hàng | ✅ | ❌ | ❌ |
-| Quản lý giỏ hàng | ✅ | ❌ | ❌ |
-| Xem đơn của mình | ✅ | — | — |
+| Preview và tạo đơn qua API checkout | ✅ | ✅ | ✅ |
+| Khởi tạo thanh toán của khách | ✅ | ❌ | ❌ |
+| Quản lý giỏ hàng qua API | ✅ | ✅ | ✅ |
+| Xem đơn của mình qua API | ✅ | ✅ | ✅ |
 | Xem tất cả đơn | ❌ | ✅ | ✅ |
 | Xử lý đơn | ❌ | ✅ | ✅ |
 | Xác nhận COD đã thu tiền | ❌ | ✅ | ✅ |
@@ -207,9 +204,10 @@ Audit tổng quát cho đổi role, sửa catalog và các dữ liệu khác thu
 | Tạo purchase order | ❌ | ✅ | ✅ |
 | Receive purchase order (nhập kho) | ❌ | ✅ | ✅ |
 | Hủy / đóng purchase order (hậu kiểm) | ❌ | ❌ | ✅ |
-| CRUD supplier | ❌ | ❌ | ✅ |
-| CRUD product / variant / media | ❌ | ❌ (chỉ xem) | ✅ |
-| CRUD brand/category (gồm xóa) | ❌ | ❌ (chỉ xem) | ✅ |
+| Xem supplier | ❌ | ✅ | ✅ |
+| Tạo/sửa/đổi trạng thái supplier | ❌ | ❌ | ✅ |
+| Đọc catalog nội bộ | ❌ | ✅ | ✅ |
+| Ghi product / variant / media / brand / category | ❌ | ❌ | ✅ |
 | CRUD coupon | ❌ | ❌ | ✅ |
 | Duyệt/từ chối `refund-request` | ❌ | ❌ | ✅ |
 | Quản lý user | ❌ | ❌ | ✅ |
@@ -323,7 +321,7 @@ Luồng trên là thiết kế điều phối: các ghi order/items/history, qua
 Nếu inventory đã được giảm tại checkout thì phải có luồng bù:
 
 ```text
-Order CANCELLED / EXPIRED
+Order CANCELLED
         ↓
 Restore inventory
         ↓
@@ -375,7 +373,7 @@ Không chỉnh trực tiếp tồn kho mà bỏ qua `stock_movements`.
 
 `received_quantity` là tổng đã nhận của từng dòng. Mỗi lần receive kiểm lượng mới > 0 và tổng sau nhận không vượt `quantity`; chỉ cộng tồn bằng lượng mới nhận. Các cập nhật item, trạng thái/thời điểm nhận phiếu, quantity và movement phải commit/rollback cùng nhau. `received_at` cần được định nghĩa nhất quán (ví dụ khi nhận đủ); ý nghĩa chính xác không được ảnh ERD quy định.
 
-`DRAFT`, `PARTIALLY_RECEIVED`, `RECEIVED` là trạng thái đề xuất của luồng này; entity PurchaseOrder hiện lưu String, chưa có enum/migration/CHECK xác nhận tập trạng thái.
+PurchaseOrder dùng `DRAFT`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED` và `CLOSED`. ADMIN có thể hủy phiếu nháp hoặc đóng phiếu đã nhận một phần.
 
 ---
 
@@ -479,38 +477,9 @@ Baseline chỉ có lịch sử đơn/kho trong module sở hữu. Audit tổng q
 
 Không cho phép đổi trạng thái tùy ý. Các transition phải theo state machine đã định nghĩa.
 
-State machine dưới đây là **đề xuất nghiệp vụ**. ERD chỉ có cột `status`, `from_status`, `to_status`. [OrderStatus hiện có](../../src/main/java/org/akira/laptopstore/order/entity/enums/OrderStatus.java) chưa dùng cùng tập giá trị:
+[OrderStateMachine](../../src/main/java/org/akira/laptopstore/order/statemachine/OrderStateMachine.java) kiểm tra chuyển trạng thái. Đơn mới đi vào `PENDING_PAYMENT` với VNPay hoặc `WAITING_CONFIRMATION` với COD. Luồng xử lý tiếp theo là `CONFIRMED → PACKING → SHIPPING → DELIVERED`. Trạng thái `DELIVERY_FAILED` hỗ trợ giao lại theo giới hạn số lần của service.
 
-| Thiết kế trong tài liệu này | Enum hiện có | Điểm cần chốt trước khi triển khai |
-|---|---|---|
-| `PENDING_PAYMENT` | `PENDING` | PENDING hiện chú thích chờ xác nhận; không mặc định coi hai trạng thái cùng nghĩa. |
-| `CONFIRMED` | `CONFIRMED` | Online phải được payment verification hợp lệ; COD theo điều kiện xác nhận của use case. |
-| `PACKING` | `PROCESSING` | Chốt tên và ý nghĩa trước khi đổi enum/API; không tự đổi dữ liệu lịch sử. |
-| `SHIPPING`, `DELIVERED`, `CANCELLED` | Cùng tên | Có enum chưa có nghĩa service đã enforce transition. |
-| `DELIVERY_FAILED`, `EXPIRED` | Chưa có | Chưa mô tả là trạng thái đã triển khai. |
-| Chưa có luồng trả hàng trong baseline này | `RETURNED` | Chốt flow trả hàng/payment/hoàn kho riêng trước khi sử dụng. |
-
-```text
-PENDING_PAYMENT
-    ↓
-CONFIRMED
-    ↓
-PACKING
-    ↓
-SHIPPING
-    ↓
-DELIVERED
-```
-
-Nhánh lỗi:
-
-```text
-SHIPPING
-    ↓
-DELIVERY_FAILED
-    ↓
-SHIPPING
-```
+Khách có thể hủy trực tiếp khi đơn đang chờ thanh toán hoặc xác nhận. Sau khi xác nhận hoặc đóng gói, khách gửi yêu cầu hoàn/hủy. Việc duyệt hoàn/trả đơn đã giao có thể chuyển đơn sang `RETURNED`.
 
 ### Payment
 

@@ -170,7 +170,62 @@ describe('PurchaseOrderListPage', () => {
     });
   });
 
-  it('định dạng dấu chấm cho Đơn giá nhập, hiển thị tổng tiền dự kiến và gửi số nguyên khi tạo phiếu', async () => {
+  it.each(['-1', '1.5', '4', 'abc'])('chặn cả phiếu khi một dòng nhận hàng có số lượng %s', async (invalidQuantity) => {
+    const order = {
+      ...purchaseOrdersFixture[0],
+      items: [
+        ...purchaseOrdersFixture[0].items,
+        { id: 4, variantId: 102, quantity: 3, receivedQuantity: 0, unitCost: 15000000 },
+      ],
+    };
+    vi.mocked(purchaseOrderApi.getAllPurchaseOrders).mockResolvedValue([order]);
+    vi.mocked(purchaseOrderApi.receivePurchaseOrder).mockResolvedValue(order);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Nhận hàng' }));
+    const dialog = screen.getByRole('dialog', { name: /Nhận hàng · PN-10/i });
+    const invalidRow = within(dialog).getByText('Biến thể #102').closest('tr')!;
+    const quantity = within(invalidRow).getByRole('textbox', { name: /Số lượng nhận/i });
+    const submit = within(dialog).getByRole('button', { name: 'Xác nhận nhận hàng' });
+    fireEvent.change(quantity, { target: { value: invalidQuantity } });
+    fireEvent.click(submit);
+
+    expect(within(invalidRow).getByRole('alert')).toHaveTextContent('Nhập số nguyên từ 0 đến 3.');
+    expect(quantity).toHaveAttribute('aria-invalid', 'true');
+    expect(purchaseOrderApi.receivePurchaseOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(quantity, { target: { value: '0' } });
+    fireEvent.click(submit);
+    await waitFor(() => expect(purchaseOrderApi.receivePurchaseOrder).toHaveBeenCalledWith(10, {
+      lines: [{ variantId: 101, quantity: 5 }],
+      idempotencyKey: expect.any(String),
+    }));
+  });
+
+  it('phân biệt đang tải, lỗi và dữ liệu rỗng, đồng thời thử lại riêng nguồn bị lỗi', async () => {
+    let finishLoading!: (options: []) => void;
+    vi.mocked(supplierApi.getAllSuppliers)
+      .mockRejectedValueOnce(new Error('supplier unavailable'))
+      .mockResolvedValueOnce([supplier]);
+    vi.mocked(catalogApi.getAllProducts).mockReturnValueOnce(new Promise((resolve) => { finishLoading = resolve; }));
+    renderPage('/staff/procurement?new=1');
+    const dialog = await screen.findByRole('dialog', { name: /Lập phiếu nhập/i });
+
+    expect(await within(dialog).findByText('Không tải được nhà cung cấp.')).toBeInTheDocument();
+    expect(within(dialog).getByText('Đang tải danh sách SKU…')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Chưa có SKU để lập phiếu nhập.')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Tạo phiếu nháp' })).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thử lại tải nhà cung cấp' }));
+    expect(await within(dialog).findByRole('option', { name: supplier.name })).toBeInTheDocument();
+    expect(catalogApi.getAllProducts).toHaveBeenCalledTimes(1);
+
+    finishLoading([]);
+    expect(await within(dialog).findByText('Chưa có SKU để lập phiếu nhập.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('combobox', { name: /Sản phẩm \/ SKU/ })).toBeDisabled();
+  });
+
+  it('yêu cầu nhập đơn giá từ nhà cung cấp và gửi số nguyên khi tạo phiếu', async () => {
     vi.mocked(catalogApi.getAllProducts).mockResolvedValue([
       {
         id: 10,
@@ -205,14 +260,22 @@ describe('PurchaseOrderListPage', () => {
 
     const qtyInput = within(dialog).getByLabelText(/^Số lượng/i);
     const costInput = within(dialog).getByLabelText(/Đơn giá nhập/i);
-    expect(costInput).toHaveValue('36.000.000');
+    expect(costInput).toBeRequired();
+    expect(costInput).toHaveValue('');
+    const submit = within(dialog).getByRole('button', { name: /Tạo phiếu nháp/i });
+    fireEvent.click(submit);
+    expect(purchaseOrderApi.createPurchaseOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(costInput, { target: { value: '-20000000' } });
+    fireEvent.click(submit);
+    expect(purchaseOrderApi.createPurchaseOrder).not.toHaveBeenCalled();
 
     fireEvent.change(qtyInput, { target: { value: '5' } });
     fireEvent.change(costInput, { target: { value: '20000000' } });
     expect(costInput).toHaveValue('20.000.000');
     expect(within(dialog).getByText(/100\.000\.000/)).toBeInTheDocument();
 
-    fireEvent.click(within(dialog).getByRole('button', { name: /Tạo phiếu nháp/i }));
+    fireEvent.click(submit);
 
     await waitFor(() => {
       expect(purchaseOrderApi.createPurchaseOrder).toHaveBeenCalledWith(

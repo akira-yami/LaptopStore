@@ -16,6 +16,7 @@ public class CreateSupplierRequest {
     @NotBlank(message = "Tên nhà cung cấp không được để trống")
     private String name;
 
+    @ValidSupplierPhone
     private String phone;
 
     @Email(message = "Email không đúng định dạng")

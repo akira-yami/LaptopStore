@@ -22,7 +22,9 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | GET/POST `/me/addresses` | user | Đã xác thực; ownership |
 | PATCH/DELETE `/me/addresses/{id}` | user | Đã xác thực; ownership |
 | GET `/products`, `/products/{id}`, `/brands`, `/categories` | catalog | Public; chỉ dữ liệu đang bán |
-| POST/PATCH `/admin/products` hoặc `/admin/products/{id}`; PATCH `/admin/products/{id}/status` | catalog | STAFF/ADMIN (theo ADR-005); `UpdateProductRequest` bỏ `price`/`isActive`, `id` tùy chọn (phải khớp path); `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_PRODUCT_STATUS`); chặn tắt/xóa Brand/Category còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS`/`CATEGORY_HAS_ACTIVE_PRODUCTS`) |
+| GET `/admin/products`, `/admin/brands`, `/admin/categories` | catalog | STAFF/ADMIN. Gửi `page` bắt đầu từ 0 để nhận `PageResponse`, `size` mặc định 20 và tối đa 100. Sản phẩm hỗ trợ `keyword` theo tên hoặc SKU. Yêu cầu không có `page` trả mảng theo hợp đồng cũ. |
+| POST `/admin/products`; PUT `/admin/products/{id}`; PATCH `/admin/products/{id}/status` | catalog | ADMIN. `UpdateProductRequest` có `id` tùy chọn và phải khớp path nếu gửi. Trạng thái nhận `ACTIVE` hoặc `INACTIVE`. Chặn tắt/xóa Brand/Category còn sản phẩm active (`409 BRAND_HAS_ACTIVE_PRODUCTS`/`CATEGORY_HAS_ACTIVE_PRODUCTS`). |
+| POST `/admin/products/with-variant` | catalog | ADMIN. Tạo sản phẩm, biến thể đầu tiên, thông số và bộ ảnh trong cùng transaction. Trả `201 ProductResponse`. |
 | GET `/me/cart`; POST `/me/cart/items`; PATCH/DELETE `/me/cart/items/{id}` | cart | `hasRole('USER')` (SecurityConfig chặn `/api/v1/me/cart/**`); ownership |
 | POST `/me/orders` | order | `hasRole('USER')` (SecurityConfig chặn `/api/v1/me/orders/**`); Idempotency-Key bắt buộc |
 | GET `/me/orders`, `/me/orders/{id}` | order | `hasRole('USER')`; ownership |
@@ -33,7 +35,7 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 | Provider callback path theo adapter được chốt | payment | Xác minh provider; không dựa JWT khách |
 | POST `/admin/inventory/variants/{variantId}/adjust` | inventory | ADMIN; lý do và `idempotencyKey` (`@NotBlank`) bắt buộc (`operationKey = adj-{variantId}-{idempotencyKey}`) |
 | GET `/staff/inventory/movements` | inventory | STAFF/ADMIN; phân trang |
-| CRUD `/admin/suppliers` | procurement | ADMIN; ngừng hoạt động nếu đã được tham chiếu; `status` chỉ nhận `ACTIVE`/`INACTIVE` (`400 INVALID_SUPPLIER_STATUS`) |
+| GET `/staff/suppliers`; POST/PUT/PATCH `/admin/suppliers` | procurement | STAFF/ADMIN đọc. ADMIN tạo, sửa và đổi trạng thái. Số điện thoại tùy chọn, nhận 8–15 chữ số và tối đa 20 ký tự, gồm dấu cộng đầu, khoảng trắng, dấu chấm hoặc gạch ngang. |
 | POST `/staff/purchase-orders`; POST `/staff/purchase-orders/{id}/receive`; POST `/staff/purchase-orders/{id}/close` | procurement | STAFF/ADMIN; state/idempotency; `close` chuyển `PARTIALLY_RECEIVED` → `CLOSED` |
 | CRUD `/admin/coupons`; POST `/me/coupons/preview` | promotion | ADMIN quản lý, dùng `featured` để chọn Hot hoặc Normal. USER xem trước ưu đãi khi đặt hàng. |
 | GET `/coupons/featured` | promotion | Công khai. Chỉ trả mã Hot dành cho mọi khách, đang hoạt động, trong thời gian áp dụng và còn tổng lượt dùng. |
@@ -44,6 +46,8 @@ Response thành công dùng DTO trực tiếp, danh sách dùng `PageResponse<T>
 Các path trong bảng đều nối với `/api/v1`; `{id}` của user roles là `/admin/users/{id}/roles`. Đây là danh sách khởi đầu, không tuyên bố đầy đủ tất cả CRUD.
 
 Toàn bộ buy path (`/api/v1/me/cart/**`, `/api/v1/me/orders/**`, kể cả `POST /me/orders/preview` và `POST /me/orders/{id}/cancel`) cùng tầng payment USER-only yêu cầu `hasRole('USER')` tại SecurityConfig; matcher cụ thể đặt trước `/api/v1/me/**` authenticated. Role mang tính cộng gộp: account STAFF/ADMIN chỉ mua được khi đồng thời có `USER`; tài khoản không có `USER` nhận `403`. Các endpoint `/me/**` còn lại (profile, address, email, password, coupon preview, loyalty, store-credit) vẫn chỉ cần đã xác thực.
+
+Form thêm sản phẩm gửi `product` với `name`, `description`, `brandId`, `categoryId` và `price` của biến thể đầu tiên. `initialVariant` có `ram`, `storage`, `color` và `discountPrice` tùy chọn. Nếu bỏ `product.sku`, hệ thống tự sinh SKU. Có thể gửi kèm `specification` và `images` (danh sách `{imageUrl, isPrimary}`). File ảnh được tải lên để lấy URL xem trước trước khi gọi API tạo sản phẩm.
 
 ## Đăng ký và đăng nhập bằng mật khẩu
 

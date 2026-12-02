@@ -25,6 +25,14 @@ interface ProductSpecFieldsProps {
   onChange: React.Dispatch<React.SetStateAction<SpecFormState>>;
 }
 
+export const SPEC_MAX_LENGTH = 255;
+const SCREEN_SIZE_MAX_LENGTH = SPEC_MAX_LENGTH - ' inch'.length;
+const UNIT_VALUE_MAX_LENGTH = SPEC_MAX_LENGTH - 2;
+
+const SpecCount = ({ value, max = SPEC_MAX_LENGTH }: { value: string; max?: number }) => (
+  <small className="muted" aria-hidden="true">{value.length}/{max} ký tự</small>
+);
+
 /** Bộ trường nhập thông số phần cứng: tách riêng số & đơn vị (inch / Wh / kg) và dùng enum cho Hz / Hệ điều hành. */
 export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onChange }) => {
   const baseId = useId();
@@ -41,17 +49,21 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
           <span>CPU</span>
           <input
             value={value.cpu}
+            maxLength={SPEC_MAX_LENGTH}
             onChange={(e) => onChange((s) => ({ ...s, cpu: e.target.value }))}
             placeholder="VD: Intel Core Ultra 7 155H / Apple M4"
           />
+          <SpecCount value={value.cpu} />
         </label>
         <label className="field">
           <span>GPU</span>
           <input
             value={value.gpu}
+            maxLength={SPEC_MAX_LENGTH}
             onChange={(e) => onChange((s) => ({ ...s, gpu: e.target.value }))}
             placeholder="VD: NVIDIA GeForce RTX 4060 8GB / Intel Arc"
           />
+          <SpecCount value={value.gpu} />
         </label>
       </div>
 
@@ -64,6 +76,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
               inputMode="decimal"
               list={screenSizeListId}
               value={value.screenSize}
+              maxLength={SCREEN_SIZE_MAX_LENGTH}
               onChange={(e) =>
                 onChange((s) => ({ ...s, screenSize: sanitizeDecimalInput(e.target.value) }))
               }
@@ -71,6 +84,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
             />
             <span className="input-unit-tag">inch</span>
           </div>
+          <SpecCount value={value.screenSize} max={SCREEN_SIZE_MAX_LENGTH} />
           <datalist id={screenSizeListId}>
             {SCREEN_SIZE_PRESETS.map((size) => (
               <option key={size} value={size} />
@@ -84,9 +98,11 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
             type="text"
             list={resolutionListId}
             value={value.screenResolution}
+            maxLength={SPEC_MAX_LENGTH}
             onChange={(e) => onChange((s) => ({ ...s, screenResolution: e.target.value }))}
             placeholder="VD: 3024 x 1964"
           />
+          <SpecCount value={value.screenResolution} />
           <datalist id={resolutionListId}>
             {SCREEN_RESOLUTION_PRESETS.map((res) => (
               <option key={res} value={res} />
@@ -118,6 +134,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
               type="text"
               inputMode="decimal"
               value={value.battery}
+              maxLength={UNIT_VALUE_MAX_LENGTH}
               onChange={(e) =>
                 onChange((s) => ({ ...s, battery: sanitizeDecimalInput(e.target.value) }))
               }
@@ -125,6 +142,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
             />
             <span className="input-unit-tag">Wh</span>
           </div>
+          <SpecCount value={value.battery} max={UNIT_VALUE_MAX_LENGTH} />
         </label>
 
         <label className="field">
@@ -134,6 +152,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
               type="text"
               inputMode="decimal"
               value={value.weight}
+              maxLength={UNIT_VALUE_MAX_LENGTH}
               onChange={(e) =>
                 onChange((s) => ({ ...s, weight: sanitizeDecimalInput(e.target.value) }))
               }
@@ -141,6 +160,7 @@ export const ProductSpecFields: React.FC<ProductSpecFieldsProps> = ({ value, onC
             />
             <span className="input-unit-tag">kg</span>
           </div>
+          <SpecCount value={value.weight} max={UNIT_VALUE_MAX_LENGTH} />
         </label>
 
         <label className="field">

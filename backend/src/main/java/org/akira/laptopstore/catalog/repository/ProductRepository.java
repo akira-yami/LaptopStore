@@ -2,6 +2,8 @@ package org.akira.laptopstore.catalog.repository;
 
 import org.akira.laptopstore.catalog.dto.response.CatalogOverview;
 import org.akira.laptopstore.catalog.entity.Product;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
@@ -18,6 +20,15 @@ import java.util.Optional;
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpecificationExecutor<Product> {
     boolean existsByName(String name);
+
+    @Query("""
+            SELECT p FROM Product p
+            WHERE :keyword = '' OR LOCATE(LOWER(:keyword), LOWER(p.name)) > 0
+               OR EXISTS (SELECT 1 FROM ProductVariant v
+                          WHERE v.product = p AND LOCATE(LOWER(:keyword), LOWER(v.sku)) > 0)
+            ORDER BY p.id DESC
+            """)
+    Page<Product> searchForAdmin(@Param("keyword") String keyword, Pageable pageable);
 
     // Bước 1: Fetch Brand, Category, Specification và Variants
     @EntityGraph(attributePaths = {"brand", "category", "specification", "variants"})

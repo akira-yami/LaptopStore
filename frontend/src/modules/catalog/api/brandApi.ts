@@ -1,5 +1,5 @@
 import { apiClient } from '@/services/api/apiClient';
-import { Brand, CreateBrandRequest, UpdateBrandRequest, UploadedBrandLogo } from '../types';
+import { AdminCatalogPage, Brand, CreateBrandRequest, UpdateBrandRequest, UploadedBrandLogo } from '../types';
 
 /*
  * =========================================================================
@@ -16,8 +16,8 @@ import { Brand, CreateBrandRequest, UpdateBrandRequest, UploadedBrandLogo } from
  */
 export const brandApi = {
     // API quản trị danh sách thương hiệu cho Staff và Admin
-    getAllBrands: async (): Promise<Brand[]> => {
-        const response = await apiClient.get<Brand[]>('/api/v1/admin/brands');
+    getAllBrands: async (page: number, size: number, signal: AbortSignal): Promise<AdminCatalogPage<Brand>> => {
+        const response = await apiClient.get<AdminCatalogPage<Brand>>('/api/v1/admin/brands', { params: { page, size }, signal });
         return response.data;
     },
 

@@ -1,7 +1,9 @@
 import { apiErrorMessage, Badge, Icon, Modal, PageHeading, Spinner, useToast } from '@/components/ui';
+import { Pagination } from '@/components/common/AdminUI';
 import { resolveImageUrl } from '@/utils/image';
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { brandApi } from '../../api/brandApi';
+import { ADMIN_CATALOG_PAGE_SIZE, useAdminCatalogPage } from '../../hooks/useAdminCatalogPage';
 import { Brand, CreateBrandRequest } from '../../types';
 
 const ALLOWED_LOGO_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -73,9 +75,8 @@ const BrandLogoPreview: React.FC<{ name: string; logoUrl?: string | null; size?:
 
 export const AdminBrandPage: React.FC = () => {
   const toast = useToast();
-  const [brands, setBrands] = useState<Brand[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
+  const { rows: brands, loading, error, page, setPage, total, reload } =
+    useAdminCatalogPage(brandApi.getAllBrands, 'Không thể tải danh sách thương hiệu.');
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [editingBrand, setEditingBrand] = useState<Brand | null>(null);
@@ -88,22 +89,6 @@ export const AdminBrandPage: React.FC = () => {
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [deleting, setDeleting] = useState<Brand | null>(null);
-
-  const fetchBrands = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setBrands(await brandApi.getAllBrands());
-    } catch (err: unknown) {
-      setError(apiErrorMessage(err, 'Không thể tải danh sách thương hiệu.'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void fetchBrands();
-  }, []);
 
   const openModal = (brand: Brand | null) => {
     setEditingBrand(brand);
@@ -180,7 +165,7 @@ export const AdminBrandPage: React.FC = () => {
         toast('Đã thêm thương hiệu mới.');
       }
       setIsModalOpen(false);
-      await fetchBrands();
+      reload();
     } catch (err: unknown) {
       toast(apiErrorMessage(err, 'Lưu thương hiệu thất bại.'), { tone: 'error' });
     } finally {
@@ -194,7 +179,7 @@ export const AdminBrandPage: React.FC = () => {
       await brandApi.deleteBrand(deleting.id);
       toast(`Đã tạm ẩn thương hiệu “${deleting.name}”.`);
       setDeleting(null);
-      await fetchBrands();
+      reload();
     } catch (err: unknown) {
       toast(apiErrorMessage(err, 'Xóa thương hiệu thất bại. Hãng có thể đang có sản phẩm.'), { tone: 'error' });
     }
@@ -204,7 +189,7 @@ export const AdminBrandPage: React.FC = () => {
     try {
       await brandApi.updateBrandStatus(brand.id, true);
       toast(`Đã kích hoạt lại thương hiệu “${brand.name}”.`);
-      await fetchBrands();
+      reload();
     } catch (err: unknown) {
       toast(apiErrorMessage(err, 'Kích hoạt lại thương hiệu thất bại.'), { tone: 'error' });
     }
@@ -283,6 +268,10 @@ export const AdminBrandPage: React.FC = () => {
             </tbody>
           </table>
         </div>
+      )}
+
+      {!loading && !error && total > ADMIN_CATALOG_PAGE_SIZE && (
+        <Pagination total={total} page={page} pageSize={ADMIN_CATALOG_PAGE_SIZE} onPageChange={setPage} />
       )}
 
       <Modal

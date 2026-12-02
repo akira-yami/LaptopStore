@@ -5,7 +5,7 @@
   <img src="https://img.shields.io/badge/Spring%20Boot-4.1.1-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
   <img src="https://img.shields.io/badge/Spring%20Security-JWT%20%2B%20RBAC-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white" alt="Spring Security" />
   <img src="https://img.shields.io/badge/PostgreSQL-17-4169E1?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL 17" />
-  <img src="https://img.shields.io/badge/Flyway-Migrations%20V1--V13-CC0200?style=for-the-badge&logo=flyway&logoColor=white" alt="Flyway" />
+  <img src="https://img.shields.io/badge/Flyway-Migrations%20V1--V28-CC0200?style=for-the-badge&logo=flyway&logoColor=white" alt="Flyway" />
   <img src="https://img.shields.io/badge/Swagger%20UI-OpenAPI%203-85EA2D?style=for-the-badge&logo=swagger&logoColor=111111" alt="Swagger OpenAPI 3" />
 </p>
 
@@ -48,7 +48,7 @@ Hệ thống bán laptop trực tuyến B2C (Full-stack Monolith) gồm **Backen
 |---|---|
 | **Backend Core** | Java 21 (chạy trên JDK 25), Spring Boot `4.1.1`, Spring Web MVC, Spring Data JPA, Spring Validation |
 | **Security & Auth** | Spring Security (Stateless), JWT (`jjwt 0.12.6`) Access Token + Refresh Token Rotation (`HttpOnly` cookie), BCrypt |
-| **Database & Migration** | PostgreSQL 17 (`postgres:17-alpine`), Flyway (`V1` $\rightarrow$ `V13` + `db/seed`) |
+| **Database & Migration** | PostgreSQL 17 (`postgres:17-alpine`), Flyway (`V1` $\rightarrow$ `V28` + `db/seed`) |
 | **Mapping & Boilerplate** | MapStruct `1.5.5.Final`, Lombok |
 | **Frontend Core** | React `18.3`, TypeScript `5.6`, Vite `6.0`, React Router `6.28`, Axios `1.21`, TailwindCSS `3.4` + CSS Tokens |
 | **Payment & AI** | VNPay Gateway `2.1.0` (`HMAC-SHA512`, Return URL + IPN), Refund Requests & StoreCredit Wallet, AI Assistant (`/api/v1/ai/**`) |
@@ -96,7 +96,7 @@ LaptopStore/
 │   │   ├── security/, config/, exception/, common/
 │   ├── src/main/resources/
 │   │   ├── application.properties   # Cấu hình DB, Flyway, JWT, VNPay, AI, Swagger, Upload
-│   │   └── db/migration/            # Flyway SQL migrations (V1 -> V13)
+│   │   └── db/migration/            # Flyway SQL migrations (V1 -> V28)
 │   ├── docs/                        # Tài liệu kiến trúc (01..12) & nghiệp vụ
 │   ├── docker-compose.yml           # App + PostgreSQL 17 (cổng host DB mặc định 5434)
 │   └── pom.xml
@@ -187,6 +187,10 @@ npm test              # Vitest + React Testing Library
 npm run build         # Kiểm tra TypeScript (tsc -b) & Vite production bundle
 npm run test:e2e      # Playwright E2E (Chromium)
 ```
+
+Chạy `npm run test:e2e:live -- staff-access.spec.ts` để kiểm thử quyền trên backend đang chạy. Đặt `E2E_STAFF_USERNAME` và `E2E_STAFF_PASSWORD` cho tài khoản chỉ có quyền STAFF. Nếu frontend và backend chạy riêng, đặt `E2E_BASE_URL` cho frontend, `E2E_STAFF_API_ORIGIN` cho backend và khởi động Vite với `VITE_API_BASE_URL` trỏ đến backend kèm tiền tố `/api/v1`.
+
+Ca lập phiếu và nhận hàng cần một supplier đang hoạt động và một SKU. Chạy ca này trên cơ sở dữ liệu kiểm thử riêng có dữ liệu mẫu (`APP_SEED_DEMO_DATA=true`) với `E2E_STAFF_WRITE_FIXTURES=1`.
 
 Mọi thao tác `push` / `pull_request` lên nhánh `main` được kiểm tra tự động qua [GitHub Actions CI](.github/workflows/ci.yml).
 
