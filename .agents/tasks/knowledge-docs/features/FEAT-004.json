@@ -1,0 +1,23 @@
+{
+  "id": "FEAT-004",
+  "type": "docs",
+  "description": "Index README cho bộ tài liệu tri thức: bảng phân nhóm A/B/C liên kết tới cả 27 file còn lại, mỗi file một dòng mô tả mục đích. PHỤ THUỘC FEAT-001, FEAT-002, FEAT-003 (phải chạy sau cùng để link không trỏ tới file chưa tồn tại).",
+  "status": "completed",
+  "steps": [
+    "Viết docs/knowledge/README.md: tiêu đề + 1 đoạn mô tả bộ tài liệu (tổng hợp từ code thật + backend/docs/architecture, tiếng Việt, grounded).",
+    "Thêm 3 bảng phân nhóm: A (00-kien-truc-tong-the.md, 01-deployment-va-van-hanh.md); B (10..20-nghiep-vu-*.md + 21-cross-cutting-*.md); C (30..42-*.md). Mỗi dòng: link markdown tương đối tới file + mô tả 1 câu mục đích.",
+    "Trước khi hoàn tất: dir /b docs\\knowledge và đối chiếu để bảo đảm README liên kết tới đúng 27 file đang tồn tại, không thiếu, không link gãy."
+  ],
+  "acceptance_criteria": [
+    "Tồn tại docs/knowledge/README.md",
+    "README chứa đúng 27 link markdown tới các file A/B/C (không kể tự trỏ), phân đúng 3 nhóm",
+    "Không link gãy: mọi file được link đều tồn tại trong docs/knowledge"
+  ],
+  "verification": [
+    "dir /b docs\\knowledge  -> đếm tổng 28 file (README + 27)",
+    "findstr /c:\".md)\" docs\\knowledge\\README.md | find /c \".md\"  -> xấp xỉ 27 link (kiểm tra thủ công danh sách link khớp danh sách file)",
+    "Đọc README đối chiếu từng tên file với dir output"
+  ],
+  "blocked_reason": null,
+  "findings": "Đã tạo docs/knowledge/README.md: tiêu đề + đoạn mô tả bộ tài liệu (grounded vào code thật + backend/docs/architecture) và 3 bảng phân nhóm A/B/C với tổng cộng 27 link markdown tương đối, mỗi dòng 1 câu mô tả mục đích. Nhóm A (2 file): 00-kien-truc-tong-the.md, 01-deployment-va-van-hanh.md. Nhóm B (12 file): 10..20-nghiep-vu-*.md + 21-cross-cutting-security-config-exception-common.md. Nhóm C (13 file): 30..42-*.md. Xác minh: 'dir /b docs\\knowledge' -> 28 file (README + 27); findstr đếm 27 link '.md)' trong README; mọi tên file được link khớp đúng danh sách thư mục, không link gãy, không tự trỏ. Đạt cả 3 acceptance_criteria. Không sửa code, không chạy mvn/npm."
+}
