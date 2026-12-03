@@ -1,3 +1,5 @@
+import laduxHero from '@/assets/images/ladux-hero.webp';
+import laduxHeroSmall from '@/assets/images/ladux-hero-small.webp';
 import { EmptyState, Icon, IconName } from '@/components/ui';
 import FeaturedCoupons from '@/modules/promotion/components/FeaturedCoupons';
 import { assistantAvatarUrl, resolveImageUrl } from '@/utils/image';
@@ -49,17 +51,29 @@ export const HomeUser: React.FC = () => {
 
     return (
         <div className="ls-container home-page">
-            <section className="hero">
+            <section className="hero" aria-labelledby="home-hero-title">
                 <div className="hero-copy">
-                    <h1>Mở máy,<br /><em>mở điều mới.</em></h1>
-                    <p>Tìm chiếc laptop hợp với cách bạn học, làm việc và sáng tạo.</p>
-                    <div className="row">
-                        <Link to="/products" className="btn primary">Khám phá laptop <Icon name="arrow-right" /></Link>
-                        <Link to="/ai-assistant" className="btn hero-secondary"><Icon name="sparkles" /> Tư vấn với Ladux</Link>
+                    <p className="hero-intro">
+                        <img className="assistant-avatar" src={assistantAvatarUrl} alt="" width={32} height={32} />
+                        Trợ lý AI của LaptopStore
+                    </p>
+                    <h1 id="home-hero-title">Chọn laptop <span>cùng Ladux.</span></h1>
+                    <p className="hero-summary">Nhận gợi ý laptop theo nhu cầu và ngân&nbsp;sách của bạn.</p>
+                    <div className="row hero-actions">
+                        <Link to="/ai-assistant" className="btn primary">Hỏi Ladux <Icon name="arrow-right" /></Link>
+                        <Link to="/products" className="btn hero-secondary">Khám phá laptop</Link>
                     </div>
                 </div>
                 <div className="hero-art">
-                    <img src={resolveImageUrl('/images/laptopstore-intro.webp')} alt="" width={2172} height={724} fetchPriority="high" />
+                    <img
+                        src={laduxHero}
+                        srcSet={`${laduxHeroSmall} 800w, ${laduxHero} 1536w`}
+                        sizes="(max-width: 700px) calc(100vw - 32px), (max-width: 820px) 55vw, min(60vw, 860px)"
+                        alt="Robot Ladux màu cam vẫy tay bên cạnh chiếc laptop đang mở."
+                        width={1536}
+                        height={1024}
+                        fetchPriority="high"
+                    />
                 </div>
             </section>
 

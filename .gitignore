@@ -62,6 +62,9 @@ design/
 *.tif
 *.tiff
 *.webp
+# The homepage banner is imported and bundled by Vite.
+!/frontend/src/assets/images/ladux-hero.webp
+!/frontend/src/assets/images/ladux-hero-small.webp
 /LaptopStore_*.zip
 /Ladux_*.zip
 
