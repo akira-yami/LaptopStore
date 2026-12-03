@@ -48,8 +48,9 @@ jobs:
           cache: maven
 
       - name: Run Maven verification
+        # The hosted runner already includes Maven, so CI skips the wrapper download.
         run: >-
-          bash ./mvnw -B verify
+          mvn -B -V verify
           -Dcart.test.jdbc-url=jdbc:postgresql://localhost:5432/laptop_store
           -Dcart.test.username=postgres
           -Dcart.test.password=postgres
