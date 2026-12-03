@@ -14,5 +14,5 @@ public class AIProperties {
     private String provider = "deepseek";
     private String apiKey;
     private String model = "deepseek-flash";
-    private long timeoutMs = 10000;
+    private long timeoutMs = 30000;
 }

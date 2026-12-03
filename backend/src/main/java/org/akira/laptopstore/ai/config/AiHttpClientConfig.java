@@ -26,10 +26,13 @@ public class AiHttpClientConfig {
 
     @Bean
     public RestClientCustomizer aiRestClientTimeoutCustomizer(AIProperties aiProperties) {
-        Duration timeout = Duration.ofMillis(aiProperties.getTimeoutMs());
+        Duration readTimeout = Duration.ofMillis(aiProperties.getTimeoutMs());
+        Duration connectTimeout = readTimeout.compareTo(Duration.ofSeconds(10)) > 0
+                ? Duration.ofSeconds(10)
+                : readTimeout;
         HttpClientSettings settings = HttpClientSettings.defaults()
-                .withConnectTimeout(timeout)
-                .withReadTimeout(timeout);
+                .withConnectTimeout(connectTimeout)
+                .withReadTimeout(readTimeout);
         ClientHttpRequestFactory requestFactory = ClientHttpRequestFactoryBuilder.detect().build(settings);
         return restClientBuilder -> restClientBuilder.requestFactory(requestFactory);
     }

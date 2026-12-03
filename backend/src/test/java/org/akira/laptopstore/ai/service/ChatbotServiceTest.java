@@ -349,12 +349,43 @@ class ChatbotServiceTest {
         verify(prompt).system(systemCaptor.capture());
         assertThat(systemCaptor.getValue())
                 .contains("tư vấn laptop cho tôi")
-                .contains("KHÔNG gọi searchProducts/semanticSearchProducts ngay");
+                .contains("KHÔNG gọi searchProducts/semanticSearchProducts ngay")
+                .contains("So sánh CPU, GPU, RAM")
+                .contains("Chào hỏi, cảm ơn, nói đùa")
+                .contains("Tâm sự, trò chuyện thông thường")
+                .contains("Chính trị, lịch sử, bóng đá")
+                .contains("làm bài tập, viết code");
     }
 
     @Test
-    @DisplayName("Vẫn rơi về fallback xác thực nếu model bịa giá sản phẩm cụ thể mà không gọi tool")
-    void fabricatedProductPriceWithoutToolCallStillTriggersVerifiedFallback() {
+    @DisplayName("Câu hỏi ngân sách cực thấp (vd: dưới 500k) vẫn giữ nguyên câu trả lời thân thiện của Ladux thay vì rơi về fallback")
+    void unrealisticBudgetReplyStaysFriendlyWithoutFallingBackToUnavailableMessage() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient client = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
+        ChatClient.CallResponseSpec call = mock(ChatClient.CallResponseSpec.class);
+        ChatbotCatalogService catalog = mock(ChatbotCatalogService.class);
+        ChatbotTools chatbotTools = mock(ChatbotTools.class);
+
+        String friendlyReply = "Ối bạn ơi, tầm 500.000 đ hiện chưa có mẫu laptop mới nào đâu nha! Laptop mới bên mình thường khởi điểm từ khoảng 8–10 triệu, bạn có muốn nâng ngân sách lên chút để mình lọc máy ngon-bổ-rẻ cho không?";
+        when(builder.build()).thenReturn(client);
+        when(client.prompt()).thenReturn(prompt);
+        when(prompt.call()).thenReturn(call);
+        when(chatbotTools.getCatalogOverview()).thenReturn(new CatalogOverview(50, 49, 135, 700));
+        when(call.content()).thenReturn(friendlyReply);
+
+        ChatbotService service = new ChatbotService(builder, catalog, chatbotTools);
+        var response = service.contextualChat(
+                new ContextualChatRequest("ngân sách dưới 500k", "conv-500k", List.of()), null, "guest-500k");
+
+        assertThat(response.text()).isEqualTo(friendlyReply);
+        assertThat(response.products()).isEmpty();
+        verifyNoInteractions(catalog);
+    }
+
+    @Test
+    @DisplayName("Vẫn chặn mã đơn hàng ORD-... chưa xác thực để bảo vệ dữ liệu tài khoản")
+    void unverifiedOrderCodeStillBlockedByGuardrails() {
         ChatClient.Builder builder = mock(ChatClient.Builder.class);
         ChatClient client = mock(ChatClient.class);
         ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
@@ -367,13 +398,13 @@ class ChatbotServiceTest {
         when(client.prompt()).thenReturn(prompt);
         when(prompt.call()).thenReturn(call);
         when(chatbotTools.getCatalogOverview()).thenReturn(new CatalogOverview(50, 49, 135, 700));
-        when(call.content()).thenReturn("Lenovo LOQ 15 hiện có giá 18.990.000 đ, chốt luôn bạn ơi!");
-        when(catalog.resolve("tư vấn laptop gaming", List.of()))
+        when(call.content()).thenReturn("Mã đơn ORD-FAKE99 của bạn đang được xử lý.");
+        when(catalog.resolve("tư vấn nhanh", List.of()))
                 .thenReturn(new ChatbotContext("Catalog data", List.of(fallbackCard)));
 
         ChatbotService service = new ChatbotService(builder, catalog, chatbotTools);
         var response = service.contextualChat(
-                new ContextualChatRequest("tư vấn laptop gaming", "conv-hallucinated", List.of()));
+                new ContextualChatRequest("tư vấn nhanh", "conv-fake-order", List.of()));
 
         assertThat(response.text()).contains("tạm thời không khả dụng");
         assertThat(response.products()).containsExactly(fallbackCard);
