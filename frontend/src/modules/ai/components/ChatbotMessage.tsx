@@ -24,6 +24,7 @@ function safeLink(href: string | undefined): string | undefined {
 }
 
 const components: Components = {
+  pre: ({ children }) => <pre className="chatbot-code-block">{children}</pre>,
   table: ({ children }) => (
     <div className="chatbot-table-scroll" role="region" aria-label="Bảng thông tin, cuộn ngang để xem thêm" tabIndex={0}>
       <table>{children}</table>

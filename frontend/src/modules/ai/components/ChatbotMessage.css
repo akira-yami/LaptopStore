@@ -3,7 +3,9 @@
   max-width: 100%;
   color: inherit;
   line-height: 1.65;
+  white-space: normal;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .chatbot-message > * + * {
@@ -83,4 +85,31 @@
 
 .chatbot-message tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.chatbot-message :is(pre, .chatbot-code-block) {
+  max-width: 100%;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.chatbot-message code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.chatbot-message :is(pre, .chatbot-code-block) code {
+  font-size: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+  word-break: inherit;
 }

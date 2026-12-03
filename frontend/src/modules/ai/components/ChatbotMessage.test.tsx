@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ChatbotMessage } from './ChatbotMessage';
@@ -38,5 +40,33 @@ describe('ChatbotMessage & chatbotContext', () => {
     expect(screen.queryByRole('link', { name: 'Trang lạ' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Phishing' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Giả nội bộ' })).toHaveAttribute('href', window.location.origin + '//example.org');
+  });
+
+  it('bọc khối mã/JSON trong chatbot-code-block và cấu hình xuống dòng cho pre/code và khung chat', () => {
+    const jsonBlock = [
+      'Thông tin máy:',
+      '',
+      '```json',
+      '{',
+      '  "name": "Acer Gaming Aspire 7 A715-59G-59RD Core 5 210H / RTX 3050 4GB / 16GB / 512GB"',
+      '}',
+      '```',
+    ].join('\n');
+
+    const { container } = render(<ChatbotMessage text={jsonBlock} />);
+    const pre = container.querySelector('pre.chatbot-code-block');
+    expect(pre).not.toBeNull();
+    expect(pre?.querySelector('code')?.textContent).toContain('Acer Gaming Aspire 7 A715-59G-59RD');
+
+    const messageCss = readFileSync(resolve(__dirname, './ChatbotMessage.css'), 'utf8');
+    const widgetCss = readFileSync(resolve(__dirname, './AIChatWidget.css'), 'utf8');
+    const indexCss = readFileSync(resolve(__dirname, '../../../index.css'), 'utf8');
+
+    expect(messageCss).toMatch(/\.chatbot-code-block[\s\S]*white-space:\s*pre-wrap/);
+    expect(messageCss).toMatch(/\.chatbot-code-block[\s\S]*overflow-wrap:\s*anywhere/);
+    expect(widgetCss).toMatch(/\.chat-panel-thread[\s\S]*min-width:\s*0/);
+    expect(widgetCss).toMatch(/\.chat-panel \.chat-message[\s\S]*min-width:\s*0/);
+    expect(indexCss).toMatch(/\.chat-message\s*\{[^}]*min-width:\s*0/);
+    expect(indexCss).toMatch(/\.chat-message\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 });

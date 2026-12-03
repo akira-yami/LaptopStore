@@ -91,9 +91,10 @@
 .chat-quick button:enabled:hover { border-color: var(--selected-line); background: var(--chat-tint); }
 .chat-quick button:disabled { opacity: .65; cursor: default; }
 
-.chat-panel-thread { display: flex; flex-direction: column; gap: 12px; }
+.chat-panel-thread { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .chat-panel .chat-message {
   align-self: flex-start;
+  min-width: 0;
   max-width: 94%;
   margin: 0;
   padding: 10px 13px;
@@ -103,6 +104,7 @@
   font-size: 13px;
   line-height: 1.6;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .chat-panel .chat-message:not(.user) { margin-left: 0; }
 .chat-panel .chat-message:not(.user)::before { content: none; }

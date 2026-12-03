@@ -1301,7 +1301,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .chat-suggestions button:hover { background: var(--soft); }
 .chat-box { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; min-width: 0; background: #fff; }
 .chat-messages { height: 500px; overflow: auto; background: #f7f8fa; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
-.chat-message { max-width: 84%; padding: 14px 18px; border-radius: 14px; background: #fff; border: 1px solid var(--line); font-size: 13px; white-space: pre-line; }
+.chat-message { max-width: 84%; min-width: 0; padding: 14px 18px; border-radius: 14px; background: #fff; border: 1px solid var(--line); font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; word-break: break-word; }
 .chat-message:not(.user) { --avatar-size: 28px; --avatar-offset: calc(var(--avatar-size) + 8px); position: relative; margin-left: var(--avatar-offset); }
 .chat-message:not(.user)::before { content: ''; position: absolute; top: 0; left: calc(-1 * var(--avatar-offset)); width: var(--avatar-size); height: var(--avatar-size); background: var(--assistant-avatar) center / contain no-repeat; }
 .chat-message.user { background: var(--action); color: #fff; border-color: transparent; align-self: flex-end; }
