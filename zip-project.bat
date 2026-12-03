@@ -29,9 +29,11 @@ if exist "%TEMP_ZIP%" del /f /q "%TEMP_ZIP%"
 echo ============================================================
 echo   Nen du an: %PROJECT_NAME%
 echo   File dich : %DEST_ZIP%
-echo   Bo qua    : .git, node_modules, target, temp, tmp, output, out,
-echo               dist, build, pgdata, logs, coverage, cache,
-echo               playwright-report, test-results, *.log, *.tmp
+echo   Bo qua    : .git, .worktrees, .ai, .agents, .idea, .vscode,
+echo               node_modules, target, temp, tmp, output, out,
+echo               dist, build, pgdata, logs, coverage, design,
+echo               quality-artifacts, playwright-report, test-results,
+echo               .env*, *.zip, *.log, *.tmp
 echo ============================================================
 echo.
 echo [INFO] Dang nen du lieu, vui long cho...
@@ -40,6 +42,27 @@ tar.exe -a -c -f "%TEMP_ZIP%" ^
     --exclude=".git" ^
     --exclude="*/.git" ^
     --exclude="*/.git/*" ^
+    --exclude=".worktrees" ^
+    --exclude="*/.worktrees" ^
+    --exclude="*/.worktrees/*" ^
+    --exclude=".ai" ^
+    --exclude="*/.ai" ^
+    --exclude="*/.ai/*" ^
+    --exclude=".agents" ^
+    --exclude="*/.agents" ^
+    --exclude="*/.agents/*" ^
+    --exclude=".idea" ^
+    --exclude="*/.idea" ^
+    --exclude="*/.idea/*" ^
+    --exclude=".vscode" ^
+    --exclude="*/.vscode" ^
+    --exclude="*/.vscode/*" ^
+    --exclude="design" ^
+    --exclude="*/design" ^
+    --exclude="*/design/*" ^
+    --exclude="quality-artifacts" ^
+    --exclude="*/quality-artifacts" ^
+    --exclude="*/quality-artifacts/*" ^
     --exclude="node_modules" ^
     --exclude="*/node_modules" ^
     --exclude="*/node_modules/*" ^
@@ -109,12 +132,24 @@ tar.exe -a -c -f "%TEMP_ZIP%" ^
     --exclude="venv" ^
     --exclude="*/venv" ^
     --exclude="*/venv/*" ^
+    --exclude=".env" ^
+    --exclude="*/.env" ^
+    --exclude=".env.local" ^
+    --exclude="*/.env.local" ^
+    --exclude=".env.*.local" ^
+    --exclude="*/.env.*.local" ^
+    --exclude=".env.development" ^
+    --exclude="*/.env.development" ^
+    --exclude=".env.production" ^
+    --exclude="*/.env.production" ^
     --exclude="*.log" ^
     --exclude="*.tmp" ^
     --exclude="*.temp" ^
     --exclude="*.hprof" ^
     --exclude="*.dmp" ^
-    --exclude="%PROJECT_NAME%_*.zip" ^
+    --exclude="*.zip" ^
+    --exclude="Thumbs.db" ^
+    --exclude=".DS_Store" ^
     -C .. "%PROJECT_NAME%"
 
 if errorlevel 1 (
