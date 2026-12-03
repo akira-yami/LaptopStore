@@ -314,4 +314,68 @@ class ChatbotServiceTest {
                 .contains("chân ái")
                 .contains("Tuyệt đối không tự bịa");
     }
+
+    @Test
+    @DisplayName("Câu hỏi tư vấn chung chung cho phép Ladux hỏi làm rõ nhu cầu và tầm giá mà không rơi về fallback")
+    void openEndedConsultationAllowsClarifyingReplyWithoutFallbackCards() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient client = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
+        ChatClient.CallResponseSpec call = mock(ChatClient.CallResponseSpec.class);
+        ChatbotCatalogService catalog = mock(ChatbotCatalogService.class);
+        ChatbotTools chatbotTools = mock(ChatbotTools.class);
+
+        String clarifyingReply = """
+                Chào bạn nha! Để mình lọc giúp bạn **1 chiếc** máy chân ái (hoặc **2–3 mẫu** chuẩn gu nhất), bạn bật mí thêm cho mình vài ý nhỏ nhé:
+                - **Nhu cầu chính:** Học tập/văn phòng, lập trình, đồ họa hay gaming?
+                - **Ngân sách dự kiến:** Dưới **15 triệu**, **15–20 triệu**, hay trên **20 triệu**?
+                - **Ưu tiên thêm:** Mỏng nhẹ mang đi lại hay màn hình lớn?""";
+
+        when(builder.build()).thenReturn(client);
+        when(client.prompt()).thenReturn(prompt);
+        when(prompt.call()).thenReturn(call);
+        when(chatbotTools.getCatalogOverview()).thenReturn(new CatalogOverview(50, 49, 135, 700));
+        when(call.content()).thenReturn(clarifyingReply);
+
+        ChatbotService service = new ChatbotService(builder, catalog, chatbotTools);
+        var response = service.contextualChat(
+                new ContextualChatRequest("tư vấn laptop cho tôi", "conv-open", List.of()), null, "guest-1");
+
+        assertThat(response.text()).isEqualTo(clarifyingReply);
+        assertThat(response.products()).isEmpty();
+        verifyNoInteractions(catalog);
+
+        ArgumentCaptor<String> systemCaptor = ArgumentCaptor.forClass(String.class);
+        verify(prompt).system(systemCaptor.capture());
+        assertThat(systemCaptor.getValue())
+                .contains("tư vấn laptop cho tôi")
+                .contains("KHÔNG gọi searchProducts/semanticSearchProducts ngay");
+    }
+
+    @Test
+    @DisplayName("Vẫn rơi về fallback xác thực nếu model bịa giá sản phẩm cụ thể mà không gọi tool")
+    void fabricatedProductPriceWithoutToolCallStillTriggersVerifiedFallback() {
+        ChatClient.Builder builder = mock(ChatClient.Builder.class);
+        ChatClient client = mock(ChatClient.class);
+        ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
+        ChatClient.CallResponseSpec call = mock(ChatClient.CallResponseSpec.class);
+        ChatbotCatalogService catalog = mock(ChatbotCatalogService.class);
+        ChatbotTools chatbotTools = mock(ChatbotTools.class);
+
+        ProductCard fallbackCard = new ProductCard(1L, 101L, "Lenovo LOQ 15", BigDecimal.valueOf(18_990_000), null);
+        when(builder.build()).thenReturn(client);
+        when(client.prompt()).thenReturn(prompt);
+        when(prompt.call()).thenReturn(call);
+        when(chatbotTools.getCatalogOverview()).thenReturn(new CatalogOverview(50, 49, 135, 700));
+        when(call.content()).thenReturn("Lenovo LOQ 15 hiện có giá 18.990.000 đ, chốt luôn bạn ơi!");
+        when(catalog.resolve("tư vấn laptop gaming", List.of()))
+                .thenReturn(new ChatbotContext("Catalog data", List.of(fallbackCard)));
+
+        ChatbotService service = new ChatbotService(builder, catalog, chatbotTools);
+        var response = service.contextualChat(
+                new ContextualChatRequest("tư vấn laptop gaming", "conv-hallucinated", List.of()));
+
+        assertThat(response.text()).contains("tạm thời không khả dụng");
+        assertThat(response.products()).containsExactly(fallbackCard);
+    }
 }
