@@ -52,6 +52,25 @@ URL to send payment notifications to the API.
 Do not enable real payment until the correct merchant settings and full callback
 flow have been tested. Never put secrets in Git.
 
+## Transactional email with Brevo
+
+Verify a sender and enable transactional email in Brevo. Add these variables on
+the Railway `api` service in the same deployment as the Brevo-capable backend.
+
+| Variable | Value |
+|---|---|
+| `MAIL_PROVIDER` | `brevo` |
+| `BREVO_API_KEY` | Brevo API key stored privately in Railway |
+| `BREVO_SENDER_EMAIL` | Email address registered and verified as a sender in Brevo |
+| `MAIL_DEFAULT_TO` | Controlled inbox for admin test sends when a recipient is omitted |
+
+Brevo sends over HTTPS and handles OTPs, welcome messages, order notifications
+and admin test emails. Local development uses SMTP by default. After deployment,
+send a test email from the admin endpoint (`POST /api/v1/admin/emails/send-test`)
+to a controlled inbox and confirm delivery in Brevo's transactional logs. Verify
+the OTP and order status flows with a test account and order before calling the
+production setup complete.
+
 ## Health checks
 
 - web: `/healthz`

@@ -3,8 +3,7 @@ package org.akira.laptopstore.mail.service;
 import org.akira.laptopstore.mail.dto.EmailRequest;
 
 /**
- * Interface cung cấp dịch vụ gửi email qua giao thức SMTP.
- * Đóng vai trò lớp trừu tượng hạ tầng (Infrastructure abstraction) độc lập với thư viện bên thứ ba.
+ * Dịch vụ gửi email qua nhà cung cấp được cấu hình.
  */
 public interface EmailService {
 
@@ -12,7 +11,7 @@ public interface EmailService {
      * Gửi email theo thông tin đóng gói trong EmailRequest.
      *
      * @param request Thông tin yêu cầu gửi email (to, subject, content, isHtml).
-     * @return true nếu gửi thành công qua SMTP; false nếu xảy ra sự cố kết nối.
+     * @return true nếu nhà cung cấp chấp nhận email, false nếu gửi thất bại.
      */
     boolean sendEmail(EmailRequest request);
 

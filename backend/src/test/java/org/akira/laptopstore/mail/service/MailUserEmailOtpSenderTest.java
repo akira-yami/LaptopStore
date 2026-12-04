@@ -12,13 +12,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class SmtpUserEmailOtpSenderTest {
+class MailUserEmailOtpSenderTest {
 
     @Mock
     private EmailService emailService;
 
     @InjectMocks
-    private SmtpUserEmailOtpSender sender;
+    private MailUserEmailOtpSender sender;
 
     @Test
     @DisplayName("sendVerificationEmail: thành công khi EmailService trả true")
@@ -30,12 +30,12 @@ class SmtpUserEmailOtpSenderTest {
     }
 
     @Test
-    @DisplayName("sendVerificationEmail: ném IllegalStateException khi EmailService trả false (lỗi SMTP)")
+    @DisplayName("sendVerificationEmail: ném IllegalStateException khi EmailService trả false")
     void sendVerificationEmail_whenFailed_throwsException() {
         when(emailService.sendHtmlEmail("user@gmail.com", "Subject", "<p>123456</p>")).thenReturn(false);
 
         assertThatThrownBy(() -> sender.sendVerificationEmail("user@gmail.com", "Subject", "<p>123456</p>"))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SMTP");
+                .hasMessageContaining("OTP email delivery failed");
     }
 }

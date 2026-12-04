@@ -16,6 +16,7 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
+import java.util.Optional;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,7 +36,7 @@ class EmailServiceTest {
 
     @BeforeEach
     void setUp() {
-        emailService = new EmailServiceImpl(mailSender, DEFAULT_SENDER, DEFAULT_RECIPIENT);
+        emailService = new EmailServiceImpl(mailSender, Optional.empty(), DEFAULT_SENDER, DEFAULT_RECIPIENT);
     }
 
     @Test

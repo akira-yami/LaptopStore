@@ -14,24 +14,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
-/**
- * Triển khai dịch vụ gửi email qua Spring JavaMailSender.
- * Chỉ bắt các ngoại lệ hạ tầng gửi thư (MailException, MessagingException) và không nuốt RuntimeException lập trình.
- */
 @Slf4j
 @Service
 public class EmailServiceImpl implements EmailService {
 
     private final JavaMailSender mailSender;
+    private final Optional<BrevoMailClient> brevoMailClient;
     private final String defaultFrom;
     private final String defaultTo;
 
     public EmailServiceImpl(
             JavaMailSender mailSender,
+            Optional<BrevoMailClient> brevoMailClient,
             @Value("${app.mail.from:stevenndln@gmail.com}") String defaultFrom,
             @Value("${app.mail.default-to:stevenndln@gmail.com}") String defaultTo) {
         this.mailSender = mailSender;
+        this.brevoMailClient = brevoMailClient;
         this.defaultFrom = defaultFrom;
         this.defaultTo = defaultTo;
     }
@@ -46,6 +46,9 @@ public class EmailServiceImpl implements EmailService {
         }
 
         String recipient = StringUtils.hasText(request.getTo()) ? request.getTo().trim() : defaultTo;
+        if (brevoMailClient.isPresent()) {
+            return brevoMailClient.get().send(recipient, request);
+        }
 
         try {
             if (request.isHtml()) {

@@ -228,7 +228,7 @@ public class UserEmailVerificationServiceImpl implements UserEmailVerificationSe
             throw new BusinessException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "EMAIL_DELIVERY_FAILED",
-                    "Không thể gửi mã xác thực tới Gmail lúc này. Vui lòng kiểm tra địa chỉ email hoặc thử lại sau."
+                    "Không thể gửi mã xác thực lúc này. Vui lòng kiểm tra địa chỉ email hoặc thử lại sau."
             );
         }
 

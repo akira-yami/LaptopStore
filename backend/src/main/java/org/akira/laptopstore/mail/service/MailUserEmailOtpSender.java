@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class SmtpUserEmailOtpSender implements UserEmailOtpSender {
+public class MailUserEmailOtpSender implements UserEmailOtpSender {
 
     private final EmailService emailService;
 
@@ -14,7 +14,7 @@ public class SmtpUserEmailOtpSender implements UserEmailOtpSender {
     public void sendVerificationEmail(String to, String subject, String htmlBody) {
         boolean sent = emailService.sendHtmlEmail(to, subject, htmlBody);
         if (!sent) {
-            throw new IllegalStateException("SMTP email delivery failed for recipient: " + to);
+            throw new IllegalStateException("OTP email delivery failed");
         }
     }
 }

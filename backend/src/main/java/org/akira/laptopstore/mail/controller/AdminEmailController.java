@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
 /**
- * Controller cung cấp endpoint kiểm thử kết nối SMTP gửi email.
+ * Controller cung cấp endpoint kiểm thử dịch vụ gửi email.
  * Giới hạn truy cập nghiêm ngặt chỉ dành cho quản trị viên (ADMIN) để chống lạm dụng Open Mail Relay.
  */
 @Slf4j
@@ -33,7 +33,7 @@ public class AdminEmailController {
     }
 
     /**
-     * Endpoint gửi email thử nghiệm kết nối SMTP.
+     * Endpoint gửi email thử nghiệm qua nhà cung cấp đang được cấu hình.
      * Chỉ người dùng có quyền ROLE_ADMIN mới được phép kích hoạt.
      */
     @PostMapping("/send-test")
@@ -43,7 +43,7 @@ public class AdminEmailController {
             request = EmailRequest.builder()
                     .to(defaultTo)
                     .subject("[LaptopStore] Thử nghiệm kết nối hệ thống Mail")
-                    .content("<h1>Xin chào Quản trị viên!</h1><p>Hệ thống gửi email tự động của LaptopStore hoạt động ổn định qua SMTP Gmail.</p>")
+                    .content("<h1>Xin chào Quản trị viên!</h1><p>Đây là email thử nghiệm từ LaptopStore.</p>")
                     .isHtml(true)
                     .build();
         }
@@ -62,7 +62,7 @@ public class AdminEmailController {
         } else {
             return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
                     "success", false,
-                    "message", "Không thể gửi email do lỗi kết nối máy chủ SMTP. Vui lòng kiểm tra lại thông số cấu hình và mật khẩu ứng dụng Gmail (MAIL_PASSWORD)."
+                    "message", "Không thể gửi email thử nghiệm. Vui lòng kiểm tra cấu hình gửi mail và nhật ký của backend."
             ));
         }
     }
