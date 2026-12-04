@@ -21,7 +21,7 @@ export const SmartCompare: React.FC<SmartCompareProps> = ({ items, purpose, prio
     { label: 'RAM', value: (item) => specValue(item.specs.ramGb, ' GB') },
     { label: 'SSD', value: (item) => specValue(item.specs.ssdGb, ' GB') },
     { label: 'Trọng lượng', value: (item) => specValue(item.specs.weightKg, ' kg') },
-    { label: 'Pin', value: (item) => specValue(item.specs.battery) },
+    { label: 'Dung lượng pin', value: (item) => specValue(item.specs.battery) },
   ];
 
   return (

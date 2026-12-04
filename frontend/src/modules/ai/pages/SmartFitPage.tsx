@@ -405,7 +405,7 @@ export const SmartFitPage: React.FC = () => {
             <div className="smartfit-muted">
               <strong>Điểm phù hợp được tính thế nào?</strong> {submitted.purpose === 'OFFICE' ? 'CPU' : 'CPU / GPU'}{' '}
               {result.weights.purpose}% · Ngân sách {result.weights.budget}% · RAM / SSD {result.weights.memory}% ·{' '}
-              Trọng lượng {result.weights.mobility}%.{' '}
+              Pin / di động {result.weights.mobility}%.{' '}
               {result.disclaimer}
             </div>
           )}

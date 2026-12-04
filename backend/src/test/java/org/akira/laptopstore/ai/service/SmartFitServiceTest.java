@@ -10,6 +10,9 @@ import org.akira.laptopstore.catalog.service.CatalogAiQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -69,6 +72,49 @@ class SmartFitServiceTest {
 
         assertThat(perf.recommendations().getFirst().productId()).isEqualTo(1L);
         assertThat(mob.recommendations().getFirst().productId()).isEqualTo(2L);
+    }
+
+    @Test
+    @DisplayName("Pin lớn cải thiện thứ hạng di động và xuất hiện trong lý do phù hợp")
+    void mobilityRankingAccountsForBatteryCapacity() {
+        CatalogVariantAiSnapshot smallerBattery = snapshot(1L, 101L, 18_000_000, "16GB", "512GB SSD", 3, true, true,
+                "Intel Core Ultra 7 155H", "Intel Arc Graphics", "1.2kg", "43Wh");
+        CatalogVariantAiSnapshot largerBattery = snapshot(2L, 201L, 23_000_000, "16GB", "512GB SSD", 3, true, true,
+                "Intel Core Ultra 7 155H", "Intel Arc Graphics", "1.2kg", "4-cell, 75,5 W·h");
+        when(catalogAiQueryService.getEligibleCandidatesForSmartFit(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(smallerBattery, largerBattery));
+
+        SmartFitRequest mobility = new SmartFitRequest(
+                BigDecimal.valueOf(30_000_000), Purpose.PROGRAMMING, Priority.MOBILITY, null, null, 3);
+        List<Recommendation> recs = service().recommend(mobility).recommendations();
+
+        assertThat(recs).extracting(Recommendation::variantId).containsExactly(201L, 101L);
+        assertThat(recs.getFirst().reasons()).anyMatch(reason -> reason.contains("Pin 75,5 Wh"))
+                .anyMatch(reason -> reason.contains("1,2 kg"));
+        assertThat(recs.getLast().tradeoffs()).anyMatch(tradeoff -> tradeoff.contains("Pin 43 Wh"));
+
+        SmartFitRequest performance = new SmartFitRequest(
+                mobility.budgetMax(), mobility.purpose(), Priority.PERFORMANCE, null, null, 3);
+        assertThat(service().recommend(performance).recommendations())
+                .extracting(Recommendation::variantId).containsExactly(101L, 201L);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"65 W", "6000 mAh", "Tối đa 12 giờ", "50–75 Wh"})
+    @DisplayName("Dữ liệu pin mơ hồ không thay thế dung lượng theo Wh")
+    void reportsUnknownBatteryCapacity(String battery) {
+        CatalogVariantAiSnapshot unknownBattery = snapshot(1L, 101L, 20_000_000, "16GB", "512GB SSD", 3, true, true,
+                "Intel Core Ultra 7 155H", "Intel Arc Graphics", "1.2kg", battery);
+        when(catalogAiQueryService.getEligibleCandidatesForSmartFit(any(), anyLong(), anyInt()))
+                .thenReturn(List.of(unknownBattery));
+
+        Recommendation rec = service().recommend(new SmartFitRequest(
+                BigDecimal.valueOf(30_000_000), Purpose.PROGRAMMING, Priority.MOBILITY, null, null, 3
+        )).recommendations().getFirst();
+
+        assertThat(rec.reasons()).noneMatch(reason -> reason.startsWith("Pin "));
+        assertThat(rec.tradeoffs()).anyMatch(tradeoff -> tradeoff.contains("Chưa xác nhận được dung lượng pin (Wh)"));
     }
 
     @Test

@@ -33,9 +33,11 @@ import java.util.Map;
 public class SmartFitService {
 
     static final int CANDIDATE_BATCH_SIZE = 500;
+    private static final double BATTERY_SHARE = .40;
+    private static final double FULL_BATTERY_SCORE_WH = 100;
     private static final String DISCLAIMER = "Điểm dựa trên phân khúc CPU/GPU và thông số trong danh mục. "
-            + "Hiệu năng thực tế còn tùy công suất, tản nhiệt và phần mềm. Điểm di động dựa trên trọng lượng. "
-            + "Thời lượng pin cần phép đo thực tế. Giá và tồn kho được kiểm tra lại khi thanh toán.";
+            + "Hiệu năng thực tế còn tùy công suất, tản nhiệt và phần mềm. Điểm di động tính 60% trọng lượng và 40% dung lượng pin (Wh). "
+            + "Thời lượng pin thực tế còn tùy cấu hình và cách sử dụng. Giá và tồn kho được kiểm tra lại khi thanh toán.";
     private static final Comparator<ScoredVariant> RANKING = Comparator.comparingDouble(ScoredVariant::score).reversed()
             .thenComparing(item -> item.variant().price())
             .thenComparing(item -> item.variant().productId())
@@ -100,6 +102,7 @@ public class SmartFitService {
             return null;
         }
         Double weight = SmartFitSpecs.weightKg(variant.weight());
+        Double batteryWh = SmartFitSpecs.batteryWh(variant.battery());
         CpuProfile cpu = SmartFitSpecs.cpuProfile(variant.cpu());
         GpuProfile gpu = SmartFitSpecs.gpuProfile(variant.gpu(), cpu);
 
@@ -109,11 +112,13 @@ public class SmartFitService {
         double budgetRatio = variant.price().divide(request.budgetMax(), 10, RoundingMode.HALF_UP).doubleValue();
         double budgetFit = 1 - .75 * budgetRatio;
         double memoryFit = .70 * capacityFit(ram, profile.ramTarget()) + .30 * capacityFit(ssd, profile.ssdTarget());
-        double mobilityFit = weight == null ? 0 : Math.clamp(1 - (weight - 1.2) / 1.6, .1, 1);
+        double weightFit = weight == null ? 0 : Math.clamp(1 - (weight - 1.2) / 1.6, .1, 1);
+        double batteryFit = batteryWh == null ? 0 : Math.min(1, batteryWh / FULL_BATTERY_SCORE_WH);
+        double mobilityFit = weightFit * (1 - BATTERY_SHARE) + batteryFit * BATTERY_SHARE;
         double score = purposeFit * weights.purpose() + budgetFit * weights.budget()
                 + memoryFit * weights.memory() + mobilityFit * weights.mobility();
         Specs specs = new Specs(textOrNull(variant.cpu()), textOrNull(variant.gpu()), ram, ssd, weight, textOrNull(variant.battery()));
-        return new ScoredVariant(variant, specs, cpu, gpu, budgetRatio, score);
+        return new ScoredVariant(variant, specs, cpu, gpu, batteryWh, budgetRatio, score);
     }
 
     private boolean meetsMinimum(Integer actual, Integer minimum) {
@@ -142,14 +147,14 @@ public class SmartFitService {
                     : "Giá sát trần ngân sách, còn dư " + money(remaining) + ".");
         }
         if (request.priority() == Priority.MOBILITY) {
-            explainWeight(specs.weightKg(), request.priority(), reasons, tradeoffs);
+            explainMobility(item, request.priority(), reasons, tradeoffs);
         }
         explainCpu(item, request.purpose(), reasons, tradeoffs);
         explainGpu(item, request, reasons, tradeoffs);
         explainCapacity("RAM", specs.ramGb(), profile.ramTarget(), profile.ramUse(), reasons, tradeoffs);
         explainCapacity("SSD", specs.ssdGb(), profile.ssdTarget(), profile.ssdUse(), reasons, tradeoffs);
         if (request.priority() != Priority.MOBILITY) {
-            explainWeight(specs.weightKg(), request.priority(), reasons, tradeoffs);
+            explainMobility(item, request.priority(), reasons, tradeoffs);
         }
         if (item.cpu().arm() && request.purpose() == Purpose.PROGRAMMING) {
             tradeoffs.add("CPU dùng kiến trúc ARM. Kiểm tra công cụ và image Docker dự án có bản ARM64.");
@@ -261,6 +266,25 @@ public class SmartFitService {
         }
     }
 
+    private void explainMobility(ScoredVariant item, Priority priority, List<String> reasons, List<String> tradeoffs) {
+        explainWeight(item.specs().weightKg(), priority, reasons, tradeoffs);
+        Double batteryWh = item.batteryWh();
+        if (batteryWh == null) {
+            if (priority == Priority.MOBILITY) {
+                tradeoffs.add("Chưa xác nhận được dung lượng pin (Wh) từ thông số danh mục.");
+            }
+            return;
+        }
+        String capacity = "Pin " + decimalLabel(batteryWh) + " Wh";
+        if (batteryWh < 50 && priority == Priority.MOBILITY) {
+            tradeoffs.add(capacity + " có dung lượng thấp theo thang điểm SmartFit. Cân nhắc nếu thường làm việc xa ổ cắm.");
+        } else if (batteryWh >= 65) {
+            reasons.add(capacity + " có dung lượng cao, là điểm cộng khi cần làm việc xa ổ cắm.");
+        } else {
+            reasons.add(capacity + " theo thông số danh mục, có đóng góp vào điểm di động.");
+        }
+    }
+
     private void explainWeight(Double weight, Priority priority, List<String> reasons, List<String> tradeoffs) {
         if (weight == null) {
             if (priority == Priority.MOBILITY) {
@@ -268,12 +292,16 @@ public class SmartFitService {
             }
             return;
         }
-        String weightLabel = BigDecimal.valueOf(weight).stripTrailingZeros().toPlainString().replace('.', ',') + " kg";
+        String weightLabel = decimalLabel(weight) + " kg";
         if (weight <= 1.6 && priority == Priority.MOBILITY) {
             reasons.add("Nặng " + weightLabel + ", thuận tiện mang theo hằng ngày.");
         } else if (weight >= 2 || (weight > 1.6 && priority == Priority.MOBILITY)) {
             tradeoffs.add("Nặng " + weightLabel + ", cần cân nhắc nếu mang máy đi thường xuyên.");
         }
+    }
+
+    private String decimalLabel(double value) {
+        return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',');
     }
 
     private String capacityLabel(int gb) {
@@ -292,6 +320,6 @@ public class SmartFitService {
     }
 
     private record ScoredVariant(CatalogVariantAiSnapshot variant, Specs specs, CpuProfile cpu, GpuProfile gpu,
-                                 double budgetRatio, double score) {
+                                 Double batteryWh, double budgetRatio, double score) {
     }
 }

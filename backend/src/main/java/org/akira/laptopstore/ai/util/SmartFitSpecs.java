@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 public final class SmartFitSpecs {
     private static final Pattern CAPACITY = Pattern.compile("(?i)(?<![\\d.,])([0-9]+(?:[.,][0-9]+)?)\\s*(GB|TB|GIB|TIB)\\b");
     private static final Pattern WEIGHT = Pattern.compile("(?i)^\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(kg|g)\\s*$");
+    private static final Pattern BATTERY_ENERGY = Pattern.compile(
+            "(?iU)\\s*(?:(?:pin|battery)\\s*:?\\s*)?(?:[0-9]+\\s*-?\\s*cells?\\s*,?\\s*)?"
+                    + "([0-9]{1,3}(?:[.,][0-9]+)?)\\s*w\\s*[·⋅]?\\s*h(?:r)?\\s*");
     private static final Pattern AMBIGUOUS_CAPACITY = Pattern.compile(
             "(?iu)[+/]|(?<![\\w.,])\\d+\\s*[-–]\\s*\\d+\\s*[gt]i?b\\b"
                     + "|[gt]i?b\\s*[×x]\\s*\\d|\\b\\d+\\s*[×x]\\s*\\d+\\s*[gt]i?b\\b"
@@ -82,6 +85,14 @@ public final class SmartFitSpecs {
         double value = Double.parseDouble(matcher.group(1).replace(',', '.'));
         if (matcher.group(2).equalsIgnoreCase("g")) value /= 1000;
         return value >= 0.5 && value <= 6 ? value : null;
+    }
+
+    public static Double batteryWh(String raw) {
+        if (raw == null) return null;
+        Matcher matcher = BATTERY_ENERGY.matcher(raw);
+        if (!matcher.matches()) return null;
+        double value = Double.parseDouble(matcher.group(1).replace(',', '.'));
+        return value > 0 ? value : null;
     }
 
     public static CpuProfile cpuProfile(String raw) {

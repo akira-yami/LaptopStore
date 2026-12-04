@@ -15,7 +15,7 @@ export const purposeLabels: Record<SmartFitPurpose, string> = {
 export const priorityLabels: Record<SmartFitPriority, string> = {
   PERFORMANCE: 'Hiệu năng',
   VALUE: 'Giá trị / giá tiền',
-  MOBILITY: 'Di động / máy nhẹ',
+  MOBILITY: 'Pin / di động',
 };
 
 export const smartFitRamOptions = [8, 16, 24, 32, 48, 64];

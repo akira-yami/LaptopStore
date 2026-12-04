@@ -164,7 +164,7 @@
    > Nhóm có 3 lớp phòng thủ: (1) Nếu `pgvector`/Gemini lỗi, công cụ tự fallback sang truy vấn SQL trực tiếp; (2) `LaduxGuardrails` hậu kiểm đầu ra, bác bỏ mọi câu trả lời có giá/tồn/mã đơn chưa được tool xác thực; (3) Người dùng luôn có thể chuyển qua SmartFit vì SmartFit không dùng LLM.
 
 4. **SmartFit tính điểm thế nào, có công bằng không?**
-   > SmartFit duyệt các cấu hình còn hàng trong ngân sách theo lô 500 SKU. Điểm dựa trên mục đích sử dụng, ngân sách, RAM/SSD và trọng lượng, với trọng số Hiệu năng `70/5/22/3`, Giá trị `32/38/22/8` và Di động `32/17/16/35`. SmartFit đánh giá CPU và GPU theo phân khúc, rồi giải thích điểm mạnh và điểm đánh đổi dựa trên thông số của từng cấu hình.
+   > SmartFit duyệt các cấu hình còn hàng trong ngân sách theo lô 500 SKU. Điểm dựa trên mục đích sử dụng, ngân sách, RAM/SSD và khả năng di động, với trọng số Hiệu năng `70/5/22/3`, Giá trị `32/38/22/8` và Pin / di động `32/17/16/35`. Tiêu chí di động kết hợp trọng lượng (60%) và dung lượng pin theo Wh (40%). SmartFit đánh giá CPU và GPU theo phân khúc, rồi giải thích điểm mạnh và điểm đánh đổi dựa trên thông số của từng cấu hình.
 
 5. **Dùng Cloudflare R2 + Worker CDN có lợi gì hơn lưu ảnh ngay trên server hoặc S3?**
    > Bucket R2 để hoàn toàn private (tắt `r2.dev`), mọi truy cập đi qua Edge Worker để cache tại biên với **0đ phí egress**, giảm tải hoàn toàn cho Spring Boot API. Ngoài ra Worker còn chặn Path Traversal và gắn `Content-Security-Policy` sandbox để chống tấn công XSS qua file ảnh SVG.
