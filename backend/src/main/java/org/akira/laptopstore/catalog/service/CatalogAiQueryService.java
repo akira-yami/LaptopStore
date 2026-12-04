@@ -20,5 +20,5 @@ public interface CatalogAiQueryService {
 
     List<CatalogVariantAiSnapshot> getVariantsForAiByIds(Collection<Long> variantIds);
 
-    List<CatalogVariantAiSnapshot> getEligibleCandidatesForSmartFit(BigDecimal budgetMax, int limit);
+    List<CatalogVariantAiSnapshot> getEligibleCandidatesForSmartFit(BigDecimal budgetMax, long afterVariantId, int limit);
 }

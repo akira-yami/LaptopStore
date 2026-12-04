@@ -93,12 +93,13 @@ public class CatalogAiQueryServiceImpl implements CatalogAiQueryService {
     }
 
     @Override
-    public List<CatalogVariantAiSnapshot> getEligibleCandidatesForSmartFit(BigDecimal budgetMax, int limit) {
+    public List<CatalogVariantAiSnapshot> getEligibleCandidatesForSmartFit(BigDecimal budgetMax, long afterVariantId, int limit) {
         if (budgetMax == null || budgetMax.signum() <= 0 || limit <= 0) {
             return List.of();
         }
         List<ProductVariant> variants = productVariantRepository.findEligibleSmartFitCandidates(
                 budgetMax,
+                afterVariantId,
                 PageRequest.of(0, limit)
         );
         if (variants.isEmpty()) {

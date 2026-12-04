@@ -18,6 +18,8 @@ import {
   readSmartFitParams,
   recommendationPath,
   selectedRecommendations,
+  smartFitRamOptions,
+  smartFitSsdOptions,
   specValue,
   toggleComparedVariant,
   type SmartFitFormValues,
@@ -49,6 +51,7 @@ export const SmartFitPage: React.FC = () => {
     generationRef.current += 1;
     setValues(readSmartFitParams(new URLSearchParams(query)));
     setResult(null);
+    setSubmitted(null);
     setComparedIds([]);
     setError(null);
     setLoading(false);
@@ -74,6 +77,7 @@ export const SmartFitPage: React.FC = () => {
     cancelPending();
     setValues((current) => ({ ...current, [key]: value }));
     setResult(null);
+    setSubmitted(null);
     setComparedIds([]);
     setError(null);
     setNotice('');
@@ -222,7 +226,7 @@ export const SmartFitPage: React.FC = () => {
                   onChange={(e) => update('minRamGb', e.target.value)}
                 >
                   <option value="">Không yêu cầu</option>
-                  {[8, 16, 24, 32, 48, 64].map((size) => (
+                  {smartFitRamOptions.map((size) => (
                     <option key={size} value={size}>
                       {size} GB
                     </option>
@@ -237,7 +241,7 @@ export const SmartFitPage: React.FC = () => {
                   onChange={(e) => update('minSsdGb', e.target.value)}
                 >
                   <option value="">Không yêu cầu</option>
-                  {[256, 512, 1024, 2048].map((size) => (
+                  {smartFitSsdOptions.map((size) => (
                     <option key={size} value={size}>
                       {size} GB
                     </option>
@@ -297,7 +301,7 @@ export const SmartFitPage: React.FC = () => {
                 {result ? `${result.recommendations.length} cấu hình cho bạn` : 'Cùng tìm lựa chọn tiếp theo'}
               </h2>
             </div>
-            {result && submitted && <span>{purposeLabels[submitted.purpose]}</span>}
+            {result && submitted && <span>{purposeLabels[submitted.purpose]} · {priorityLabels[submitted.priority]}</span>}
           </div>
 
           {!result && (
@@ -341,6 +345,10 @@ export const SmartFitPage: React.FC = () => {
                     <h3>
                       <Link to={recommendationPath(item)}>{item.name}</Link>
                     </h3>
+                    <p className="smartfit-config smartfit-processors">
+                      <span>CPU {specValue(item.specs.cpu)}</span>
+                      <span>GPU {specValue(item.specs.gpu)}</span>
+                    </p>
                     <p className="smartfit-config">
                       RAM {specValue(item.specs.ramGb, ' GB')} · SSD {specValue(item.specs.ssdGb, ' GB')}
                     </p>
@@ -362,7 +370,7 @@ export const SmartFitPage: React.FC = () => {
                     </ul>
                   </div>
                   <div>
-                    <h4>Cần cân nhắc</h4>
+                    <h4>Điểm đánh đổi</h4>
                     {item.tradeoffs.length ? (
                       <ul>
                         {item.tradeoffs.map((tradeoff, idx) => (
@@ -393,10 +401,11 @@ export const SmartFitPage: React.FC = () => {
             );
           })}
 
-          {result && (
+          {!!result?.recommendations.length && submitted && (
             <div className="smartfit-muted">
-              <strong>Điểm phù hợp được tính thế nào?</strong> Mục đích {result.weights.purpose}% · Ngân sách{' '}
-              {result.weights.budget}% · RAM / lưu trữ {result.weights.memory}% · Di động {result.weights.mobility}%.{' '}
+              <strong>Điểm phù hợp được tính thế nào?</strong> {submitted.purpose === 'OFFICE' ? 'CPU' : 'CPU / GPU'}{' '}
+              {result.weights.purpose}% · Ngân sách {result.weights.budget}% · RAM / SSD {result.weights.memory}% ·{' '}
+              Trọng lượng {result.weights.mobility}%.{' '}
               {result.disclaimer}
             </div>
           )}

@@ -15,8 +15,11 @@ export const purposeLabels: Record<SmartFitPurpose, string> = {
 export const priorityLabels: Record<SmartFitPriority, string> = {
   PERFORMANCE: 'Hiệu năng',
   VALUE: 'Giá trị / giá tiền',
-  MOBILITY: 'Pin / di động',
+  MOBILITY: 'Di động / máy nhẹ',
 };
+
+export const smartFitRamOptions = [8, 16, 24, 32, 48, 64];
+export const smartFitSsdOptions = [256, 512, 1024, 2048];
 
 export interface SmartFitFormValues {
   budgetMax: string;
@@ -59,8 +62,8 @@ export function buildSmartFitRequest(values: SmartFitFormValues): SmartFitReques
   if (!Number.isSafeInteger(budgetMax) || budgetMax <= 0 || budgetMax > 1_000_000_000) return null;
   const minRamGb = values.minRamGb ? Number(values.minRamGb) : undefined;
   const minSsdGb = values.minSsdGb ? Number(values.minSsdGb) : undefined;
-  if (minRamGb !== undefined && ![8, 16, 32, 64].includes(minRamGb)) return null;
-  if (minSsdGb !== undefined && ![256, 512, 1024, 2048].includes(minSsdGb)) return null;
+  if (minRamGb !== undefined && !smartFitRamOptions.includes(minRamGb)) return null;
+  if (minSsdGb !== undefined && !smartFitSsdOptions.includes(minSsdGb)) return null;
   if (
     !Object.prototype.hasOwnProperty.call(purposeLabels, values.purpose) ||
     !Object.prototype.hasOwnProperty.call(priorityLabels, values.priority)
