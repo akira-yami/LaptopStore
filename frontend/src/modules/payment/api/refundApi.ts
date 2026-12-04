@@ -8,10 +8,9 @@ export const refundApi = {
     return response.status === 204 ? null : response.data;
   },
 
-  submit: async (orderId: number, reason: string, images: File[]): Promise<RefundRequest> => {
+  submit: async (orderId: number, reason: string): Promise<RefundRequest> => {
     const body = new FormData();
     body.append('reason', reason);
-    images.forEach((image) => body.append('images', image));
     const response = await apiClient.post<RefundRequest>(`/me/orders/${orderId}/refund-request`, body, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });

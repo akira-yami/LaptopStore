@@ -118,7 +118,7 @@ describe('OrderDetailPage', () => {
     expect(previousNotes).toHaveTextContent(paymentNote);
   });
 
-  it('gửi lý do và ảnh minh chứng khi đơn đã thanh toán', async () => {
+  it('chỉ gửi lý do hoàn tiền khi đơn đã thanh toán', async () => {
     const user = userEvent.setup();
     vi.mocked(orderApi.getMineById).mockResolvedValue(sampleOrder('CONFIRMED'));
     vi.mocked(paymentApi.getByOrder).mockResolvedValue({
@@ -129,25 +129,21 @@ describe('OrderDetailPage', () => {
     vi.mocked(refundApi.submit).mockResolvedValue({
       id: 9, orderId: 10, orderStatus: 'CONFIRMED', amount: 25000000, reason: 'Máy bị lỗi', status: 'PENDING',
       createdAt: '2026-10-15T11:00:00Z', reviewedAt: null, reviewedByUserId: null, reviewNote: null,
-      creditedToStoreCredit: false, evidenceIds: [5],
+      creditedToStoreCredit: false, evidenceIds: [],
     });
-    vi.mocked(refundApi.getEvidence).mockRejectedValue(new Error('Không tải được ảnh'));
     renderDetail();
 
     await user.click(await screen.findByRole('button', { name: 'Yêu cầu hoàn tiền' }));
     expect(screen.getByText(/nếu đơn đã thanh toán/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' })).toBeDisabled();
+    expect(screen.queryByLabelText(/Ảnh minh chứng/i)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText('Lý do hoàn tiền'), 'Máy bị lỗi');
-    const proof = new File(['proof'], 'minh-chung.png', { type: 'image/png' });
-    await user.upload(screen.getByLabelText('Ảnh minh chứng (tùy chọn)'), proof);
-    expect(screen.getByText('minh-chung.png')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu hoàn tiền' }));
 
     expect(await screen.findByText('Chờ duyệt')).toBeInTheDocument();
     expect(screen.getByLabelText('Cây trạng thái đơn hàng')).toHaveTextContent('Chờ duyệt hoàn tiền');
     expect(screen.queryByRole('button', { name: 'Yêu cầu hoàn tiền' })).not.toBeInTheDocument();
-    expect(refundApi.submit).toHaveBeenCalledWith(10, 'Máy bị lỗi', [proof]);
-    expect(refundApi.getEvidence).toHaveBeenCalledWith(9, 5, 'me');
+    expect(refundApi.submit).toHaveBeenCalledWith(10, 'Máy bị lỗi');
   });
 
   it.each(['CONFIRMED', 'PACKING'] as const)(
